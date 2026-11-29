@@ -107,6 +107,9 @@ for(const width of [390,1280]){
     await page.addInitScript(()=>localStorage.setItem("tickettreat_wanted_events","[]"));
     await page.route("**/api/gateway/events",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(events)}));
     await page.goto("/?lang=cs&nostory",{waitUntil:"domcontentloaded"});
+    // Wait for the client catalogue to hydrate before exercising its buttons;
+    // clicking server-rendered controls too early is not an interaction test.
+    await expect(page.locator(".tt-night-events .tt-feed-row .event-card")).toHaveCount(8);
     await page.locator(".tt-night-events .tp-seg button").nth(2).click();
     const empty=page.locator(".tt-night-events .tp-events-empty.is-compact");
     await expect(empty).toBeVisible();

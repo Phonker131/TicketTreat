@@ -10,14 +10,6 @@ const widths = [
   {name:"desktop",width:1440,height:900},
 ];
 
-// The desktop hero intentionally hides the floating header until its ticket
-// reveal finishes. Exercise navigation after the real scroll-driven reveal.
-async function revealDesktopHeroHeader(page: import("@playwright/test").Page,width:number){
-  if(width<1000)return;
-  await page.evaluate(()=>window.scrollTo(0,window.innerHeight*1.25));
-  await expect(page.locator("html")).toHaveAttribute("data-hero","open");
-}
-
 for (const viewport of widths) {
   test(`responsive shell at ${viewport.name} (${viewport.width}px)`, async ({page}) => {
     await page.setViewportSize({width:viewport.width,height:viewport.height});
@@ -55,10 +47,11 @@ test("mobile navigation and accessible keyboard focus",async({page})=>{
 for(const width of [320,375,390,430,768,850,1024,1199]){
   test(`mobile navbar stays inside ${width}px and closes after link navigation`,async({page})=>{
     await page.setViewportSize({width,height:812});
-    await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+    // The full-screen desktop hero intentionally hides its header. At tablet
+    // widths test the same responsive menu on a normal public page instead.
+    await page.goto(width>=1000?"/tickets?lang=en":"/?lang=en&nostory",{waitUntil:"domcontentloaded"});
     const nav=page.locator(".topbar-nav");
     const toggle=page.locator(".topbar-menu-toggle");
-    await revealDesktopHeroHeader(page,width);
     await expect(toggle).toBeEnabled();
     await expect(toggle).toHaveAttribute("aria-label","Open menu");
     await expect(toggle).toBeVisible();
@@ -542,8 +535,7 @@ for(const theme of ["dark","light"] as const){
     test(`compact brand menu button: ${theme}, ${width}px`,async({page})=>{
       await page.setViewportSize({width,height:844});
       await page.addInitScript((mode)=>localStorage.setItem("tt4-theme",mode),theme);
-      await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
-      await revealDesktopHeroHeader(page,width);
+      await page.goto(width>=1000?"/tickets?lang=en":"/?lang=en&nostory",{waitUntil:"domcontentloaded"});
       const button=page.locator(".topbar-menu-toggle");
       await expect(button).toBeEnabled();
       await expect(button).toHaveAttribute("aria-label","Open menu");

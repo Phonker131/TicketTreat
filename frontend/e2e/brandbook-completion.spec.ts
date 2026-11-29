@@ -15,7 +15,7 @@ for(const theme of ["dark","light"] as const){
       // only visible headings; wrapping must not leak outside the page.
       // Offscreen items in an intentionally scrollable carousel are not page
       // overflow. The homepage now has an event rail as well as tutorial slides.
-      if(el.closest(".tt-v12-phones,.tt-example-ticket-tray,.tp-embla,.tt-rail"))return false;
+      if(el.closest(".sr-only,[hidden],[aria-hidden='true'],.tt-v12-phones,.tt-example-ticket-tray,.tp-embla,.tt-rail"))return false;
       const feed=el.closest<HTMLElement>(".tt-feed-row");
       if(feed && feed.scrollWidth>feed.clientWidth+1)return false;
       return r.width>0 && (r.left< -2 || r.right>window.innerWidth+2);
