@@ -5,6 +5,9 @@ type ProbeSpec={name:string;url:string;expectedStatus?:number};
 
 const services:ProbeSpec[]=[
   {name:"Frontend",url:"https://tickettreat.eu/"},
+  // Confirms the browser-facing gateway can reach FastAPI over Railway's
+  // private network; direct public API exposure is not necessary.
+  {name:"Frontend API gateway",url:"https://tickettreat.eu/api/gateway/demo/events"},
   {name:"TicketTreat API",url:"http://demo-api.railway.internal:8080/demo/health/ready"},
   // The legacy /users collection MUST remain inaccessible without credentials.
   // Treat an accidental 200/redirect as a production security incident.
