@@ -163,7 +163,7 @@ test("legal footer and documents are accessible on narrow screens without sign-i
   await expect(page.getByRole("heading",{name:"Terms of Service"})).toBeVisible();
   await page.goto("/privacy-policy");
   await expect(page.getByRole("heading",{name:"Privacy Policy",exact:true})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"What Google sign-in accesses"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"What Google and Facebook sign-in access"})).toBeVisible();
 });
 
 test("Czech and EU legal pages publish controller status and consumer-law details",async({page})=>{
@@ -473,7 +473,9 @@ test("welcome tutorial opens explicitly, supports keyboard and returns focus",as
  await expect(dialog).toBeHidden();
 });
 test("light theme persists across reload and switches without changing legal text",async({page})=>{
- await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+ // The homepage deliberately hides its floating header until the hero reveal.
+ // Test the persistent theme toggle on a legal page where the header is usable.
+ await page.goto("/privacy-policy?lang=en",{waitUntil:"domcontentloaded"});
  const button=page.getByRole("button",{name:/Switch to (light|dark) theme/});
  await expect(button).toBeVisible();
  await button.click();
