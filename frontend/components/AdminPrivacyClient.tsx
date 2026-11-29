@@ -32,6 +32,12 @@ const OVERDUE={
   en:"Overdue, prioritize review",cs:"Po termínu, řešte přednostně",
   ru:"Срок истёк, обработать приоритетно",uk:"Термін минув, розглянути пріоритетно"
 };
+const FOLLOW_UP={
+  en:"Waiting 20+ days — review now to meet the GDPR response deadline.",
+  cs:"Žádost čeká více než 20 dní — zkontrolujte ji nyní, aby byla lhůta GDPR dodržena.",
+  ru:"Запрос ожидает больше 20 дней — обработайте до истечения срока GDPR.",
+  uk:"Запит очікує понад 20 днів — опрацюйте до закінчення строку GDPR."
+};
 const BLOCKERS:Record<string,Record<"en"|"cs"|"ru"|"uk",string>>={
   privileged_account:{en:"Privileged administrator account",cs:"Privilegovaný administrátorský účet",ru:"Привилегированный аккаунт администратора",uk:"Привілейований акаунт адміністратора"},
   organizer_owns_events:{en:"Account owns events",cs:"Účet vlastní akce",ru:"Аккаунт владеет мероприятиями",uk:"Акаунт володіє подіями"},
@@ -84,6 +90,7 @@ export function AdminPrivacyClient(){
         <p>{row.email}</p><small>{new Date(row.created_at).toLocaleString(localeForLanguage(language))}</small>
         <p className="form-note">{REQUEST_DEADLINE[language]}: {new Date(row.response_due_at).toLocaleDateString(localeForLanguage(language))}</p>
         {row.overdue&&<p className="state-card state-error" role="status">{OVERDUE[language]}</p>}
+        {!row.overdue&&row.reminder_due&&<p className="state-card" role="status">{FOLLOW_UP[language]}</p>}
         <button className="button button-outline" onClick={()=>{setSelected(row.request_id);setCode("");setReason("");}}>
           {tr("Review this request")}
         </button>

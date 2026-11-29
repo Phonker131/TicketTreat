@@ -739,7 +739,7 @@ export function removeMFADevice(device:string,password:string,otherCode:string):
   return request("/demo/auth/mfa/devices/remove",{method:"POST",body:JSON.stringify({device,current_password:password,other_device_code:otherCode})});
 }
 
-export type PendingErasure = {request_id:number;account_id:number;email:string;created_at:string;response_due_at:string;overdue:boolean};
+export type PendingErasure = {request_id:number;account_id:number;email:string;created_at:string;response_due_at:string;age_days:number;reminder_due:boolean;overdue:boolean};
 export function listErasureRequests():Promise<PendingErasure[]> {
   return request("/demo/manage/privacy-requests");
 }
