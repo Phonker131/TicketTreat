@@ -1019,6 +1019,40 @@ export function downloadBuyerPaymentConfirmation(eventId:number):Promise<Blob>{
   if(!Number.isSafeInteger(eventId)||eventId<=0)throw new Error("invalid_event_id");
   return privatePdf(`/api/v1/me/events/${eventId}/payment-confirmation`);
 }
+export type BuyerPaymentDocument = {id:number;number:string};
+export type BuyerPaymentRefund = {
+  amount_minor:number;
+  occurred_at:string;
+  document:BuyerPaymentDocument|null;
+};
+export type BuyerPayment = {
+  id:string;
+  event_id:number;
+  event_title:string;
+  status:"paid"|"needs_review"|"partially_refunded"|"refunded";
+  amount_minor:number;
+  refunded_minor:number;
+  currency:string;
+  paid_at:string;
+  payment_document:BuyerPaymentDocument|null;
+  refunds:BuyerPaymentRefund[];
+};
+export type BuyerPaymentHistory = {
+  payments:BuyerPayment[];
+  has_more:boolean;
+  next_offset:number|null;
+  notice:string;
+};
+export function getBuyerPaymentHistory(offset=0,limit=20):Promise<BuyerPaymentHistory>{
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>50)
+    throw new Error("invalid_history_pagination");
+  return request(`/demo/me/payments?limit=${limit}&offset=${offset}`);
+}
+export function downloadBuyerPaymentDocument(attemptId:string,documentId:number):Promise<Blob>{
+  if(!/^[a-f0-9]{32}$/.test(attemptId)||!Number.isSafeInteger(documentId)||documentId<=0)
+    throw new Error("invalid_payment_document");
+  return privatePdf(`/api/v1/me/payments/${encodeURIComponent(attemptId)}/documents/${documentId}`);
+}
 export function getFinanceContract(language:"cs"|"en",organizationId?:number):
   Promise<FinanceContract>{
   const params=new URLSearchParams({language});

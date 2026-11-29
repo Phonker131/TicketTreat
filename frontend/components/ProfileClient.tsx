@@ -656,6 +656,7 @@ export function ProfileClient() {
                 <div className="profile-fact"><span>{tr.visits}</span><strong>{profile.guest.visits}</strong></div>
                 <div className="profile-fact"><span>{language==="ru"?"Мои награды":language==="cs"?"Moje odměny":language==="uk"?"Мої нагороди":"My rewards"}</span><Link href="/loyalty" className="button button-outline">→ {language==="ru"?"Паспорт":language==="cs"?"Pas":language==="uk"?"Паспорт":"Passport"}</Link></div>
                 <div className="profile-fact"><span>{tr.tickets}</span><Link href="/tickets" className="button button-outline">→ {tr.tickets}</Link></div>
+                <div className="profile-fact"><span>{language==="ru"?"Платежи и возвраты":language==="cs"?"Platby a vrácení peněz":language==="uk"?"Платежі та повернення":"Payments & refunds"}</span><Link href="/payments" className="button button-outline">→ {language==="ru"?"Мои платежи":language==="cs"?"Moje platby":language==="uk"?"Мої платежі":"My payments"}</Link></div>
               </div>
               {profile.email_verified && <section className="panel form-stack">
                 <h3>{ui.telegramTitle}</h3>
