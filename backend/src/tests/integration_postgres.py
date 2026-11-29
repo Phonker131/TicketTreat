@@ -101,7 +101,9 @@ class PostgresStartupTest(unittest.TestCase):
         with TestClient(main.app) as client:
             for path in ("/docs", "/redoc", "/openapi.json"):
                 with self.subTest(path=path):
-                    self.assertEqual(client.get(path).status_code, 404)
+                    # The isolated demo API also blocks unknown public routes
+                    # with 403. Neither result serves Swagger or its schema.
+                    self.assertIn(client.get(path).status_code, (403, 404))
 
     def test_transactional_tables_accept_reads(self):
         with engine.connect() as db:

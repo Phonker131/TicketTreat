@@ -26,6 +26,7 @@ from demo_email import EmailOutbox,render_email
 from demo_pilot_ops import staff_notification_context
 from demo_telegram_notifications import TelegramNotificationOutbox,render_message
 from demo_telegram import DemoTelegramIdentity
+from demo_ticket_codes import printed_ticket_code
 
 
 def account_with_session(db, role="participant"):
@@ -170,12 +171,18 @@ class PilotScopedOperationsTests(unittest.TestCase):
                 db.add(foreign_ticket);db.flush()
                 foreign_id,foreign_qr=foreign_ticket.id,foreign_ticket.qr_token
                 db.commit()
-            for candidate in (f"CRD{foreign_id:06d}",foreign_qr,
-                              f"CRD{foreign_id+100000:06d}"):
+            for candidate in (printed_ticket_code(foreign_qr),foreign_qr,
+                              printed_ticket_code(secrets.token_urlsafe(32))):
                 hidden=client.post("/demo/pilot/check-in",headers=worker_headers,
                     json={"qr_token":candidate,"event_id":event_id})
                 self.assertEqual(hidden.status_code,404,hidden.text)
                 self.assertEqual(hidden.json()["detail"],"ticket_not_found")
+            # Old sequential ticket IDs are invalid even when an authorized
+            # staff member knows the real ticket ID.
+            guessed=client.post("/demo/pilot/check-in",headers=worker_headers,
+                json={"qr_token":f"CRD{foreign_id:06d}","event_id":event_id})
+            self.assertEqual(guessed.status_code,400,guessed.text)
+            self.assertEqual(guessed.json()["detail"],"invalid_qr_token")
             with SessionLocal() as db:
                 self.assertIsNone(db.get(main.DemoTicket,foreign_id).checked_in_at)
             wrong=client.post("/demo/pilot/check-in",headers=worker_headers,
