@@ -29,6 +29,7 @@ class FacebookPostgresTests(unittest.TestCase):
                 "FACEBOOK_APP_ID":"1234567890123456",
                 "FACEBOOK_APP_SECRET":"ci-facebook-secret-at-least-sixteen-characters",
                 "FACEBOOK_REDIRECT_URI":"https://example.test/api/auth/facebook/callback",
+                "FACEBOOK_LOGIN_ENABLED":"true",
                 "AUTH_CODE_SECRET":"ci-test-key-at-least-thirty-two-characters-long",
                 "TICKETTREAT_IDENTITY_REGISTRY_MODE":"off"}),\
              patch("demo_facebook.exchange_code",return_value=profile),\
