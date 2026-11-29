@@ -80,12 +80,11 @@ for(const width of [320,390,430]){
 }
 
 
-/* Footer regression: the final Telegram item is a navigation link, not a
-   raised CTA. Older a:last-child:hover overrode the plain-link style and
-   painted dark-on-dark text plus a white L-shaped offset shadow. */
+/* Footer regression: a legal navigation item stays a plain readable link,
+   without the dark-on-dark color or raised offset plate on hover. */
 for(const theme of ["dark","light"] as const){
   for(const width of [390,1440]){
-    test(`Telegram footer link stays readable without offset plate: ${theme} ${width}px`,async({page})=>{
+    test(`Legal footer link stays readable without offset plate: ${theme} ${width}px`,async({page})=>{
       await page.setViewportSize({width,height:850});
       await page.addInitScript(value=>localStorage.setItem("tt4-theme",value),theme);
       await page.goto("/loyalty?lang=en",{waitUntil:"domcontentloaded"});
@@ -97,11 +96,11 @@ for(const theme of ["dark","light"] as const){
       await consent.getByRole("button",{name:"Essential only"}).click();
       await expect(consent).toBeHidden();
       const footer=page.locator("footer.tt-legal-footer");
-      const telegram=footer.getByRole("link",{name:"Official TicketTreat Telegram bot"});
-      await expect(telegram).toBeVisible();
-      await expect(telegram).toHaveAttribute("href","https://t.me/TicketTreatBot");
+      const legalLink=footer.getByRole("link",{name:"Legal Notice / Operator"});
+      await expect(legalLink).toBeVisible();
+      await expect(legalLink).toHaveAttribute("href","/legal-notice");
 
-      const inspect=()=>telegram.evaluate(el=>{
+      const inspect=()=>legalLink.evaluate(el=>{
         const s=getComputedStyle(el);
         const footerStyle=getComputedStyle(el.closest("footer")!);
         const rgb=(color:string)=>{
@@ -118,18 +117,18 @@ for(const theme of ["dark","light"] as const){
           visible:rect.width>70&&rect.height>=40};
       });
       const normal=await inspect();
-      expect(normal.label).toBe("Telegram");
+      expect(normal.label).toBe("Legal Notice / Operator");
       expect(normal.contrast).toBeGreaterThanOrEqual(4.5);
       expect(normal.shadow).toBe("none");
       expect(normal.visible).toBe(true);
 
-      await telegram.hover();
+      await legalLink.hover();
       const hover=await inspect();
       expect(hover.contrast).toBeGreaterThanOrEqual(4.5);
       expect(hover.shadow).toBe("none");
       expect(hover.transform).toBe("none");
 
-      await telegram.focus();
+      await legalLink.focus();
       const focus=await inspect();
       expect(focus.contrast).toBeGreaterThanOrEqual(4.5);
       expect(focus.shadow).toBe("none");

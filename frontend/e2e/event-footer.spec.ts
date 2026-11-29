@@ -31,7 +31,7 @@ for (const width of [390, 768, 999, 1200]) {
     const consent = page.getByRole("button", {name: "Essential only", exact: true});
     if (await consent.isVisible()) await consent.click();
     const footer = page.locator(".tt-legal-footer");
-    const telegram = footer.getByRole("link", {name: "Official TicketTreat Telegram bot"});
+    const legalLink = footer.getByRole("link", {name: "Legal Notice / Operator"});
     if (width < 1000) {
       await expect(bar).toBeVisible();
       // Also exercise changes to the bar height after the initial render.
@@ -41,7 +41,7 @@ for (const width of [390, 768, 999, 1200]) {
       )).toBeGreaterThan(150);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect.poll(async () => {
-        const linkBox = await telegram.boundingBox();
+        const linkBox = await legalLink.boundingBox();
         const barBox = await bar.boundingBox();
         return !!linkBox && !!barBox && linkBox.y + linkBox.height < barBox.y;
       }).toBe(true);
