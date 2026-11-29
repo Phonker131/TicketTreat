@@ -4,14 +4,15 @@ No production database, bot credentials or Telegram calls.
 """
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from demo_accounts import WebAccount
+from demo_accounts import WebAccount, WebSession, release_unverified_email_claim
+from demo_mfa import MFASession
 from demo_account_recovery import VerifiedEmail
 from demo_roles import (WebAccountRole, GlobalAdminBinding, GlobalAdminDelegation,
                         OrganizerApplication)
@@ -20,16 +21,20 @@ from demo_telegram import DemoTelegramIdentity
 from demo_admin_telegram_alerts import (
     linked_global_admins, enqueue_admin_alert, render_admin_alert,
 )
+from demo_privacy import PrivacyRequest, privacy_request_age, response_due_at, perform_privacy_maintenance
+from demo_quick_signup import QuickSignupPending
 
 
 class GlobalAdminTelegramAlertTests(unittest.TestCase):
     def setUp(self):
         self.engine=create_engine("sqlite://", connect_args={"check_same_thread":False},
                                   poolclass=StaticPool)
-        for model in (WebAccount, VerifiedEmail, WebAccountRole, GlobalAdminBinding,
+        for model in (WebAccount, WebSession, MFASession, VerifiedEmail, WebAccountRole, GlobalAdminBinding,
                       GlobalAdminDelegation, DemoTelegramIdentity, OrganizerApplication,
                       SupportTicket, SupportMessage):
             model.__table__.create(self.engine)
+        PrivacyRequest.__table__.create(self.engine)
+        QuickSignupPending.__table__.create(self.engine)
         self.db=sessionmaker(bind=self.engine)()
         for i in (1,2,3,4,5):
             self.db.add(WebAccount(id=i,email=f"user{i}@example.invalid",
@@ -124,6 +129,60 @@ class GlobalAdminTelegramAlertTests(unittest.TestCase):
         self.assertIsNone(render_admin_alert(self.db,
             SimpleNamespace(kind="admin_support_new",notice_id=200,
                             event_id=10,telegram_id=1002,language="en")))
+
+    def test_privacy_alert_has_no_personal_data_and_stops_after_resolution(self):
+        created=datetime.now(timezone.utc)-timedelta(days=21)
+        self.db.add(PrivacyRequest(id=91,account_id=1,status="pending",
+                                   request_type="erasure",created_at=created,updated_at=created))
+        self.db.flush()
+        text,markup=render_admin_alert(self.db,self.row("admin_privacy",91))
+        self.assertIn("#91",text)
+        self.assertIn("21 days",text)
+        self.assertNotIn("user1@",text)
+        self.assertEqual(markup["inline_keyboard"][0][0]["url"],
+                         "https://tickettreat.eu/admin/privacy")
+        self.db.get(PrivacyRequest,91).status="fulfilled"
+        self.assertIsNone(render_admin_alert(self.db,self.row("admin_privacy",91)))
+
+    def test_gdpr_due_date_and_age_for_naive_utc_dates(self):
+        requested=datetime(2026,1,31,12)
+        self.assertEqual(response_due_at(requested),datetime(2026,2,28,12,tzinfo=timezone.utc))
+        self.assertEqual(privacy_request_age(requested,datetime(2026,2,21,12,tzinfo=timezone.utc)),21)
+
+    def test_daily_maintenance_expires_only_unclaimed_codes_and_queues_reminders(self):
+        current=datetime(2026,11,29,12,tzinfo=timezone.utc)
+        self.db.add(QuickSignupPending(email="unclaimed@example.invalid",first_name="Pending",
+            last_name="",privacy_version="2026-10",code_hash="a"*64,
+            expires_at=current-timedelta(hours=1)))
+        self.db.add(PrivacyRequest(id=93,account_id=1,status="pending",request_type="erasure",
+            created_at=current-timedelta(days=25),updated_at=current-timedelta(days=25)))
+        self.db.commit()
+        with patch("demo_admin_telegram_alerts.enqueue_admin_alert",return_value=2) as queue:
+            outcome=perform_privacy_maintenance(self.db,current)
+        self.assertEqual(outcome,{"expired_otp_claims":1,"aged_requests":1,"queued_alerts":1})
+        queue.assert_called_once_with(self.db,kind="admin_privacy",object_id=93,
+                                      notification_id=93,occurrence="day20")
+        self.assertIsNone(self.db.get(QuickSignupPending,"unclaimed@example.invalid"))
+        self.assertIsNotNone(self.db.get(WebAccount,1))
+
+    def test_otp_reclaim_detaches_only_old_unverified_email_and_revokes_sessions(self):
+        old=self.db.get(WebAccount,5)
+        old.created_at=datetime.now(timezone.utc)-timedelta(days=4)
+        self.db.add(WebSession(account_id=5,token_hash="a"*64,
+                               expires_at=datetime.now(timezone.utc)+timedelta(days=1)))
+        self.db.add(MFASession(account_id=5,session_hash="a"*64,
+                               verified_until=datetime.now(timezone.utc)+timedelta(hours=1)))
+        self.db.commit()
+        # In this isolated unit DB use WebAccount as guest-model stand-in.
+        self.assertTrue(release_unverified_email_claim(self.db,"user5@example.invalid",WebAccount))
+        self.assertIsNone(old.email)
+        self.assertIsNone(self.db.query(WebSession).filter_by(account_id=5).first())
+        self.assertIsNone(self.db.query(MFASession).filter_by(account_id=5).first())
+        self.assertEqual(self.db.get(WebAccount,4).email,"user4@example.invalid")
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as denied:
+            release_unverified_email_claim(self.db,"user4@example.invalid",WebAccount)
+        self.assertEqual(denied.exception.status_code,409)
 
 
 if __name__=="__main__":
