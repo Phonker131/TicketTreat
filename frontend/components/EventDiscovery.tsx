@@ -40,7 +40,7 @@ export function EventDiscovery({events,language}:{events:TicketTreatEvent[];lang
  const current=filtered[index];
  const advance=(action:"want"|"pass"|"view")=>{
    if(!current)return;
-   if(action==="view"){window.location.assign("/events/"+current.id+"?lang="+language);return;}
+   if(action==="view"){window.location.assign("/events/"+current.id);return;}
    if(action==="want"){saveInterest(current.id);setFeedback(tr.saved);}else setFeedback("");
    setIndex(i=>i+1);setDrag({x:0,y:0});
  };
@@ -70,7 +70,7 @@ export function EventDiscovery({events,language}:{events:TicketTreatEvent[];lang
        </svg>
        <small>{tr.schematic}</small>
      </div>
-     <div className="tt-map-events"><p>{tr.mapNote}</p>{filtered.map(e=><Link href={"/events/"+e.id+"?lang="+language} key={e.id} className="tt-map-event"><strong>{e.title}</strong><span>{dateLabel(e.starts_at,language)} · {e.location||"Praha"}</span><span className="tt-map-link">{tr.details} ↗</span></Link>)}</div>
+     <div className="tt-map-events"><p>{tr.mapNote}</p>{filtered.map(e=><Link href={"/events/"+e.id} key={e.id} className="tt-map-event"><strong>{e.title}</strong><span>{dateLabel(e.starts_at,language)} · {e.location||"Praha"}</span><span className="tt-map-link">{tr.details} ↗</span></Link>)}</div>
    </div>:
    <div className="tt-swipe-area">
      <p className="tt-swipe-hint">{tr.hint}</p>
