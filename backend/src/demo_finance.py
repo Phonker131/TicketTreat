@@ -840,7 +840,15 @@ def install_finance_api(app, get_db):
     @app.get("/demo/manage/finance/profile")
     def finance_profile(request: Request, account=Depends(signed_in), db: Session = Depends(get_db)):
         owner = authorized_owner(db, account, None)
-        result = profile_dict(db.get(OrganizerFinanceProfile, owner))
+        profile = db.get(OrganizerFinanceProfile, owner)
+        result = profile_dict(profile)
+        # Distinguish Stripe's live merchant verification from the separate
+        # TicketTreat billing-document review. Only the isolated QA sandbox
+        # performs an on-demand provider read, without storing or faking KYC.
+        result["stripe_provider_ready"] = None
+        if qa_relaxed_auth() and profile and profile.stripe_account_id:
+            from demo_stripe_provider import account_ready
+            result["stripe_provider_ready"] = account_ready(profile.stripe_account_id)
         access_audit(db, request, account.id, owner, "profile_viewed")
         return result
 

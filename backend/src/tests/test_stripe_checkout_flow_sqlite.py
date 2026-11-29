@@ -137,7 +137,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
             self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
             with patch("demo_stripe_api.account_ready", return_value=False):
-                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,503)
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,409)
             self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
         self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
 
@@ -148,6 +148,29 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             profile.ico=None
         with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
             self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_qa_checkout_uses_live_stripe_status_when_local_flags_are_stale(self):
+        # This is the actual post-onboarding QA case: Stripe verifies the
+        # merchant after TicketTreat seeded its local flags as False.
+        with self.sessions.begin() as db:
+            profile = db.get(OrganizerFinanceProfile, self.owner_id)
+            profile.charges_enabled = False
+            profile.payouts_enabled = False
+            profile.verified_at = None
+            db.query(OrganizerContractAcceptance).delete()
+            db.query(OrganizerContractVersion).delete()
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            with patch("demo_stripe_api.account_ready", return_value=False):
+                self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,409)
+            self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,201)
+        with self.sessions() as db:
+            profile = db.get(OrganizerFinanceProfile, self.owner_id)
+            self.assertFalse(profile.charges_enabled)
+            self.assertFalse(profile.payouts_enabled)
+            self.assertIsNone(profile.verified_at)
 
     @staticmethod
     def signed(event_type, event_id, data):

@@ -347,6 +347,16 @@ function PaidCheckout({event,guest,language,source,invite}:{
     "Platba jde přes Stripe Connect přímo pořadateli. Provize TicketTreat je 0 %. QR vstupenka se aktivuje až po potvrzení platby od Stripe.",
     "Платіж надходить організатору безпосередньо через Stripe Connect. Комісія TicketTreat — 0%. QR-квиток активується лише після підтвердження Stripe.")}</p>
     <p><strong>{label("Organizer","Организатор","Pořadatel","Організатор")}:</strong> {event.organizer||"—"}</p>
+    {process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true"&&event.id!==2&&<div className="state-card" role="status">
+      <p>{label("This event belongs to another organizer. Stripe verification is specific to each seller; it does not enable payments for every event.",
+        "У этого события другой организатор. Проверка Stripe относится только к конкретному продавцу, а не ко всем событиям.",
+        "Tato akce patří jinému pořadateli. Ověření Stripe platí jen pro konkrétního prodejce, ne pro všechny akce.",
+        "Ця подія належить іншому організатору. Перевірка Stripe діє лише для конкретного продавця, а не для всіх подій.")}</p>
+      <Link href="/checkout/2" className="button button-outline">{label("Open the verified seller's 10 CZK test checkout",
+        "Открыть тестовую оплату 10 CZK для проверенного организатора",
+        "Otevřít testovací platbu 10 CZK pro ověřeného pořadatele",
+        "Відкрити тестову оплату 10 CZK для перевіреного організатора")}</Link>
+    </div>}
     {!guest ? <>
       <p>{label("Sign in with a verified account to pay.","Войди в подтверждённый аккаунт для оплаты.","Pro platbu se přihlas k ověřenému účtu.","Увійди в підтверджений акаунт для оплати.")}</p>
       <Link className="button button-primary" href="/profile">{label("Sign in","Войти","Přihlásit se","Увійти")}</Link>

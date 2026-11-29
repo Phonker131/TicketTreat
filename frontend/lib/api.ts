@@ -937,6 +937,7 @@ export type FinanceProfile={
   legal_name:string|null; ico:string|null; dic:string|null;
   vat_status:"unverified"|"non_payer"|"payer"|"exempt";
   verified:boolean; stripe_connected:boolean; charges_enabled:boolean; payouts_enabled:boolean;
+  stripe_provider_ready?:boolean|null;
 };
 export type FinanceContract={
   status:"pending_legal_review"|"published";accepted:boolean;

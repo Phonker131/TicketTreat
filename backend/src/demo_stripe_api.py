@@ -58,15 +58,18 @@ def _checkout_available(db: Session, event_id: int) -> bool:
     from demo_roles import EventOwnership
     ownership = db.get(EventOwnership, event_id)
     profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id) if ownership else None
-    if not (profile and profile.stripe_account_id and
-            profile.charges_enabled and profile.payouts_enabled):
+    if not (profile and profile.stripe_account_id):
         return False
     if qa_relaxed_auth():
-        # Disposable QA payments may exercise Checkout before the operator's
-        # legal review. They still need an entered seller identity, explicit
-        # Stripe-ready flags, and a fresh ACTIVE Stripe KYC check on POST.
-        # No legal/issuer status is marked verified or published here.
-        return bool(profile.legal_name and valid_czech_ico(profile.ico or ""))
+        # In the isolated sandbox, Stripe's current v2 merchant capabilities
+        # are authoritative. A stale local snapshot must not force the tester
+        # to repeat a completed Stripe verification or impersonate the seller
+        # merely to click "Refresh Stripe readiness". Fail closed if Stripe is
+        # unreachable or KYC is restricted; never alter legal approval here.
+        return bool(profile.legal_name and valid_czech_ico(profile.ico or "")
+                    and account_ready(profile.stripe_account_id))
+    if not (profile.charges_enabled and profile.payouts_enabled):
+        return False
     if not profile.verified_at:
         return False
     current_contract = db.query(OrganizerContractVersion).filter(

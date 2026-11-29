@@ -25,6 +25,24 @@ import type {LanguageCode} from "@/lib/types";
 const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
 const qaCode=(code:string)=>QA_RELAXED_AUTH?"000000":code;
 const needsCode=(code:string)=>!QA_RELAXED_AUTH&&code.length!==6;
+const QA_STRIPE_COPY:Record<LanguageCode,{ready:string;blocked:string;local:string;edit:string;close:string;test:string}>={
+  en:{ready:"Stripe verification complete: this organizer can accept test card payments and payouts.",
+    blocked:"Stripe payment capabilities are not active for this organizer. A different organizer's verified Stripe account does not apply here.",
+    local:"TicketTreat's billing-document review is separate from Stripe identity verification and does not block QA sandbox payments.",
+    edit:"Edit billing details (not required again for the Stripe test)",close:"Hide billing details",test:"Open the 10 CZK Stripe test event"},
+  cs:{ready:"Ověření Stripe dokončeno: tento pořadatel může přijímat testovací platby kartou a výplaty.",
+    blocked:"Platební možnosti Stripe nejsou pro tohoto pořadatele aktivní. Ověření jiného pořadatele zde neplatí.",
+    local:"Interní kontrola fakturačních údajů TicketTreat je oddělená od ověření totožnosti Stripe a neblokuje platby v QA sandboxu.",
+    edit:"Upravit fakturační údaje (pro test Stripe je nemusíte zadávat znovu)",close:"Skrýt fakturační údaje",test:"Otevřít testovací akci Stripe za 10 CZK"},
+  ru:{ready:"Проверка Stripe пройдена: этому организатору доступны тестовые платежи картами и выплаты.",
+    blocked:"Приём платежей Stripe пока не активен для этого организатора. Верификация другого организатора сюда не переносится.",
+    local:"Локальная проверка бухгалтерских реквизитов TicketTreat не связана с проверкой личности Stripe и не блокирует тестовые платежи QA.",
+    edit:"Изменить реквизиты (повторно вводить для теста Stripe не нужно)",close:"Скрыть реквизиты",test:"Открыть тестовое событие Stripe за 10 CZK"},
+  uk:{ready:"Перевірку Stripe пройдено: цьому організатору доступні тестові оплати картками та виплати.",
+    blocked:"Прийом платежів Stripe ще не активний для цього організатора. Перевірка іншого організатора тут не діє.",
+    local:"Локальна перевірка бухгалтерських реквізитів TicketTreat окрема від перевірки особи Stripe та не блокує тестові платежі QA.",
+    edit:"Змінити реквізити (повторно вводити для тесту Stripe не потрібно)",close:"Сховати реквізити",test:"Відкрити тестову подію Stripe за 10 CZK"},
+};
 
 const PROFILE_INPUT_ERRORS:Record<LanguageCode,Record<"name"|"ico"|"dic",string>>={
   en:{name:"Enter a legal name with at least two characters.",
@@ -207,6 +225,7 @@ export function OrganizerFinanceClient(){
   const [expenseEvents,setExpenseEvents]=useState<{id:number;title:string;starts_at:string|null}[]>([]);
   const [contract,setContract]=useState<FinanceContract|null>(null);
   const [profile,setProfile]=useState<FinanceProfile|null>(null);
+  const [showBillingForm,setShowBillingForm]=useState(!QA_RELAXED_AUTH);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
   const [unlocked,setUnlocked]=useState(false);
   const [unlockExpiresAt,setUnlockExpiresAt]=useState<string|null>(null);
@@ -396,11 +415,18 @@ export function OrganizerFinanceClient(){
     {unlocked&&summary&&<div className="tt-finance-sections">
       {profile?.stripe_connected&&<OrganizerStripeDashboard language={language}/>}
       {profile?.stripe_connected&&<div className="panel form-stack">
-        <p className="form-note">{language==="cs"?
+        {QA_RELAXED_AUTH?<>
+          <p role="status"><strong>{profile.stripe_provider_ready?QA_STRIPE_COPY[language].ready:QA_STRIPE_COPY[language].blocked}</strong></p>
+          <p className="form-note">{QA_STRIPE_COPY[language].local}</p>
+          <Link href="/events/2?lang=en" className="button button-outline">{QA_STRIPE_COPY[language].test}</Link>
+        </>:<p className="form-note">{language==="cs"?
           "Po dokončení ověření u Stripe aktualizujte stav plateb. Smlouva a ověření fakturačních údajů musí být také dokončeny.":
-          "After Stripe verifies your account, refresh payment status. Organizer agreement and local billing verification must also be completed."}</p>
+          "After Stripe verifies your account, refresh payment status. Organizer agreement and local billing verification must also be completed."}</p>}
         <button type="button" className="button button-outline" disabled={saving} onClick={()=>{
-          setSaving(true);setError("");refreshStripeOrganizerCapabilities().then(()=>load())
+          setSaving(true);setError("");refreshStripeOrganizerCapabilities().then(result=>{
+            if(QA_RELAXED_AUTH)setNotice(result.stripe_ready?QA_STRIPE_COPY[language].ready:QA_STRIPE_COPY[language].blocked);
+            return load();
+          })
             .catch(()=>setError(t.error)).finally(()=>setSaving(false));
         }}>{language==="cs"?"Aktualizovat stav Stripe":"Refresh Stripe readiness"}</button>
       </div>}
@@ -493,10 +519,11 @@ export function OrganizerFinanceClient(){
       </section>}
       <section className="panel">
         <h2>{t.profile}</h2>
-        <p className="form-note">{profile?.verified?t.ready:QA_RELAXED_AUTH?
-          "QA / TEST: local billing review is pending, but sandbox purchases may proceed after Stripe verification.":
-          t.unverified} · {t.stripe}: {profile?.stripe_connected?t.connected:t.disconnected}</p>
-        <form className="form-stack tt-finance-profile" onSubmit={e=>void saveProfile(e)}>
+        <p className="form-note">{QA_RELAXED_AUTH?QA_STRIPE_COPY[language].local:
+          `${profile?.verified?t.ready:t.unverified} · ${t.stripe}: ${profile?.stripe_connected?t.connected:t.disconnected}`}</p>
+        {QA_RELAXED_AUTH&&profile?.legal_name&&profile?.ico&&<button type="button" className="button button-outline"
+          onClick={()=>setShowBillingForm(open=>!open)}>{showBillingForm?QA_STRIPE_COPY[language].close:QA_STRIPE_COPY[language].edit}</button>}
+        {(!QA_RELAXED_AUTH||!profile?.legal_name||!profile?.ico||showBillingForm)&&<form className="form-stack tt-finance-profile" onSubmit={e=>void saveProfile(e)}>
           <label>{t.name}<input required minLength={2} maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label>
           <label>{t.ico}<input required type="text" inputMode="numeric" pattern="[0-9]{8}" maxLength={8} value={ico} onChange={e=>setIco(e.target.value)}/></label>
           <label>{t.dic}<input type="text" maxLength={32} value={dic} onChange={e=>setDic(e.target.value)}/></label>
@@ -508,7 +535,7 @@ export function OrganizerFinanceClient(){
           {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
             autoComplete="one-time-code" value={profileCode} onChange={e=>setProfileCode(e.target.value.replace(/\D/g,""))}/></label>}
           <button type="submit" className="button button-primary" disabled={saving||needsCode(profileCode)}>{t.save}</button>
-        </form>
+        </form>}
       </section>
       <section className="panel">
         <h2>{t.entries}</h2>
