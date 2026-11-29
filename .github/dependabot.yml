@@ -1,0 +1,37 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: dev/frontend-design
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /backend/src
+    target-branch: release/tickettreat-production
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /
+    target-branch: release/tickettreat-production
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /bot
+    target-branch: release/tickettreat-production
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev/frontend-design
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
