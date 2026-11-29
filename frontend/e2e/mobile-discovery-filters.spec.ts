@@ -21,6 +21,9 @@ for(const locale of ["en","cs"] as const){
         body:JSON.stringify([sampleEvent])
       }));
       await page.goto(`/?lang=${locale}&nostory`,{waitUntil:"domcontentloaded"});
+      // Buttons are server-rendered before React attaches their handlers.
+      // The header's ready toggle confirms client hydration has begun.
+      await expect(page.locator(".topbar-menu-toggle")).toBeEnabled();
       const controls=page.locator(".tt-night-events .tt-discovery-controls");
       const moods=controls.locator(".tp-moods");
       await expect(moods).toBeVisible();
@@ -98,8 +101,13 @@ for(const locale of ["en","cs"] as const){
         expect(visible,`mood ${index} must be reachable at ${width}px`).toBe(true);
       }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-      await controls.locator(".tp-mood").nth(2).click();
-      await expect(controls.locator(".tp-mood").nth(2)).toHaveAttribute("aria-pressed","true");
+      const chosenMood=controls.locator(".tp-mood").nth(2);
+      // Selecting a mood is idempotent. Retry a genuine click if the initial
+      // server-rendered control was present before discovery hydrated.
+      await expect.poll(async()=>{
+        await chosenMood.click();
+        return chosenMood.getAttribute("aria-pressed");
+      }).toBe("true");
       await controls.locator(".tp-seg button").nth(1).click();
       await expect(controls.locator(".tp-seg button").nth(1)).toHaveAttribute("aria-pressed","true");
       await controls.locator(".tp-seg button").nth(2).click();
