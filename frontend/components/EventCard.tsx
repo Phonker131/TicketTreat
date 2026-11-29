@@ -138,7 +138,7 @@ export function EventCard({
           )}
 
           <Link
-            href={`/events/${event.id}?lang=${language}`}
+            href={`/events/${event.id}`}
             className="button button-secondary"
           >
             {t(language, "details")}
