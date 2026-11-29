@@ -47,7 +47,7 @@ class StripeConnectTransactions(unittest.TestCase):
              patch("demo_stripe_provider._request", return_value=ready) as get:
             self.assertTrue(account_ready(ACCOUNT))
             get.assert_called_once_with("GET", "/v2/core/accounts/" + ACCOUNT,
-                                        params={"include[]": "configuration.merchant"})
+                                        params={"include[0]": "configuration.merchant"})
             for bad in (ready | {"id": "acct_wrong"}, ready | {"livemode": True},
                         {"id": ACCOUNT, "configuration": {}},
                         {"id": ACCOUNT, "configuration": {"merchant": {"capabilities":
