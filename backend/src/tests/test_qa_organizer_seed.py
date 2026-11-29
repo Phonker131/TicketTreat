@@ -85,9 +85,31 @@ class TestQAOrganizerSeed(unittest.TestCase):
             self.assertFalse(profile.payouts_enabled)
             self.assertEqual(db.query(OrganizerFinanceAudit).count(), 2)
             event = db.query(Event).filter(Event.title == DEMO_EVENT_TITLE).one()
-            self.assertEqual(str(event.price), "10.00")
+            self.assertEqual(str(event.price), "20.00")
             self.assertEqual(db.get(EventOwnership, event.id).owner_account_id, owner.id)
             self.assertEqual(db.get(EventPublication, event.id).status, "published")
+            self.assertEqual(db.query(Event).count(), 1)
+
+    def test_legacy_ten_czk_fixture_is_upgraded_without_touching_seller_profile(self):
+        with patch.dict(os.environ, TEST_ENV):
+            self.assertEqual(seed_qa_organizer(self.factory,
+                Mock(return_value="acct_1QAOnlyDemo012345")), "connected")
+            with self.factory.begin() as db:
+                owner = db.query(WebAccount).filter(WebAccount.email == DEMO_EMAIL).one()
+                event = db.query(Event).join(
+                    EventOwnership, EventOwnership.event_id == Event.id).filter(
+                    EventOwnership.owner_account_id == owner.id).one()
+                event.title = "QA Stripe checkout - 10 CZK (TEST ONLY)"
+                event.price = 10
+                db.get(OrganizerFinanceProfile, owner.id).legal_name = "User-modified QA legal identity"
+            self.assertEqual(seed_qa_organizer(self.factory), "existing_profile_preserved")
+        with self.factory() as db:
+            event = db.query(Event).one()
+            self.assertEqual(event.title, DEMO_EVENT_TITLE)
+            self.assertEqual(str(event.price), "20.00")
+            owner = db.query(WebAccount).filter(WebAccount.email == DEMO_EMAIL).one()
+            self.assertEqual(db.get(OrganizerFinanceProfile, owner.id).legal_name,
+                             "User-modified QA legal identity")
             self.assertEqual(db.query(Event).count(), 1)
 
     def test_production_guard_fails_closed(self):

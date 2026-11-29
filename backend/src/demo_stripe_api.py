@@ -13,7 +13,7 @@ import secrets
 from datetime import timedelta, timezone
 from decimal import Decimal
 
-from fastapi import Depends, Header, HTTPException, Request, Response
+from fastapi import Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -48,39 +48,53 @@ def _config_mode() -> str:
         return "disabled"
 
 
-def _checkout_available(db: Session, event_id: int) -> bool:
-    """Display readiness only; POST still checks the provider every time."""
+def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
+    """Readiness with a non-sensitive reason for isolated QA diagnostics."""
     if _config_mode() == "disabled":
-        return False
+        return False, "stripe_mode_disabled"
     from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                               OrganizerContractVersion, valid_czech_ico)
     from demo_qa_access import qa_relaxed_auth
     from demo_roles import EventOwnership
     ownership = db.get(EventOwnership, event_id)
-    profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id) if ownership else None
-    if not (profile and profile.stripe_account_id and
-            profile.charges_enabled and profile.payouts_enabled):
-        return False
+    if ownership is None:
+        return False, "event_seller_missing"
+    profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id)
+    if profile is None or not profile.stripe_account_id:
+        return False, "seller_stripe_not_connected"
     if qa_relaxed_auth():
-        # Disposable QA payments may exercise Checkout before the operator's
-        # legal review. They still need an entered seller identity, explicit
-        # Stripe-ready flags, and a fresh ACTIVE Stripe KYC check on POST.
-        # No legal/issuer status is marked verified or published here.
-        return bool(profile.legal_name and valid_czech_ico(profile.ico or ""))
+        # In the isolated sandbox, Stripe's current v2 merchant capabilities
+        # are authoritative. A stale local snapshot must not force the tester
+        # to repeat a completed Stripe verification or impersonate the seller
+        # merely to click "Refresh Stripe readiness". Fail closed if Stripe is
+        # unreachable or KYC is restricted; never alter legal approval here.
+        if not profile.legal_name or not valid_czech_ico(profile.ico or ""):
+            return False, "seller_billing_identity_missing"
+        if not account_ready(profile.stripe_account_id):
+            return False, "stripe_provider_not_ready"
+        return True, None
+    if not (profile.charges_enabled and profile.payouts_enabled):
+        return False, "local_capability_snapshot_not_ready"
     if not profile.verified_at:
-        return False
+        return False, "local_billing_review_pending"
     current_contract = db.query(OrganizerContractVersion).filter(
         OrganizerContractVersion.status == "published",
         OrganizerContractVersion.published_at.is_not(None),
     ).order_by(OrganizerContractVersion.published_at.desc(),
                OrganizerContractVersion.id.desc()).first()
     if current_contract is None:
-        return False
-    return db.query(OrganizerContractAcceptance.id).filter(
+        return False, "organizer_agreement_unpublished"
+    accepted = db.query(OrganizerContractAcceptance.id).filter(
         OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
         OrganizerContractAcceptance.contract_id == current_contract.id,
         OrganizerContractAcceptance.contract_sha256 == current_contract.sha256,
     ).first() is not None
+    return accepted, None if accepted else "organizer_agreement_not_accepted"
+
+
+def _checkout_available(db: Session, event_id: int) -> bool:
+    """Display readiness only; POST still checks Stripe before fulfillment."""
+    return _checkout_readiness(db, event_id)[0]
 
 
 def _process_refund(db: Session, main, signed: dict) -> dict:
@@ -203,6 +217,152 @@ def _process_dispute(db: Session, main, signed: dict) -> dict:
 
 
 def install_stripe_api(app, get_db, main, guest_for) -> None:
+    @app.get("/demo/me/payments")
+    def buyer_payment_history(
+        limit: int = Query(default=20, ge=1, le=50),
+        offset: int = Query(default=0, ge=0, le=10000),
+        guest=Depends(guest_for), db: Session = Depends(get_db),
+    ):
+        """Only signed-in buyers see their verified Stripe sales and refunds.
+
+        Never treat reservations, unpaid Checkout sessions or UI redirects as
+        financial events. Provider IDs, QR tokens and seller ledger details stay
+        server-side; PDFs are exposed only through the owner-scoped download.
+        """
+        from demo_finance import FinanceDocument, FinanceDocumentPayload, FinanceLedgerEntry
+
+        attempts = (db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.guest_id == guest.id,
+            StripeCheckoutAttempt.status.in_(("paid", "refunded", "needs_review")),
+        ).order_by(StripeCheckoutAttempt.created_at.desc(),
+                   StripeCheckoutAttempt.attempt_id.desc())
+         .offset(offset).limit(limit + 1).all())
+        has_more = len(attempts) > limit
+        attempts = attempts[:limit]
+        if not attempts:
+            return {"payments": [], "has_more": False, "next_offset": None,
+                    "notice": "Payment confirmations are not tax invoices."}
+
+        by_id = {row.attempt_id: row for row in attempts}
+        ledger = db.query(FinanceLedgerEntry).filter(
+            FinanceLedgerEntry.order_reference.in_(by_id),
+            FinanceLedgerEntry.source == "stripe",
+            FinanceLedgerEntry.category.in_(("sale", "refund")),
+        ).order_by(FinanceLedgerEntry.occurred_at.asc(), FinanceLedgerEntry.id.asc()).all()
+        sales = {}
+        refunds = {key: [] for key in by_id}
+        for entry in ledger:
+            row = by_id.get(entry.order_reference)
+            if (row is None or entry.owner_account_id != row.owner_account_id or
+                    entry.event_id != row.event_id or entry.currency != row.currency):
+                continue
+            if (entry.category == "sale" and entry.amount_minor == row.amount_minor and
+                    entry.source_key == "session:" + (row.session_id or "")):
+                sales[row.attempt_id] = entry
+            elif entry.category == "refund" and entry.amount_minor < 0 and \
+                    entry.source_key.startswith("charge:"):
+                refunds[row.attempt_id].append(entry)
+
+        doc_keys = {"stripe-sale:" + key for key in by_id}
+        doc_keys.update("stripe-refund:" + entry.source_key
+                        for entries in refunds.values() for entry in entries)
+        documents = (db.query(FinanceDocument, FinanceDocumentPayload.source_key)
+                     .join(FinanceDocumentPayload,
+                           FinanceDocumentPayload.document_id == FinanceDocument.id)
+                     .filter(FinanceDocumentPayload.source_key.in_(doc_keys),
+                             FinanceDocument.owner_account_id.in_(
+                                 {row.owner_account_id for row in attempts}),
+                             FinanceDocumentPayload.owner_account_id ==
+                                 FinanceDocument.owner_account_id).all())
+        document_by_key = {(document.owner_account_id, source): document
+                           for document, source in documents}
+        titles = {event.id: event.title for event in db.query(main.Event).filter(
+            main.Event.id.in_({row.event_id for row in attempts})).all()}
+
+        results = []
+        for row in attempts:
+            sale = sales.get(row.attempt_id)
+            if sale is None:
+                # Never label a payment successful without a provider ledger sale.
+                continue
+            refund_items = refunds[row.attempt_id]
+            refunded_minor = min(row.amount_minor,
+                                 sum(-entry.amount_minor for entry in refund_items))
+            state = ("needs_review" if row.status == "needs_review" else
+                     "refunded" if refunded_minor >= row.amount_minor else
+                     "partially_refunded" if refunded_minor else
+                     "paid")
+            payment_document = document_by_key.get(
+                (row.owner_account_id, "stripe-sale:" + row.attempt_id))
+            items = []
+            for entry in refund_items:
+                doc = document_by_key.get(
+                    (row.owner_account_id, "stripe-refund:" + entry.source_key))
+                items.append({"amount_minor": -entry.amount_minor,
+                              "occurred_at": aware(entry.occurred_at).isoformat(),
+                              "document": ({"id": doc.id, "number": doc.document_number}
+                                           if doc and doc.kind == "refund_confirmation" else None)})
+            results.append({
+                "id": row.attempt_id, "event_id": row.event_id,
+                "event_title": titles.get(row.event_id) or f"Event #{row.event_id}",
+                "status": state, "amount_minor": row.amount_minor,
+                "refunded_minor": refunded_minor, "currency": row.currency,
+                "paid_at": aware(row.paid_at or sale.occurred_at).isoformat(),
+                "payment_document": ({"id": payment_document.id,
+                                      "number": payment_document.document_number}
+                                     if payment_document and
+                                     payment_document.kind == "payment_confirmation" else None),
+                "refunds": items,
+            })
+        return {"payments": results, "has_more": has_more,
+                "next_offset": offset + limit if has_more else None,
+                "notice": "Payment confirmations are not tax invoices."}
+
+    @app.get("/demo/me/payments/{attempt_id}/documents/{document_id}")
+    def buyer_payment_document(attempt_id: str, document_id: int,
+                               guest=Depends(guest_for), db: Session = Depends(get_db)):
+        """Return immutable PDF evidence only to the buyer of this exact sale."""
+        from demo_finance import FinanceDocument, FinanceDocumentPayload, FinanceLedgerEntry
+        from demo_finance_documents import verified_document_bytes
+
+        attempt = db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.attempt_id == attempt_id,
+            StripeCheckoutAttempt.guest_id == guest.id,
+            StripeCheckoutAttempt.status.in_(("paid", "refunded", "needs_review")),
+        ).first()
+        if attempt is None:
+            raise HTTPException(404, "payment_document_not_found")
+        refund_sources = db.query(FinanceLedgerEntry.source_key).filter(
+            FinanceLedgerEntry.order_reference == attempt_id,
+            FinanceLedgerEntry.owner_account_id == attempt.owner_account_id,
+            FinanceLedgerEntry.event_id == attempt.event_id,
+            FinanceLedgerEntry.currency == attempt.currency,
+            FinanceLedgerEntry.source == "stripe",
+            FinanceLedgerEntry.category == "refund",
+            FinanceLedgerEntry.amount_minor < 0,
+        ).all()
+        allowed_keys = {"stripe-sale:" + attempt_id}
+        allowed_keys.update("stripe-refund:" + source for (source,) in refund_sources
+                            if source.startswith("charge:"))
+        document = (db.query(FinanceDocument).join(
+            FinanceDocumentPayload,
+            FinanceDocumentPayload.document_id == FinanceDocument.id).filter(
+                FinanceDocument.id == document_id,
+                FinanceDocument.owner_account_id == attempt.owner_account_id,
+                FinanceDocumentPayload.owner_account_id == attempt.owner_account_id,
+                FinanceDocumentPayload.source_key.in_(allowed_keys),
+                FinanceDocument.kind.in_(("payment_confirmation", "refund_confirmation")),
+            ).first())
+        if document is None:
+            raise HTTPException(404, "payment_document_not_found")
+        try:
+            pdf = verified_document_bytes(db, document)
+        except ValueError:
+            raise HTTPException(409, "payment_document_integrity_failure") from None
+        return Response(content=pdf, media_type="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{document.document_number}.pdf"',
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
     @app.get("/demo/me/events/{event_id}/stripe-checkout")
     def status(event_id: int, guest=Depends(guest_for), db: Session = Depends(get_db)):
         row = (db.query(StripeCheckoutAttempt).filter(
@@ -210,7 +370,13 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             StripeCheckoutAttempt.guest_id == guest.id,
         ).order_by(StripeCheckoutAttempt.created_at.desc()).first())
         data = public_status(row)
-        data["available"] = _checkout_available(db, event_id)
+        available, reason = _checkout_readiness(db, event_id)
+        data["available"] = available
+        from demo_qa_access import qa_relaxed_auth
+        if qa_relaxed_auth():
+            data["unavailable_reason"] = reason
+            if reason:
+                LOG.info("qa_checkout_unavailable event=%s reason=%s", event_id, reason)
         return data
 
     @app.get("/demo/me/events/{event_id}/payment-confirmation")

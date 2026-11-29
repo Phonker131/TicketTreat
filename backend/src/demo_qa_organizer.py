@@ -22,7 +22,9 @@ ADMIN_ID = 1  # Require user's existing QA admin, preserve its finance profile.
 DEMO_EMAIL = "qa-organizer-20261129@example.test"  # Reserved non-deliverable TLD.
 DEMO_NAME = "TicketTreat QA Demo Organizer (TEST ONLY)"
 DEMO_ICO = "00000001"  # Synthetic, checksum-valid; NOT an IČO registry assertion.
-DEMO_EVENT_TITLE = "QA Stripe checkout - 10 CZK (TEST ONLY)"
+DEMO_EVENT_TITLE = "QA Stripe checkout - 20 CZK (TEST ONLY)"
+LEGACY_DEMO_EVENT_TITLE = "QA Stripe checkout - 10 CZK (TEST ONLY)"
+DEMO_EVENT_PRICE = Decimal("20.00")  # Stripe's minimum CZK charge is 15.00.
 
 
 def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
@@ -82,6 +84,20 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
 
             owner_id = owner.id
 
+            # Migrate only the exact earlier synthetic QA event. It was 10 CZK,
+            # below Stripe's minimum 15 CZK charge. Keep the same event ID and
+            # preserve all manually changed events, prices and other sellers.
+            old_event = db.query(Event).join(
+                EventOwnership, EventOwnership.event_id == Event.id).filter(
+                EventOwnership.owner_account_id == owner_id,
+                Event.title == LEGACY_DEMO_EVENT_TITLE,
+                Event.price == Decimal("10.00"),
+                Event.currency == "CZK").first()
+            if old_event is not None:
+                old_event.price = DEMO_EVENT_PRICE
+                old_event.title = DEMO_EVENT_TITLE
+                LOG.info("qa_demo_organizer: upgraded synthetic ticket price to Stripe minimum-safe QA amount")
+
             profile = db.get(OrganizerFinanceProfile, owner_id)
             if profile is not None and (
                 profile.legal_name not in {None, DEMO_NAME} or
@@ -140,7 +156,7 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
                         "Not a real event or an offer to attend.",
                     location="QA / online (test only)",
                     max_participants=30,
-                    price=Decimal("10.00"), currency="CZK",
+                    price=DEMO_EVENT_PRICE, currency="CZK",
                     starts_at=(datetime.now(timezone.utc) +
                                timedelta(days=14)).replace(tzinfo=None),
                     reminder_minutes_before=180,
