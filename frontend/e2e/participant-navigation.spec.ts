@@ -11,6 +11,10 @@ test("upcoming ticket opens with event details and cancelled tickets stay in his
     activeTicket,
     {id:32,event_id:2,ticket_status:"cancelled",event:{id:2,title:"Cancelled event",starts_at:"2099-02-12T20:00:00"}}
   ]}));
+  // Keep mocked event titles stable when the async translation hook completes:
+  // its default network response can otherwise change the accessible link name.
+  await page.route("**/api/events/1/translation**",route=>route.fulfill({json:{title:"Future event",description:null}}));
+  await page.route("**/api/events/2/translation**",route=>route.fulfill({json:{title:"Cancelled event",description:null}}));
   await page.goto("/tickets?lang=en");
   await page.getByRole("button",{name:"Essential only",exact:true}).click();
   const row = page.getByRole("link",{name:/Future event.*View ticket/i});

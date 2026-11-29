@@ -1,12 +1,15 @@
 import {test,expect} from "@playwright/test";
 
 test("brandbook: dark and light wordmarks follow the root theme", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
   await page.addInitScript(()=>localStorage.setItem("tt4-theme","dark"));
   // The homepage hero intentionally hides navigation until the tear finishes;
   // use a normal public page to test the actual theme control and wordmarks.
   await page.goto("/privacy-policy?lang=en",{waitUntil:"domcontentloaded"});
   await expect(page.locator(".wordmark-logo-dark")).toBeVisible();
   await expect(page.locator(".wordmark-logo-light")).toBeHidden();
+  // A server-rendered button becomes interactive only after hydration.
+  await expect(page.locator(".topbar-menu-toggle")).toBeEnabled();
   await page.locator(".tt-theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme","light");
   await expect(page.locator(".wordmark-logo-light")).toBeVisible();
