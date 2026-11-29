@@ -27,8 +27,7 @@ export function siteSchema(){
     "@graph":[
       {"@type":"Organization","@id":origin+"/#org","name":"TicketTreat","url":origin,
         "logo":origin+"/icon-512.png",description,
-        "areaServed":{"@type":"Country","name":"Czechia"},
-        "sameAs":["https://t.me/TicketTreatBot"]},
+        "areaServed":{"@type":"Country","name":"Czechia"}},
       {"@type":"WebSite","@id":origin+"/#site","name":"TicketTreat","url":origin,
         "inLanguage":["en","cs"],description,"publisher":{"@id":origin+"/#org"}},
     ],

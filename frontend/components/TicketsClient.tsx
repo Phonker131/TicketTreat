@@ -24,10 +24,10 @@ export function TicketsClient() {
   const [error, setError] = useState("");
   const [history, setHistory] = useState(false);
   const words = {
-    cs:["Nadcházející","Historie","Zatím tu nejsou žádné vstupenky.","Prohlédnout akce","Zatím žádné minulé rezervace.","Čeká na potvrzení pořadatele","Registrace přes Telegram","Přihlásit se"],
-    en:["Upcoming","History","No upcoming tickets yet.","Find an event","No past bookings yet.","Awaiting organizer confirmation","Telegram registration","Sign in"],
-    ru:["Предстоящие","История","Пока нет предстоящих билетов.","Найти событие","Пока нет прошлых записей.","Ожидает подтверждения организатора","Запись через Telegram","Войти"],
-    uk:["Майбутні","Історія","Поки немає майбутніх квитків.","Знайти подію","Поки немає минулих записів.","Очікує підтвердження організатора","Реєстрація через Telegram","Увійти"]
+    cs:["Nadcházející","Historie","Zatím tu nejsou žádné vstupenky.","Prohlédnout akce","Zatím žádné minulé rezervace.","Čeká na potvrzení pořadatele","Dřívější registrace","Přihlásit se"],
+    en:["Upcoming","History","No upcoming tickets yet.","Find an event","No past bookings yet.","Awaiting organizer confirmation","Existing registration","Sign in"],
+    ru:["Предстоящие","История","Пока нет предстоящих билетов.","Найти событие","Пока нет прошлых записей.","Ожидает подтверждения организатора","Существующая запись","Войти"],
+    uk:["Майбутні","Історія","Поки немає майбутніх квитків.","Знайти подію","Поки немає минулих записів.","Очікує підтвердження організатора","Наявна реєстрація","Увійти"]
   }[language];
   const day = (date:Date, timeZone:string) => new Intl.DateTimeFormat("sv-SE", {timeZone}).format(date);
   const today = day(new Date(), "Europe/Prague");

@@ -21,7 +21,15 @@ export function CheckoutClient() {
   const router = useRouter();
   const search = useSearchParams();
   const { language } = useLanguage();
-  const txt=CHECKOUT_TEXT[language];
+  const txt={
+    ...CHECKOUT_TEXT[language],
+    alreadyBot:{
+      en:"You are already registered for this event. Find your registration in My tickets.",
+      cs:"Na tuto akci už jste zaregistrováni. Registraci najdete v sekci Moje vstupenky.",
+      ru:"Ты уже записан на это событие. Запись видна в разделе «Мои билеты».",
+      uk:"Ти вже зареєстрований на цю подію. Запис доступний у розділі «Мої квитки»."
+    }[language]
+  };
   const show=(value:string)=>value.startsWith("msg:")?txt[value.slice(4) as keyof typeof txt]||value:value;
 
   const eventId = Number(params?.id);
@@ -239,7 +247,7 @@ export function CheckoutClient() {
               <section className="panel">
                 <div className="guest-chip">
                   <div className="avatar">{guest.first_name.charAt(0).toUpperCase()}</div>
-                  <div><strong>{guest.first_name} {guest.last_name || ""}</strong><small>{guest.email || `Telegram ${guest.telegram_id}`}</small></div>
+                  <div><strong>{guest.first_name} {guest.last_name || ""}</strong><small>{guest.email || (language==="cs"?"Účet TicketTreat":"TicketTreat account")}</small></div>
                 </div>
 
                 {offer?.status==="offered" ? (

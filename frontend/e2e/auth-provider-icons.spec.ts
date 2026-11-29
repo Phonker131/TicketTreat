@@ -5,21 +5,16 @@ for(const language of ["en","cs"] as const){
     await page.setViewportSize({width:320,height:740});
     await page.route("**/api/gateway/demo/auth/google/status",route=>
       route.fulfill({contentType:"application/json",body:JSON.stringify({enabled:true})}));
-    await page.route("**/api/gateway/demo/auth/telegram/status",route=>
-      route.fulfill({contentType:"application/json",body:JSON.stringify({enabled:false})}));
-    await page.route("**/api/gateway/demo/auth/telegram/browser/status",route=>
-      route.fulfill({contentType:"application/json",body:JSON.stringify({enabled:true})}));
     await page.goto(`/profile?lang=${language}`);
     const row=page.locator(".tt-auth-social-row");
     await expect(row).toBeVisible();
     const icons=row.locator("button.tt-auth-provider-button");
-    await expect(icons).toHaveCount(2);
+    await expect(icons).toHaveCount(1);
     await expect(icons.nth(0)).toHaveAttribute("aria-label",
       language==="en"?"Continue with Google":"Pokračovat přes Google");
-    await expect(icons.nth(1)).toHaveAttribute("aria-label",
-      language==="en"?"Continue with Telegram":"Pokračovat přes Telegram");
-    expect(await icons.allTextContents()).toEqual(["",""]);
-    await expect(row.locator("svg")).toHaveCount(2);
+    await expect(page.getByRole("button",{name:/Telegram/i})).toHaveCount(0);
+    expect(await icons.allTextContents()).toEqual([""]);
+    await expect(row.locator("svg")).toHaveCount(1);
     await expect(page.locator(".tt-auth-method-divider")).toHaveText(
       language==="en"?"or with email":"nebo e-mailem");
     const form=page.locator("form.panel.form-stack").first();
@@ -38,7 +33,7 @@ for(const language of ["en","cs"] as const){
     }
     await page.locator(".auth-tabs button").first().click();
     await expect(form.locator("h2")).toHaveText(language==="en"?"Create an account with email":"Registrace e-mailem");
-    await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(2);
+    await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(1);
     await expect(form.locator('input[type=email]')).toHaveCount(1);
   });
 }

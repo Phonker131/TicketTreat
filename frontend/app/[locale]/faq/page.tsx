@@ -6,8 +6,8 @@ import {faqCopy} from "@/lib/faq-content";
 import {jsonLd} from "@/lib/site-schema";
 type Params={params:Promise<{locale:string}>};
 const meta={
- cs:{title:"Často kladené otázky",description:"Odpovědi na otázky o akcích, vstupenkách s QR kódem, Telegramu a podpoře TicketTreat."},
- en:{title:"Frequently Asked Questions",description:"Answers about TicketTreat event registration, QR tickets, Telegram and organizer-direct payments."}
+ cs:{title:"Často kladené otázky",description:"Odpovědi na otázky o akcích, vstupenkách s QR kódem a podpoře TicketTreat."},
+ en:{title:"Frequently Asked Questions",description:"Answers about TicketTreat event registration, QR tickets and organizer-direct payments."}
 } as const;
 type Locale=keyof typeof meta;
 function supported(x:string):x is Locale{return Object.prototype.hasOwnProperty.call(meta,x);}

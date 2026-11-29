@@ -56,7 +56,9 @@ for(const width of [320,375,390,430,768,850,1024,1199]){
     await expect(nav).toBeHidden();
     await toggle.click();
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveCount(6);
+    // Messages now has its own public navigation item; administrator links
+    // remain conditional on the signed-in account.
+    await expect(nav.getByRole("link")).toHaveCount(7);
     const rects=await nav.getByRole("link").evaluateAll(links=>links.map(link=>{
       const rect=link.getBoundingClientRect();
       return {left:rect.left,right:rect.right,width:rect.width,scrollWidth:link.scrollWidth};
@@ -127,10 +129,11 @@ test("desktop navbar remains permanently visible",async({page})=>{
   await expect(page.locator(".topbar-menu-toggle")).toBeHidden();
 });
 
-test("the official TicketTreat bot stays reachable from the footer", async ({page}) => {
+test("public website footer does not advertise the Telegram bot", async ({page}) => {
   await page.goto("/?nostory",{waitUntil:"domcontentloaded"});
   await expect(page.locator("a.mode-pill-link")).toHaveCount(0);
-  await expect(page.locator('footer a[href="https://t.me/TicketTreatBot"]').first()).toBeVisible();
+  await expect(page.locator('footer a[href="https://t.me/TicketTreatBot"]')).toHaveCount(0);
+  await expect(page.locator('footer a[href="/support"]')).toBeVisible();
 });
 
 test("registration does not reveal platform-owner recovery or JSON export", async ({page}) => {
@@ -210,7 +213,7 @@ test("priced events never show TicketTreat fake payment or automatic paid ticket
       demo_payment_mode:true,verified_accounts_required:true})}));
   await page.goto("/events/9372");
   await expect(page.getByText(/TicketTreat does not collect or verify payment|TicketTreat platby nevybírá ani neověřuje/i).first()).toBeVisible();
-  await expect(page.locator('a[href*="/checkout/9372"]')).toBeVisible();
+  await expect(page.locator('main.ev2 a[href*="/checkout/9372"]').first()).toBeVisible();
   await page.goto("/checkout/9372");
   await expect(page.getByRole("status").filter({hasText:/TicketTreat does not collect or verify payment|TicketTreat platby nevybírá ani neověřuje/i})).toBeVisible();
   await expect(page.locator(".payment-methods")).toHaveCount(0);
@@ -302,7 +305,7 @@ test("FAQ opens without login and expands answers in the offered languages",asyn
   for(const [path,title] of [["/en/faq","Frequently asked questions"],["/cs/faq","Často kladené otázky"]] as const){
     await page.goto(path,{waitUntil:"domcontentloaded"});
     await expect(page.getByRole("heading",{level:1,name:title})).toBeVisible();
-    await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+    await expect(page.locator(".tt-faq-item")).toHaveCount(11);
     const first=page.locator(".tt-faq-item").first();
     await first.locator("summary").click();
     await expect(first).toHaveAttribute("open","");
@@ -320,7 +323,7 @@ test("FAQ search, support link and mobile width are functional",async({page})=>{
   await page.getByRole("searchbox",{name:"Search questions"}).fill("no-match-faq-0023");
   await expect(page.getByRole("status")).toContainText("No answers found");
   await page.getByRole("searchbox",{name:"Search questions"}).fill("");
-  await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+  await expect(page.locator(".tt-faq-item")).toHaveCount(11);
   await expect(page.getByRole("link",{name:"Contact support"})).toHaveAttribute("href","/support");
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.goto("/support?lang=en",{waitUntil:"domcontentloaded"});
@@ -482,18 +485,15 @@ test("light theme persists across reload and switches without changing legal tex
  expect(body).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("first-visit onboarding is shown once and can be reopened with story parameter",async({page})=>{
+test("welcome tour opens on request and does not interrupt a first visit",async({page})=>{
  await page.goto("/",{waitUntil:"domcontentloaded"});
  const dialog=page.getByRole("dialog",{name:/TicketTreat/});
- await expect(dialog).toBeVisible();
- await expect(dialog.locator(".tp-tour-bars i")).toHaveCount(3);
- await page.keyboard.press("Escape");
  await expect(dialog).toBeHidden();
- expect(await page.evaluate(()=>localStorage.getItem("tt4-story"))).toBe("1");
  await page.reload({waitUntil:"domcontentloaded"});
  await expect(dialog).toBeHidden();
  await page.goto("/?story",{waitUntil:"domcontentloaded"});
  await expect(dialog).toBeVisible();
+ await expect(dialog.locator(".tp-tour-bars i")).toHaveCount(3);
  await page.getByRole("button",{name:/Пропустить|Skip|Přeskočit|Пропустити/}).click();
  await expect(dialog).toBeHidden();
 });

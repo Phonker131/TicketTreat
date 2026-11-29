@@ -119,10 +119,10 @@ export function EventDetailClient({preview=false,initialEvent=null}:{preview?:bo
   const shareUrl=`https://tickettreat.eu/events/${event.id}${inviteQuery?`?${inviteQuery}`:""}`;
   const shareTitle=title;
   const shareWords={
-    ru:{button:"Поделиться",telegram:"Telegram",whatsapp:"WhatsApp",copied:"Ссылка на мероприятие скопирована.",unavailable:"Не удалось скопировать ссылку. Используй Telegram или WhatsApp."},
-    uk:{button:"Поділитися",telegram:"Telegram",whatsapp:"WhatsApp",copied:"Посилання на подію скопійовано.",unavailable:"Не вдалося скопіювати посилання. Скористайся Telegram або WhatsApp."},
-    cs:{button:"Sdílet akci",telegram:"Telegram",whatsapp:"WhatsApp",copied:"Odkaz na akci byl zkopírován.",unavailable:"Odkaz se nepodařilo zkopírovat. Použijte Telegram nebo WhatsApp."},
-    en:{button:"Share event",telegram:"Telegram",whatsapp:"WhatsApp",copied:"Event link copied.",unavailable:"Could not copy the link. Use Telegram or WhatsApp instead."},
+    ru:{button:"Поделиться",whatsapp:"WhatsApp",copied:"Ссылка на мероприятие скопирована.",unavailable:"Не удалось скопировать ссылку. Используй WhatsApp или скопируй адрес вручную."},
+    uk:{button:"Поділитися",whatsapp:"WhatsApp",copied:"Посилання на подію скопійовано.",unavailable:"Не вдалося скопіювати посилання. Скористайся WhatsApp або скопіюй адресу вручну."},
+    cs:{button:"Sdílet akci",whatsapp:"WhatsApp",copied:"Odkaz na akci byl zkopírován.",unavailable:"Odkaz se nepodařilo zkopírovat. Použijte WhatsApp nebo adresu zkopírujte ručně."},
+    en:{button:"Share event",whatsapp:"WhatsApp",copied:"Event link copied.",unavailable:"Could not copy the link. Use WhatsApp or copy the address manually."},
   }[language];
   async function shareEvent(){
     setShareNotice("");
@@ -261,7 +261,6 @@ export function EventDetailClient({preview=false,initialEvent=null}:{preview?:bo
             {event.starts_at&&<button type="button" className="button button-outline" onClick={()=>downloadCalendar({...event,title,description},eventUrl)}>{language==="ru"?"Добавить в календарь":language==="cs"?"Přidat do kalendáře":language==="uk"?"Додати в календар":"Add to calendar"}</button>}
             {!preview&&<>
               <button type="button" className="button button-outline" onClick={shareEvent}>{shareWords.button}</button>
-              <a className="button button-outline" href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`} target="_blank" rel="noopener noreferrer" aria-label={`${shareWords.button}: ${shareWords.telegram}`}>{shareWords.telegram}</a>
               <a className="button button-outline" href={`https://wa.me/?text=${encodeURIComponent(title+" "+shareUrl)}`} target="_blank" rel="noopener noreferrer" aria-label={`${shareWords.button}: ${shareWords.whatsapp}`}>{shareWords.whatsapp}</a>
             </>}
             {event.venue_url&&<a className="button button-outline" href={event.venue_url} target="_blank" rel="noopener noreferrer">{language==="ru"?"Сайт площадки":language==="cs"?"Web místa konání":language==="uk"?"Сайт майданчика":"Venue website"}</a>}

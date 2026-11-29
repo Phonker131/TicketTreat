@@ -29,7 +29,7 @@ export function EmailUnsubscribe(){
      <button className="button button-primary" type="button" disabled={busy} onClick={()=>void unsubscribe()}>{busy?(cs?"Ukládání…":"Saving…"):(cs?"Odhlásit rozesílky":"Unsubscribe")}</button>
    </>:<p>{cs?"Otevřete odkaz pro odhlášení v doručeném e-mailu nebo změňte nastavení v profilu.":"Open the unsubscribe link in your email, or change your preferences in your profile."}</p>}
    {error&&<p role="alert">{error}</p>}
-   <p className="form-note">{cs?"Vstupenky, obnova přístupu a automatická upozornění na změny nebo zrušení akcí zůstávají zapnuté. Nastavení Telegramu se nemění.":"Tickets, account recovery and automatic event change or cancellation notices remain enabled. Your Telegram preference stays unchanged."}</p>
+   <p className="form-note">{cs?"Vstupenky, obnova přístupu a automatická upozornění na změny nebo zrušení akcí zůstávají zapnuté. Ostatní nastavení oznámení se nemění.":"Tickets, account recovery and automatic event change or cancellation notices remain enabled. Other notification preferences stay unchanged."}</p>
    <Link href="/profile">{cs?"Otevřít profil":"Open profile"}</Link>
  </section></main>;
 }
