@@ -73,10 +73,26 @@ def _request(verb: str, path: str, *, account: str | None = None,
         result = response.json()
     except requests.HTTPError as error:
         # Never log credentials or Stripe's response body. The status code is
-        # enough to distinguish a restricted key / wrong account from KYC.
+        # not enough to distinguish invalid API version/parameters from wrong
+        # account ownership. Only standard non-sensitive error classifiers are
+        # retained; never emit the Stripe message, request URL or key.
         if path.startswith("/v2/core/accounts/"):
-            LOG.warning("stripe_v2_account_read_failed http_status=%s",
-                        error.response.status_code if error.response is not None else "unknown")
+            failure = {}
+            if error.response is not None:
+                try:
+                    document = error.response.json()
+                    failure = (document.get("error") or {}) if isinstance(document, dict) else {}
+                except (ValueError, AttributeError, TypeError):
+                    pass
+            if not isinstance(failure, dict):
+                failure = {}
+            def safe_classifier(value: object) -> str:
+                return value if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,60}", value) else "unknown"
+            LOG.warning("stripe_v2_account_read_failed http_status=%s type=%s code=%s param=%s",
+                        error.response.status_code if error.response is not None else "unknown",
+                        safe_classifier(failure.get("type")),
+                        safe_classifier(failure.get("code")),
+                        safe_classifier(failure.get("param")))
         raise StripeSandboxError("stripe_provider_unavailable") from None
     except (requests.RequestException, ValueError):
         raise StripeSandboxError("stripe_provider_unavailable") from None
