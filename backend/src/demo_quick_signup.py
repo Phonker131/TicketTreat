@@ -13,7 +13,7 @@ from sqlalchemy import Column,DateTime,Integer,String
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from db.base import Base
-from demo_accounts import WebAccount,normalize_email
+from demo_accounts import WebAccount,normalize_email,release_unverified_email_claim
 from demo_disposable_email import require_signup_email_allowed
 from demo_auth_security import guard_rate,record_rate,hash_password
 from demo_account_recovery import VerifiedEmail,send_code
@@ -73,7 +73,8 @@ def install_quick_signup(app,get_db,DemoGuest,issue_session,profile_dict,reject_
         if not configured():raise HTTPException(503,"email_provider_unavailable")
         now=datetime.now(timezone.utc)
         db.query(QuickSignupPending).filter(QuickSignupPending.expires_at < now).delete()
-        if db.query(WebAccount.id).filter(WebAccount.email==email).first():
+        existing=db.query(WebAccount).filter(WebAccount.email==email).first()
+        if existing is not None and db.get(VerifiedEmail,existing.id) is not None:
             db.commit()
             return {"status":"if_eligible_code_sent"}
         first=payload.first_name.strip()
@@ -111,8 +112,7 @@ def install_quick_signup(app,get_db,DemoGuest,issue_session,profile_dict,reject_
             db.commit()
             raise HTTPException(400,"invalid_or_expired_code")
         if db.query(WebAccount.id).filter(WebAccount.email==email).first():
-            db.delete(row);db.commit()
-            raise HTTPException(409,"account_already_exists_use_login")
+            release_unverified_email_claim(db,email,DemoGuest)
         guest=DemoGuest(access_token=secrets.token_urlsafe(32),
                         first_name=row.first_name,last_name=row.last_name,email=email)
         db.add(guest);db.flush()

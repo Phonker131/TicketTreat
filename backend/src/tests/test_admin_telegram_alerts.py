@@ -11,7 +11,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from demo_accounts import WebAccount
+from demo_accounts import WebAccount, WebSession, release_unverified_email_claim
+from demo_mfa import MFASession
 from demo_account_recovery import VerifiedEmail
 from demo_roles import (WebAccountRole, GlobalAdminBinding, GlobalAdminDelegation,
                         OrganizerApplication)
@@ -28,7 +29,7 @@ class GlobalAdminTelegramAlertTests(unittest.TestCase):
     def setUp(self):
         self.engine=create_engine("sqlite://", connect_args={"check_same_thread":False},
                                   poolclass=StaticPool)
-        for model in (WebAccount, VerifiedEmail, WebAccountRole, GlobalAdminBinding,
+        for model in (WebAccount, WebSession, MFASession, VerifiedEmail, WebAccountRole, GlobalAdminBinding,
                       GlobalAdminDelegation, DemoTelegramIdentity, OrganizerApplication,
                       SupportTicket, SupportMessage):
             model.__table__.create(self.engine)
@@ -163,6 +164,25 @@ class GlobalAdminTelegramAlertTests(unittest.TestCase):
                                       notification_id=93,occurrence="day20")
         self.assertIsNone(self.db.get(QuickSignupPending,"unclaimed@example.invalid"))
         self.assertIsNotNone(self.db.get(WebAccount,1))
+
+    def test_otp_reclaim_detaches_only_old_unverified_email_and_revokes_sessions(self):
+        old=self.db.get(WebAccount,5)
+        old.created_at=datetime.now(timezone.utc)-timedelta(days=4)
+        self.db.add(WebSession(account_id=5,token_hash="a"*64,
+                               expires_at=datetime.now(timezone.utc)+timedelta(days=1)))
+        self.db.add(MFASession(account_id=5,session_hash="a"*64,
+                               verified_until=datetime.now(timezone.utc)+timedelta(hours=1)))
+        self.db.commit()
+        # In this isolated unit DB use WebAccount as guest-model stand-in.
+        self.assertTrue(release_unverified_email_claim(self.db,"user5@example.invalid",WebAccount))
+        self.assertIsNone(old.email)
+        self.assertIsNone(self.db.query(WebSession).filter_by(account_id=5).first())
+        self.assertIsNone(self.db.query(MFASession).filter_by(account_id=5).first())
+        self.assertEqual(self.db.get(WebAccount,4).email,"user4@example.invalid")
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as denied:
+            release_unverified_email_claim(self.db,"user4@example.invalid",WebAccount)
+        self.assertEqual(denied.exception.status_code,409)
 
 
 if __name__=="__main__":

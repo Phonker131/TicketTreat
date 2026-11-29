@@ -40,6 +40,7 @@ from demo_auth_security import AuthRateBucket, DUMMY_PASSWORD_HASH, hash_passwor
 SESSION_DAYS = 7
 MAX_ACTIVE_SESSIONS = 5
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+UNVERIFIED_EMAIL_GRACE_HOURS = 48
 
 
 class WebAccount(Base):
@@ -92,6 +93,40 @@ class WebSession(Base):
     token_hash = Column(String(64), nullable=False, unique=True, index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
+def release_unverified_email_claim(db: Session, email: str, guest_model) -> bool:
+    """Free an old unverified address only *after* the caller proved an OTP.
+
+    The caller creates a separate new account; the old account's bookings,
+    identity providers, roles and personal history are never transferred.
+    Established verified email identities are immutable through this path.
+    """
+    from demo_account_recovery import VerifiedEmail
+    from demo_mfa import MFASession
+    old = (db.query(WebAccount).filter(WebAccount.email == email)
+           .with_for_update().first())
+    if old is None:
+        return False
+    if db.get(VerifiedEmail, old.id) is not None:
+        raise HTTPException(409, "email_already_registered")
+    created = old.created_at
+    if created is None:
+        raise HTTPException(409, "legacy_email_claim_requires_review")
+    created = created.replace(tzinfo=timezone.utc) if created.tzinfo is None else created.astimezone(timezone.utc)
+    if created > datetime.now(timezone.utc)-timedelta(hours=UNVERIFIED_EMAIL_GRACE_HOURS):
+        raise HTTPException(409, "unverified_email_claim_wait_48h")
+    session_hashes=[row[0] for row in db.query(WebSession.token_hash).filter(
+        WebSession.account_id == old.id).all()]
+    if session_hashes:
+        db.query(MFASession).filter(MFASession.session_hash.in_(session_hashes)).delete(synchronize_session=False)
+    db.query(WebSession).filter(WebSession.account_id == old.id).delete(synchronize_session=False)
+    guest = db.get(guest_model, old.guest_id)
+    if guest is not None and guest.email == email:
+        guest.email = None
+    old.email = None
+    db.flush()  # Releases the unique email constraint before new account insertion.
+    return True
 
 
 class SignupData(BaseModel):
@@ -315,8 +350,6 @@ def install_demo_accounts(
         validate_new_password(payload.password)
         email = normalize_email(payload.email)
         require_signup_email_allowed(email)
-        if db.query(WebAccount.id).filter(WebAccount.email == email).first():
-            raise HTTPException(status_code=409, detail="email_already_registered")
         # New public accounts must prove mailbox ownership before reserving
         # the address. Legacy non-OTP sign-up is local-development only.
         require_otp = security_enabled() or os.getenv("REQUIRE_SIGNUP_EMAIL_OTP", "false").lower() in {"1", "true", "yes"}
@@ -342,6 +375,10 @@ def install_demo_accounts(
                 db.commit()
                 raise HTTPException(400, "invalid_or_expired_code")
             verified_email = True
+        if db.query(WebAccount.id).filter(WebAccount.email == email).first():
+            if not verified_email:
+                raise HTTPException(status_code=409, detail="email_already_registered")
+            release_unverified_email_claim(db, email, DemoGuest)
         contact = normal_contact(payload.contact_preference)
         country_code, city = clean_location(payload.country_code, payload.city)
         first = payload.first_name.strip()
