@@ -477,14 +477,19 @@ test("welcome tutorial opens explicitly, supports keyboard and returns focus",as
 test("light theme persists across reload and switches without changing legal text",async({page})=>{
  // The homepage deliberately hides its floating header until the hero reveal.
  // Test the persistent theme toggle on a legal page where the header is usable.
+ await page.emulateMedia({reducedMotion:"reduce"});
  await page.goto("/privacy-policy?lang=en",{waitUntil:"domcontentloaded"});
  const button=page.getByRole("button",{name:/Switch to (light|dark) theme/});
  await expect(button).toBeVisible();
+ await expect(page.locator(".topbar-menu-toggle")).toBeEnabled();
+ const previous=await page.locator("html").getAttribute("data-theme");
+ expect(["light","dark"]).toContain(previous);
  await button.click();
- const theme=await page.locator("html").getAttribute("data-theme");
- expect(["light","dark"]).toContain(theme);
+ const theme=previous==="dark"?"light":"dark";
+ await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem("tt4-theme"))).toBe(theme);
  await page.reload({waitUntil:"domcontentloaded"});
- await expect(page.locator("html")).toHaveAttribute("data-theme",theme!);
+ await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
  const body=await page.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor);
  expect(body).not.toBe("rgba(0, 0, 0, 0)");
 });

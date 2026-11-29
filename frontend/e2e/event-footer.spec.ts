@@ -24,7 +24,11 @@ for (const width of [390, 768, 999, 1200]) {
     const bar = page.locator(".ev2-bar");
     await expect(bar).toHaveCount(1);
     const consent = page.getByRole("button", {name: "Essential only", exact: true});
-    if (await consent.isVisible()) await consent.click();
+    // The banner mounts after hydration. Wait for it before checking footer
+    // hit targets, otherwise it can intercept a later trial click.
+    await expect(consent).toBeVisible();
+    await consent.click();
+    await expect(page.getByTestId("tt-cookie-banner")).toBeHidden();
     const footer = page.locator(".tt-legal-footer");
     const legalLink = footer.getByRole("link", {name: "Legal Notice / Operator"});
     if (width < 1000) {
