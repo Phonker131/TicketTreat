@@ -15,7 +15,7 @@ MarkupSafe==3.0.3
 psycopg2-binary==2.9.11
 pydantic==2.12.5
 pydantic_core==2.41.5
-pyTelegramBotAPI==4.31.0
+pyTelegramBotAPI==4.37.1
 python-dotenv==1.2.2
 requests==2.33.0
 SQLAlchemy==2.0.47
