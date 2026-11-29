@@ -151,10 +151,12 @@ def account_ready(connected_account: str) -> bool:
     if not isinstance(connected_account, str) or not connected_account.startswith("acct_"):
         return False
     try:
-        # Accounts v2 omits configuration unless explicitly requested. Without
-        # include, every merchant appears unready even after Stripe KYC passes.
+        # Accounts v2 omits configuration unless explicitly requested. Arrays
+        # in v2 GET query params use numeric indexes (include[0]), not the
+        # unindexed v1-style include[] syntax, which Stripe rejects with 400
+        # invalid_fields. Without include every merchant appears unready.
         result = _request("GET", "/v2/core/accounts/" + connected_account,
-                          params={"include[]": "configuration.merchant"})
+                          params={"include[0]": "configuration.merchant"})
     except StripeSandboxError:
         return False
     merchant = (result.get("configuration") or {}).get("merchant") or {}
