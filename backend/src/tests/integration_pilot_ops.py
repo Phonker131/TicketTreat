@@ -201,10 +201,10 @@ class PilotScopedOperationsTests(unittest.TestCase):
                                   json={"qr_token":qr})
             self.assertEqual(duplicate.status_code,200,duplicate.text)
             self.assertEqual(duplicate.json()["status"],"already_checked_in")
-            # Old cards can be entered without the hyphen. Manual and QR paths
-            # share a single checked-in state and never admit twice.
+            # Random printable ticket codes can be entered without the hyphen.
+            # Manual and QR paths share the same checked-in state.
             printed_duplicate=client.post("/demo/pilot/check-in",headers=worker_headers,
-                json={"qr_token":f"CRD{ticket_id:06d}"})
+                json={"qr_token":printed_ticket_code(qr).replace("-", "")})
             self.assertEqual(printed_duplicate.status_code,200,printed_duplicate.text)
             self.assertEqual(printed_duplicate.json()["status"],"already_checked_in")
             self.assertNotIn("qr_token",printed_duplicate.json()["ticket"])
