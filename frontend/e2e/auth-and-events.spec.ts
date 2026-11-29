@@ -82,10 +82,11 @@ test("login uses HttpOnly cookie, not browser-stored bearer credentials",async({
   // transient, not a failed cookie/session handoff.
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem("tickettreat_web_auth")).catch(()=>null)).toBe("browser-session");
   // A user with the pre-rename browser marker retains the HttpOnly session.
-  await page.evaluate(()=>{
+  await expect.poll(async()=>page.evaluate(()=>{
     localStorage.setItem("crowdly_demo_web_auth","browser-session");
     localStorage.removeItem("tickettreat_web_auth");
-  });
+    return true;
+  }).catch(()=>false)).toBe(true);
   await page.reload();
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem("tickettreat_web_auth"))).toBe("browser-session");
   expect(await page.evaluate(()=>localStorage.getItem("crowdly_demo_web_auth"))).toBeNull();
