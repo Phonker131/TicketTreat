@@ -62,7 +62,7 @@ from demo_telegram_notifications import TelegramNotificationOutbox, install_noti
 from demo_organizer_telegram import (OrganizerTelegramSettings, OrganizerActivity,
                                      queue_organizer_activity, install_organizer_telegram_api)
 from demo_organizer_teams import OrganizerTeamMember, OrganizerTeamAudit, install_organizer_teams_api
-from demo_privacy import PrivacyRequest, install_privacy_routes
+from demo_privacy import PrivacyRequest, install_privacy_routes, install_privacy_maintenance_worker
 from demo_mfa import MFAFactor, MFASession, install_mfa
 from demo_legacy import LegacyTicketClaim
 from demo_observability import install_request_logging
@@ -377,7 +377,10 @@ async def isolate_showcase_api(request, call_next):
     if path.startswith("/demo/") or safe_read:
         return await call_next(request)
 
-    return JSONResponse(status_code=403, content={"detail": "demo_api_restricted"})
+    # Legacy collection endpoints have no anonymous access. A 401 also lets
+    # the independent health monitor detect an accidental exposure precisely.
+    return JSONResponse(status_code=401 if path == "/users" else 403,
+                        content={"detail": "demo_api_restricted"})
 
 
 
@@ -3559,6 +3562,7 @@ install_organizer_public_profiles(app, get_db, __import__("sys").modules[__name_
 install_account_moderation(app, get_db)
 install_email_account_security(app, get_db)
 install_privacy_routes(app, get_db, __import__("sys").modules[__name__])
+install_privacy_maintenance_worker(app, SessionLocal)
 install_mfa(app, get_db)
 install_site_content(app, get_db, __import__("sys").modules[__name__])
 

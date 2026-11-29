@@ -12,8 +12,11 @@ records are retained only for subsequent controlled fulfillment.
 from __future__ import annotations
 
 import calendar
+import logging
 import os
 import secrets
+import threading
+import time
 from datetime import datetime, timezone, timedelta
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -24,6 +27,11 @@ from db.base import Base
 from demo_accounts import WebAccount
 from demo_auth_security import verify_password, guard_rate, record_rate
 from demo_roles import account_lookup
+
+LOG = logging.getLogger("tickettreat.privacy_maintenance")
+PRIVACY_REMINDER_DAYS = 20
+_maintenance_lock = threading.Lock()
+_maintenance_started = False
 
 
 class PrivacyRequest(Base):
@@ -50,11 +58,72 @@ class FulfillErasure(BaseModel):
 
 def response_due_at(created_at: datetime) -> datetime:
     """Calendar-month GDPR response target, retaining UTC timestamps."""
-    value=created_at
+    value=created_at.replace(tzinfo=timezone.utc) if created_at.tzinfo is None else created_at.astimezone(timezone.utc)
     year=value.year+(1 if value.month==12 else 0)
     month=1 if value.month==12 else value.month+1
     last_day=calendar.monthrange(year,month)[1]
     return value.replace(year=year,month=month,day=min(value.day,last_day))
+
+
+def privacy_request_age(created_at: datetime, now: datetime) -> int:
+    """Whole UTC days waiting for response, independent of DB timezone type."""
+    created=created_at.replace(tzinfo=timezone.utc) if created_at.tzinfo is None else created_at.astimezone(timezone.utc)
+    return max(0, int((now-created).total_seconds() // 86400))
+
+
+def perform_privacy_maintenance(db: Session, now: datetime | None = None) -> dict[str, int]:
+    """Remove expired *unverified OTP claims* and notify admins of aging erasure cases.
+
+    Never erase an established account or any ticket in a background task: legal
+    retention, identity links and payment obligations require guarded fulfillment.
+    Admin alerts contain only an internal request ID, not personal data.
+    """
+    from demo_quick_signup import QuickSignupPending
+    from demo_admin_telegram_alerts import enqueue_admin_alert
+    now = now or datetime.now(timezone.utc)
+    expired = db.query(QuickSignupPending).filter(QuickSignupPending.expires_at <= now).delete(synchronize_session=False)
+    pending = (db.query(PrivacyRequest).filter(
+        PrivacyRequest.status == "pending",
+        PrivacyRequest.created_at <= now-timedelta(days=PRIVACY_REMINDER_DAYS),
+    ).all())
+    reminders = 0
+    for item in pending:
+        if enqueue_admin_alert(db, kind="admin_privacy", object_id=item.id,
+                               notification_id=item.id, occurrence="day20"):
+            reminders += 1
+        if response_due_at(item.created_at) < now:
+            if enqueue_admin_alert(db, kind="admin_privacy", object_id=item.id,
+                                   notification_id=item.id, occurrence="overdue"):
+                reminders += 1
+    db.commit()
+    return {"expired_otp_claims": expired, "aged_requests": len(pending), "queued_alerts": reminders}
+
+
+def install_privacy_maintenance_worker(app, session_factory) -> None:
+    """One daily best-effort pass; durable outbox keys de-duplicate restarts."""
+    @app.on_event("startup")
+    def start_privacy_maintenance() -> None:
+        global _maintenance_started
+        if (os.getenv("APP_ENV", "").lower() not in {"production", "staging"}
+                or os.getenv("DEMO_ISOLATED_API", "").lower() not in {"true", "1", "yes"}
+                or os.getenv("PRIVACY_MAINTENANCE_ENABLED", "true").lower() not in {"true", "1", "yes"}):
+            return
+        with _maintenance_lock:
+            if _maintenance_started:
+                return
+            _maintenance_started = True
+
+        def run():
+            while True:
+                try:
+                    with session_factory() as db:
+                        outcome = perform_privacy_maintenance(db)
+                    LOG.info("privacy_maintenance_complete %s", outcome)
+                except Exception:
+                    LOG.exception("privacy_maintenance_failed")
+                time.sleep(86400)
+
+        threading.Thread(target=run, name="tickettreat-privacy-maintenance", daemon=True).start()
 
 
 def install_privacy_routes(app, get_db, main):
@@ -134,6 +203,8 @@ def install_privacy_routes(app, get_db, main):
         return [{"request_id":r.id,"account_id":r.account_id,
                  "email":a.email,"created_at":r.created_at,
                  "response_due_at":response_due_at(r.created_at),
+                 "age_days":privacy_request_age(r.created_at,now),
+                 "reminder_due":privacy_request_age(r.created_at,now)>=PRIVACY_REMINDER_DAYS,
                  "overdue":response_due_at(r.created_at)<now}
                 for r,a in records]
 
