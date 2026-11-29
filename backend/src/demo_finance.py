@@ -367,7 +367,7 @@ class StripeMerchantSetup(FinanceMFAProof):
     model_config = ConfigDict(extra="forbid")
     country: Literal["CZ"]
     entity_type: Literal["individual", "company"]
-    dashboard: Literal["express", "full"]
+    dashboard: Literal["full"]
 
 
 class FinanceExportRequest(FinanceMFAProof):

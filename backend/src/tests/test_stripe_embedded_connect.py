@@ -66,10 +66,10 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
                                                    json=lambda: {"id": ACCOUNT})
             result = create_merchant_account(country="CZ", entity_type="individual",
                 email="organizer@example.test", name="Organizer", owner_id=OWNER,
-                dashboard="express")
+                dashboard="full")
             self.assertEqual(result, ACCOUNT)
             args = submit.call_args.kwargs
-            self.assertEqual(args["json"]["dashboard"], "express")
+            self.assertEqual(args["json"]["dashboard"], "full")
             self.assertEqual(args["json"]["configuration"]["merchant"]["capabilities"]["card_payments"],
                              {"requested": True})
             self.assertEqual(args["json"]["defaults"]["responsibilities"],
@@ -80,6 +80,10 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
             create_merchant_account(country="US", entity_type="individual",
                 email="organizer@example.test", name="Organizer", owner_id=OWNER,
                 dashboard="none")
+        with self.assertRaises(StripeSandboxError):
+            create_merchant_account(country="CZ", entity_type="individual",
+                email="organizer@example.test", name="Organizer", owner_id=OWNER,
+                dashboard="express")
 
 
 if __name__ == "__main__":

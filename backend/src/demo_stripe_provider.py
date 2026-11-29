@@ -83,8 +83,11 @@ def create_merchant_account(*, country: str, entity_type: str,
     Idempotency is keyed to a previously persisted immutable onboarding intent.
     Creating an account does not activate payments or bypass Stripe KYC.
     """
+    # Stripe-managed fee collection and negative-balance liability are not
+    # supported with an Express dashboard. Only provision full-dashboard
+    # merchants, even though they can manage payments through embedded UI.
     if (country != "CZ" or entity_type not in {"individual", "company"} or
-            dashboard not in {"full", "express"} or
+            dashboard != "full" or
             not isinstance(owner_id, int) or owner_id <= 0 or
             not isinstance(email, str) or not 3 <= len(email) <= 255 or "@" not in email or
             not isinstance(name, str) or not 2 <= len(name) <= 255):
