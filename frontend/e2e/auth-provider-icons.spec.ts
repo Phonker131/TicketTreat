@@ -15,13 +15,12 @@ for(const language of ["en","cs"] as const){
     const row=page.locator(".tt-auth-social-row");
     await expect(row).toBeVisible();
     const icons=row.locator("button.tt-auth-provider-button");
-    await expect(icons).toHaveCount(2);
+    await expect(icons).toHaveCount(1);
     await expect(icons.nth(0)).toHaveAttribute("aria-label",
       language==="en"?"Continue with Google":"Pokračovat přes Google");
-    await expect(icons.nth(1)).toHaveAttribute("aria-label",
-      language==="en"?"Continue with Telegram":"Pokračovat přes Telegram");
-    expect(await icons.allTextContents()).toEqual(["",""]);
-    await expect(row.locator("svg")).toHaveCount(2);
+    await expect(page.getByRole("button",{name:/Telegram/i})).toHaveCount(0);
+    expect(await icons.allTextContents()).toEqual([""]);
+    await expect(row.locator("svg")).toHaveCount(1);
     await expect(page.locator(".tt-auth-method-divider")).toHaveText(
       language==="en"?"or with email":"nebo e-mailem");
     const form=page.locator("form.panel.form-stack").first();
@@ -40,12 +39,12 @@ for(const language of ["en","cs"] as const){
     }
     await page.locator(".auth-tabs button").first().click();
     await expect(form.locator("h2")).toHaveText(language==="en"?"Create an account with email":"Registrace e-mailem");
-    await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(2);
+    await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(1);
     await expect(form.locator('input[type=email]')).toHaveCount(1);
   });
 }
 
-test("Facebook joins Google and Telegram as a third icon when enabled",async({page})=>{
+test("Facebook and Google are available on the public profile when enabled",async({page})=>{
   await page.setViewportSize({width:320,height:740});
   for(const service of ["google","telegram","telegram/browser","facebook"]){
     await page.route(`**/api/gateway/demo/auth/${service}/status`,route=>
@@ -53,7 +52,8 @@ test("Facebook joins Google and Telegram as a third icon when enabled",async({pa
   }
   await page.goto("/profile?lang=cs");
   const row=page.locator(".tt-auth-social-row");
-  await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(3);
+  await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(2);
+  await expect(row.getByRole("button",{name:/Telegram/i})).toHaveCount(0);
   await expect(row.locator("button.tt-auth-provider-facebook")).toHaveAttribute("aria-label","Pokračovat přes Facebook");
   const positions=await row.locator("button.tt-auth-provider-button").evaluateAll(buttons=>buttons.map(button=>{
     const box=button.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top};

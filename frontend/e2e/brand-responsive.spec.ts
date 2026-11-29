@@ -129,10 +129,11 @@ test("desktop navbar remains permanently visible",async({page})=>{
   await expect(page.locator(".topbar-menu-toggle")).toBeHidden();
 });
 
-test("the official TicketTreat bot stays reachable from the footer", async ({page}) => {
+test("public website footer does not advertise the Telegram bot", async ({page}) => {
   await page.goto("/?nostory",{waitUntil:"domcontentloaded"});
   await expect(page.locator("a.mode-pill-link")).toHaveCount(0);
-  await expect(page.locator('footer a[href="https://t.me/TicketTreatBot"]').first()).toBeVisible();
+  await expect(page.locator('footer a[href="https://t.me/TicketTreatBot"]')).toHaveCount(0);
+  await expect(page.locator('footer a[href="/support"]')).toBeVisible();
 });
 
 test("registration does not reveal platform-owner recovery or JSON export", async ({page}) => {
@@ -304,7 +305,7 @@ test("FAQ opens without login and expands answers in the offered languages",asyn
   for(const [path,title] of [["/en/faq","Frequently asked questions"],["/cs/faq","Často kladené otázky"]] as const){
     await page.goto(path,{waitUntil:"domcontentloaded"});
     await expect(page.getByRole("heading",{level:1,name:title})).toBeVisible();
-    await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+    await expect(page.locator(".tt-faq-item")).toHaveCount(11);
     const first=page.locator(".tt-faq-item").first();
     await first.locator("summary").click();
     await expect(first).toHaveAttribute("open","");
@@ -322,7 +323,7 @@ test("FAQ search, support link and mobile width are functional",async({page})=>{
   await page.getByRole("searchbox",{name:"Search questions"}).fill("no-match-faq-0023");
   await expect(page.getByRole("status")).toContainText("No answers found");
   await page.getByRole("searchbox",{name:"Search questions"}).fill("");
-  await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+  await expect(page.locator(".tt-faq-item")).toHaveCount(11);
   await expect(page.getByRole("link",{name:"Contact support"})).toHaveAttribute("href","/support");
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.goto("/support?lang=en",{waitUntil:"domcontentloaded"});

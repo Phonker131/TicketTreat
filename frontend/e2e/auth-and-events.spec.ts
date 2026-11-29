@@ -218,8 +218,7 @@ test("public event can be shared with a canonical URL without needing external a
   await expect(page.getByRole("status")).toContainText("Event link copied.");
   expect(await page.evaluate(()=>(window as unknown as {__ttSharedLink?:string}).__ttSharedLink))
     .toBe(`https://tickettreat.eu/events/${eventId}`);
-  await expect(page.getByRole("link",{name:"Share event: Telegram"}))
-    .toHaveAttribute("href",new RegExp("^https://t\\.me/share/url\\?"));
+  await expect(page.getByRole("link",{name:"Share event: Telegram"})).toHaveCount(0);
   await expect(page.getByRole("link",{name:"Share event: WhatsApp"}))
     .toHaveAttribute("href",new RegExp("^https://wa\\.me/\\?"));
 });

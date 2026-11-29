@@ -26,7 +26,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"Электронная почта",password:"Пароль (не менее 12 символов)",phone:"Телефон",
     instagram:"Instagram (необязательно)",contact:"Предпочтительный способ связи",
     save:"Сохранить изменения",saving:"Сохраняем…",loading:"Загрузка…",
-    logout:"Выйти",welcome:"С возвращением!",create:"Создать аккаунт",need:"Один аккаунт TicketTreat для всех билетов: через email, Google или Telegram.",
+    logout:"Выйти",welcome:"С возвращением!",create:"Создать аккаунт",need:"Один аккаунт TicketTreat для всех билетов: вход через email или Google.",
     note:"Подтверждение email и восстановление пароля работают только при настроенном почтовом провайдере. Используй уникальный пароль.",
     visits:"Посещений",tickets:"Мои билеты",profile:"Данные профиля",
     accountCreated:"Аккаунт создан.",updated:"Профиль обновлён.",required:"Заполни обязательные поля.",
@@ -39,7 +39,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"Email",password:"Password (at least 12 characters)",phone:"Phone",
     instagram:"Instagram (optional)",contact:"Preferred contact method",save:"Save changes",
     saving:"Saving…",loading:"Loading…",logout:"Log out",welcome:"Welcome back!",
-    create:"Create account",need:"One TicketTreat account for every event and ticket, whether you use email, Google or Telegram.",
+    create:"Create account",need:"One TicketTreat account for every event and ticket. Sign in with email or Google.",
     note:"Email verification and password recovery require a configured email provider. Use a unique password.",
     visits:"Check-ins",tickets:"My tickets",profile:"Profile details",
     accountCreated:"Account created.",updated:"Profile updated.",required:"Complete the required fields.",
@@ -52,7 +52,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"E-mail",password:"Heslo (alespoň 12 znaků)",phone:"Telefon",
     instagram:"Instagram (nepovinné)",contact:"Preferovaný kontakt",save:"Uložit změny",
     saving:"Ukládání…",loading:"Načítání…",logout:"Odhlásit se",welcome:"Vítej zpět!",
-    create:"Vytvořit účet",need:"Jeden účet TicketTreat pro všechny akce a vstupenky, ať použiješ e-mail, Google nebo Telegram.",
+    create:"Vytvořit účet",need:"Jeden účet TicketTreat pro všechny akce a vstupenky. Přihlaste se e-mailem nebo přes Google.",
     note:"Ověření e-mailu a obnovení hesla vyžadují aktivní e-mailovou službu.",
     visits:"Návštěvy",tickets:"Moje vstupenky",profile:"Údaje profilu",
     accountCreated:"Účet vytvořen.",updated:"Profil aktualizován.",required:"Vyplň povinná pole.",
@@ -66,7 +66,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     instagram:"Instagram (необов’язково)",contact:"Бажаний спосіб зв’язку",
     save:"Зберегти зміни",saving:"Зберігаємо…",loading:"Завантаження…",
     logout:"Вийти",welcome:"З поверненням!",create:"Створити акаунт",
-    need:"Один акаунт TicketTreat для всіх квитків: через email, Google або Telegram.",
+    need:"Один акаунт TicketTreat для всіх квитків: вхід через email або Google.",
     note:"Підтвердження email і відновлення пароля потребують налаштованої пошти. Використовуй унікальний пароль.",
     visits:"Відвідувань",tickets:"Мої квитки",profile:"Дані профілю",
     accountCreated:"Акаунт створено.",updated:"Профіль оновлено.",required:"Заповни обов’язкові поля.",
@@ -421,6 +421,12 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
       window.history.replaceState(window.history.state,"",
         callbackUrl.pathname+callbackUrl.search+callbackUrl.hash);
     };
+    // Legacy Telegram callbacks must be consumed even when the provider is no
+    // longer advertised in the public web sign-in choices.
+    if (telegramResult === "failed" || telegramResult === "cancelled") {
+      clearTelegramCallback();
+      setError("ui:connectionFailed");
+    }
     restoreWebProfile()
       .then((p) => {
         if (!mounted) return;
@@ -736,7 +742,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         <select value={contact} onChange={e=>setContact(e.target.value as ContactPreference)}>
           <option value="email">Email</option>
           <option value="phone">{tr.phone}</option>
-          <option value="telegram">Telegram</option>
+          {(profile?.guest.telegram_id||contact==="telegram")&&<option value="telegram">Telegram</option>}
           <option value="instagram">Instagram</option>
         </select>
       </label>
@@ -847,7 +853,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
             </form>
             </div>
             <div id="profile-panel-connections" role="tabpanel" aria-labelledby="profile-tab-connections" hidden={activeTab !== "connections"}>
-              {profile.email_verified && <section className="panel form-stack">
+              {profile.email_verified && (profile.guest.telegram_id||telegramProfile||incomingLink) && <section className="panel form-stack">
                 <h3>{ui.telegramTitle}</h3>
                 {profile.guest.telegram_id ? <p className="form-note">✓ {ui.telegramLinked}</p> : <>
                   <p className="form-note">{ui.telegramNotLinked}</p>
@@ -909,7 +915,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               <div className="panel form-stack">
               <GoogleSignIn link />
               <FacebookSignIn link />
-              {!profile.guest.telegram_id && <TelegramSignIn link />}
+              {!profile.guest.telegram_id && (telegramProfile||incomingLink) && <TelegramSignIn link />}
               <p className="form-note">{ui.googlePasswordHint}</p>
               </div>
             </div>
@@ -978,7 +984,6 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               {!telegramProfile && <div className="tt-auth-social-row" role="group"
                 aria-label={language==="cs"?"Přihlášení přes služby":language==="en"?"Sign in with a provider":language==="ru"?"Вход через сервис": "Вхід через сервіс"}>
                 <GoogleSignIn compact />
-                <TelegramSignIn compact />
                 <FacebookSignIn compact />
               </div>}
               <div className="tt-auth-method-divider" aria-hidden="true"><span>
