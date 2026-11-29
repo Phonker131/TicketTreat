@@ -26,6 +26,44 @@
 8. Confirm files: one signed paid event => one sale, one ticket and one non-tax payment PDF; one verified refund delta => one refund ledger entry and PDF, replay => no second record; a monthly accounting packet does not claim VAT or profit if provider reconciliation is incomplete.
 9. Require accountant validation before enabling real tax invoices: issuer address and identities, buyer data requirements, DUZP/service date, exact VAT place/rate/exemptions, invoice sequence/corrections, evidence retention, documentary delegation and delivery. Czech VAT Act §§ 28–35 governs tax document requirements (https://e-sbirka.gov.cz/sb/2004/235).
 
+## Repeatable staging preflight (no writes)
+
+Before submitting any Stripe test card details, run the new read-only gate
+**inside the isolated staging backend runtime** after deploying the reviewed
+finance branch and its migrations:
+
+```bash
+python scripts/preflight_test_payments.py --check-db --check-provider
+```
+
+This requires `STRIPE_TEST_MERCHANT_ACCOUNT_ID=acct_...` for the *test*
+merchant, the staging-only Stripe test keys, isolated HTTPS frontend origin,
+signed Connect test webhook secret and PostgreSQL `DATABASE_URL` already in the
+runtime environment. It checks that `APP_ENV=staging`, all payment switches are
+test-only, no live secrets are installed, the financial migration checksums
+match, the immutable/ownership triggers are enabled and Stripe reports the
+merchant's card payments and payouts capabilities active. The provider call is
+GET-only; the database audit executes only SELECT statements. Its JSON output
+contains only fixed status/reason codes, never any credentials or row data.
+
+The command exits `2` for a failed or skipped automated check; a plain run
+without flags validates configuration but **does not pass** DB/provider checks.
+Even a fully passing automated report explicitly records
+`test_payment_end_to_end_passed=false`: it cannot prove an actual restore,
+frontend routing, contract acceptance, 3-D Secure, signed webhook delivery,
+ticket issuance or refund. Record those results separately in the manual
+checklist above. Never use this command's passing status as approval for live
+payments.
+
+On 29 Nov 2026 the existing Railway staging workspace had **zero backups**.
+Attempting a manual backup returned the plan restriction “Manual backups and
+backup schedules are only available for Pro workspaces”. Before migration,
+choose a verified, recoverable alternative or use a truly disposable database;
+do not overwrite the existing shared staging PostgreSQL data just to run this
+check. The connected Stripe tool currently exposes only the **livemode**
+`tickettreat.eu` account; it is not a replacement for an isolated Stripe
+sandbox/test merchant.
+
 ## Important operational limitation
 
 This branch provides the technical prerequisites and offline tests. No real Stripe test transaction, 3DS redirect, webhook delivery, PostgreSQL concurrency or bank-statement verification can be claimed until staging has sandbox keys, migrated database and a reachable test frontend. Until those external checks are observed, status is **READY FOR STAGING CONFIGURATION**, not **TEST PAYMENT PASSED**.
