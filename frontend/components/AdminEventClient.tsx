@@ -71,10 +71,10 @@ export function AdminEventClient(){
   const [codeError,setCodeError]=useState("");
   function normalizePrintedTicketCode(raw:string):string {
     const normalized=raw.normalize("NFKC").toUpperCase().replace(/[\s-]+/g,"");
-    // Ticket codes have a fixed alphabetic CRD prefix and numeric suffix.
-    // Confusable O/0 and I/1 occur only within the numeric suffix.
-    if(!normalized.startsWith("CRD"))return normalized;
-    return "CRD"+normalized.slice(3).replace(/O/g,"0").replace(/I/g,"1");
+    // TT is a fixed prefix; the ten-character suffix is a non-sequential
+    // hexadecimal digest of the private QR credential, not the ticket ID.
+    if(!normalized.startsWith("TT"))return normalized;
+    return "TT"+normalized.slice(2).replace(/O/g,"0").replace(/I/g,"1");
   }
 
   const [emailStatus,setEmailStatus]=useState<EventEmailStatus|null>(null);
@@ -331,8 +331,8 @@ export function AdminEventClient(){
   function admitByPrintedCode(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const code=normalizePrintedTicketCode(manualCode);
-    if(!/^CRD[0-9]{6}$/.test(code)){
-      setCodeError(language==="cs"?"Zadejte platný kód vstupenky, například CRD-000123.":language==="uk"?"Введіть код квитка, наприклад CRD-000123.":language==="en"?"Enter a ticket code such as CRD-000123.":"Введи код билета, например CRD-000123.");
+    if(!/^TT[A-F0-9]{10}$/.test(code)){
+      setCodeError(language==="cs"?"Zadejte platný kód vstupenky, například TT-7A3D5C9E2B.":language==="uk"?"Введіть код квитка, наприклад TT-7A3D5C9E2B.":language==="en"?"Enter a ticket code such as TT-7A3D5C9E2B.":"Введи код билета, например TT-7A3D5C9E2B.");
       return;
     }
     const ticket=data?.tickets.find(item=>normalizePrintedTicketCode(item.code)===code);
@@ -349,11 +349,15 @@ export function AdminEventClient(){
       return;
     }
     setCodeError("");
-    void manualCheckIn(ticket.id);
+    void manualCheckIn(ticket.id,[ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||`#${ticket.id}`);
   }
-  async function manualCheckIn(ticketId:number){
+  async function manualCheckIn(ticketId:number,guestName:string){
     const token=getWebToken();if(!token)return;
-    if(!window.confirm(tr("Отметить участника как прошедшего без сканирования QR? Действие попадёт в журнал.")))return;
+    const confirmation=language==="cs"?`Odbavit hosta ${guestName} bez skenování QR? Akce bude zaznamenána v historii.`
+      :language==="en"?`Check in ${guestName} without scanning their QR ticket? This action will be audited.`
+      :language==="uk"?`Відзначити вхід учасника ${guestName} без сканування QR? Дія збережеться в журналі.`
+      :`Отметить вход участника ${guestName} без сканирования QR? Действие сохранится в журнале.`;
+    if(!window.confirm(confirmation))return;
     setBusy(true);setError("");setNotice("");
     try{const result=await checkInByList(token,eventId,ticketId);await reload();
       setNotice(result.status==="already_checked_in"?tr("Этот билет уже отмечен."):tr("Участник отмечен на входе."));}
@@ -954,7 +958,7 @@ export function AdminEventClient(){
             <label htmlFor="tt-printed-code">{language==="cs"?"Přijmout podle kódu":language==="uk"?"Прийняти за кодом":language==="en"?"Admit by ticket code":"Принять по коду"}</label>
             <div className="tt-printed-code-inputs">
               <input id="tt-printed-code" type="text" autoCapitalize="characters" autoComplete="off" spellCheck={false}
-                placeholder="CRD-000123" maxLength={32} value={manualCode} onChange={event=>{setManualCode(event.target.value);setCodeError("");}}/>
+                placeholder="TT-7A3D5C9E2B" maxLength={32} value={manualCode} onChange={event=>{setManualCode(event.target.value);setCodeError("");}}/>
               <button className="button button-primary" type="submit" disabled={busy||!manualCode.trim()}>
                 {language==="cs"?"Přijmout vstupenku":language==="uk"?"Прийняти квиток":language==="en"?"Admit ticket":"Принять билет"}
               </button>
@@ -975,7 +979,7 @@ export function AdminEventClient(){
               {ticket.ticket_status==="active"&&!ticket.checked_in_at&&<>
                 <span className="status status-muted">{tr("Awaiting QR scan")}</span>
                 <button className="button button-outline" type="button" disabled={busy}
-                  onClick={()=>manualCheckIn(ticket.id)}>{tr("Отметить вручную")}</button>
+                  onClick={()=>manualCheckIn(ticket.id,[ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||`#${ticket.id}`)}>{tr("Отметить вручную")}</button>
                 <button className="button button-outline tt-remove-attendee-button" type="button" disabled={busy}
                   onClick={()=>askRemoveParticipant("ticket",ticket.id,
                     [ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||`#${ticket.id}`,

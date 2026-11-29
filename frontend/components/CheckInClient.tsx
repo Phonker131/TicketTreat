@@ -203,7 +203,7 @@ export function CheckInClient() {
               <label htmlFor="tickettreat-manual-token">{language==="cs"?"Kód vstupenky nebo QR token":language==="en"?"Ticket code or QR token":tr("QR-код билета: ручной ввод")}</label>
               <input id="tickettreat-manual-token" value={manual}
                 onChange={(e) => setManual(e.target.value)}
-                placeholder="CRD-000013"
+                placeholder="TT-7A3D5C9E2B"
                 autoComplete="off" />
             </div>
             <div className="tt-checkin-buttons">

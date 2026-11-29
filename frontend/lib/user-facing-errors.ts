@@ -316,6 +316,12 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "ru": "Вход через Telegram истёк. Открой TicketTreat заново из бота.",
     "uk": "Вхід через Telegram протермінований. Відкрий TicketTreat знову з бота."
   },
+  "invalid_telegram_init_data": {
+    "en": "The Telegram authorization expired. Close TicketTreat and reopen it from the Telegram bot.",
+    "cs": "Ověření Telegramu vypršelo. Zavřete TicketTreat a znovu jej otevřete z bota.",
+    "ru": "Авторизация Telegram истекла. Закрой TicketTreat и открой заново из бота.",
+    "uk": "Авторизація Telegram завершилася. Закрийте TicketTreat і відкрийте його знову з бота."
+  },
   "telegram_link_expired": {
     "en": "The Telegram link expired. Start linking again from your Profile.",
     "cs": "Propojovací odkaz Telegramu vypršel. Začněte znovu v Profilu.",
