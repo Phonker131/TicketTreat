@@ -197,7 +197,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.assertIn("_secret_", created.json()["client_secret"])
         with patch("demo_stripe_api.retrieve_session",return_value={
               "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
-              "ui_mode":"embedded", "mode":"payment", "livemode":False}), \
+              "ui_mode":"embedded_page", "mode":"payment", "livemode":False}), \
              patch("demo_stripe_provider.publishable_key",return_value="pk_test_" + "k" * 30):
             again = self.client.post("/demo/me/events/41/stripe-checkout",json={})
         self.assertEqual(again.status_code,201,again.text)
