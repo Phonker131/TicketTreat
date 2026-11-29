@@ -109,6 +109,13 @@ def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str,
         # Deliberately NO application_fee_amount: TicketTreat commission is 0.
     }
     if embedded:
+        # Newer Checkout APIs accept a stable, integration-scoped identifier.
+        # The eight letters are derived from the random attempt ID so Stripe
+        # idempotent retries always submit the exact same form.
+        alphabet = "abcdefghijklmnopqrstuvwxyz"
+        suffix = "".join(alphabet[byte % 26] for byte in
+                         hashlib.sha256(bytes.fromhex(expected.attempt_id)).digest()[:8])
+        form["integration_identifier"] = "tickettreat_web_" + suffix
         form["ui_mode"] = "embedded"
         form["return_url"] = f"{origin}/checkout/{expected.event_id}?checkout=returned"
         form["redirect_on_completion"] = "if_required"

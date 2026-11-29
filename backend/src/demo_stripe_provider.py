@@ -56,7 +56,7 @@ def publishable_key() -> str:
 def _request(verb: str, path: str, *, account: str | None = None,
              data: dict | None = None, idempotency_key: str | None = None) -> dict:
     headers = {"Authorization": f"Bearer {_secret()}"}
-    if path.startswith("/v2/"):
+    if path.startswith("/v2/") or path == "/v1/checkout/sessions":
         headers["Stripe-Version"] = "2026-11-18.endive"
     if account:
         headers["Stripe-Account"] = account

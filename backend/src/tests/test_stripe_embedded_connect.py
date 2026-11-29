@@ -23,6 +23,9 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
         self.assertEqual(form["ui_mode"], "embedded")
         self.assertEqual(form["return_url"], "https://tickettreat.eu/checkout/3?checkout=returned")
         self.assertEqual(form["redirect_on_completion"], "if_required")
+        self.assertRegex(form["integration_identifier"],r"^tickettreat_web_[a-z]{8}$")
+        self.assertEqual(form["integration_identifier"],
+                         checkout_form(PLAN,"Concert","https://tickettreat.eu",embedded=True)["integration_identifier"])
         self.assertNotIn("success_url", form)
         self.assertNotIn("payment_method_types[0]", form)
         self.assertNotIn("payment_intent_data[application_fee_amount]", form)
