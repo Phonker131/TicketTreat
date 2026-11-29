@@ -202,7 +202,7 @@ def embedded_session(result: dict, account: str, key: str | None = None) -> dict
             not _SESSION.fullmatch(result["id"]) or
             not secret.startswith(result["id"] + "_secret_") or
             result.get("mode") != "payment" or
-            result.get("ui_mode") != "embedded" or
+            result.get("ui_mode") != "embedded_page" or
             result.get("livemode") is not (mode() == "live")):
         raise StripeSandboxError("invalid_provider_embedded_checkout")
     return {"id": result["id"], "client_secret": secret,
