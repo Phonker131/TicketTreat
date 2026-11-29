@@ -197,12 +197,17 @@ def embedded_session(result: dict, account: str, key: str | None = None) -> dict
     """Validate secrets even on idempotent retrieval; do not persist bearer tokens."""
     secret = result.get("client_secret")
     session_id = result.get("id")
-    secret_shape = (isinstance(secret, str) and len(secret) <= 512 and
-                    bool(re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret)))
+    # Stripe Checkout's secret is an opaque, versioned bearer token. Current
+    # releases can return a longer (JWT-like) suffix with punctuation. Never
+    # assume the suffix is alphanumeric; validate bounded printable ASCII and
+    # that it belongs to exactly the server-created Session ID instead.
+    secret_shape = (isinstance(secret, str) and 32 <= len(secret) <= 1024 and
+                    secret.isascii() and all(33 <= ord(char) <= 126 for char in secret))
     id_shape = isinstance(session_id, str) and bool(_SESSION.fullmatch(session_id))
     secret_prefix_matches_id = (isinstance(secret, str) and id_shape and
                                 secret.startswith(session_id + "_secret_"))
-    secret_belongs_to_id = secret_shape and secret_prefix_matches_id
+    secret_belongs_to_id = (secret_shape and secret_prefix_matches_id and
+                            len(secret) >= len(session_id) + len("_secret_") + 20)
     valid_mode = result.get("mode") == "payment"
     valid_ui_mode = result.get("ui_mode") == "embedded_page"
     valid_livemode = result.get("livemode") is (mode() == "live")
