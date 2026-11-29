@@ -1,25 +1,29 @@
 """One-shot, reversible-by-data-review test seller fixture for the isolated QA.
 
-This intentionally does NOT grant a role, create a login, approve legal identity,
-or mark Stripe capabilities active. A sandbox account may still require Stripe's
-own test onboarding before a checkout is possible.
+This deliberately creates a disposable login only in the isolated QA sandbox.
+It never approves legal identity or marks Stripe capabilities active. Stripe's
+own test onboarding may still be required before a checkout is possible.
 """
 from __future__ import annotations
 
 import logging
 import os
+import secrets
+
+from sqlalchemy import text
 
 from demo_qa_access import qa_relaxed_auth
 
 
 LOG = logging.getLogger("tickettreat.qa_organizer")
-OWNER_ID = 1  # The owner's existing disposable QA account; no new password.
+ADMIN_ID = 1  # Require user's existing QA admin, preserve its finance profile.
+DEMO_EMAIL = "qa-organizer-20261129@example.test"  # Reserved non-deliverable TLD.
 DEMO_NAME = "TicketTreat QA Demo Organizer (TEST ONLY)"
 DEMO_ICO = "00000001"  # Synthetic, checksum-valid; NOT an IČO registry assertion.
 
 
 def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
-    """Idempotently seed only QA account #1; refuse to overwrite real details.
+    """Idempotently create a separate QA organizer; preserve admin #1 data.
 
     The immutable provisioning intent is committed before a Stripe request.
     Provider identity/verification always remain authoritative.
@@ -31,20 +35,48 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
     from demo_accounts import WebAccount
     from demo_finance import (OrganizerFinanceProfile, OrganizerFinanceAudit,
                               StripeAccountProvision, valid_czech_ico)
-    from demo_roles import role_for
+    from demo_roles import WebAccountRole, role_for
 
     if not valid_czech_ico(DEMO_ICO):
         raise RuntimeError("invalid_qa_fixture_ico")
 
     with session_factory() as db:
         with db.begin():
-            owner = db.get(WebAccount, OWNER_ID, with_for_update=True)
-            if (owner is None or role_for(db, owner) != "global_admin" or
-                    not owner.email or "@" not in owner.email):
-                LOG.warning("qa_demo_organizer: missing owner or admin/email guard")
-                return "owner_unavailable"
+            admin = db.get(WebAccount, ADMIN_ID, with_for_update=True)
+            if (admin is None or role_for(db, admin) != "global_admin" or
+                    not admin.email or "@" not in admin.email):
+                LOG.warning("qa_demo_organizer: missing QA admin/email guard")
+                return "admin_unavailable"
 
-            profile = db.get(OrganizerFinanceProfile, OWNER_ID)
+            owner = db.query(WebAccount).filter(
+                WebAccount.email == DEMO_EMAIL).with_for_update().first()
+            if owner is None:
+                password = os.getenv("QA_DEMO_ORGANIZER_PASSWORD", "")
+                if not 16 <= len(password) <= 128:
+                    LOG.warning("qa_demo_organizer: disposable password not configured")
+                    return "password_unavailable"
+                from demo_auth_security import hash_password
+                guest_id = db.execute(text(
+                    "INSERT INTO demo_guests (access_token, first_name, last_name, email) "
+                    "VALUES (:token, :first, :last, :email) RETURNING id"),
+                    {"token": secrets.token_urlsafe(32), "first": "QA",
+                     "last": "Organizer", "email": DEMO_EMAIL}).scalar_one()
+                owner = WebAccount(email=DEMO_EMAIL,
+                    password_hash=hash_password(password),
+                    first_name="QA", last_name="Organizer", guest_id=guest_id,
+                    contact_preference="email")
+                db.add(owner)
+                db.flush()
+                db.add(WebAccountRole(account_id=owner.id, role="organizer"))
+                LOG.info("qa_demo_organizer: created disposable organizer login")
+            elif (owner.first_name != "QA" or owner.last_name != "Organizer" or
+                  role_for(db, owner) != "organizer"):
+                LOG.warning("qa_demo_organizer: reserved login is already in use")
+                return "login_conflict"
+
+            owner_id = owner.id
+
+            profile = db.get(OrganizerFinanceProfile, owner_id)
             if profile is not None and (
                 profile.legal_name not in {None, DEMO_NAME} or
                 profile.ico not in {None, DEMO_ICO} or profile.dic is not None or
@@ -55,18 +87,18 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
                 LOG.warning("qa_demo_organizer: existing owner finance data preserved")
                 return "existing_profile_preserved"
 
-            intent = db.get(StripeAccountProvision, OWNER_ID)
+            intent = db.get(StripeAccountProvision, owner_id)
             if intent is not None and (
                   intent.country != "CZ" or intent.entity_type != "individual" or
                   intent.dashboard != "full" or intent.display_name != DEMO_NAME or
-                  intent.contact_email != owner.email.strip().lower() or
+                  intent.contact_email != admin.email.strip().lower() or
                   (profile is not None and profile.stripe_account_id is not None and
                    profile.stripe_account_id != intent.account_id)):
                 LOG.warning("qa_demo_organizer: existing Stripe intent preserved")
                 return "existing_intent_preserved"
 
             if profile is None:
-                profile = OrganizerFinanceProfile(owner_account_id=OWNER_ID)
+                profile = OrganizerFinanceProfile(owner_account_id=owner_id)
                 db.add(profile)
 
             if profile.legal_name != DEMO_NAME or profile.ico != DEMO_ICO:
@@ -77,13 +109,13 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
                 profile.verified_at = None
                 profile.charges_enabled = False
                 profile.payouts_enabled = False
-                db.add(OrganizerFinanceAudit(owner_account_id=OWNER_ID,
-                    actor_account_id=OWNER_ID, action="qa_demo_profile_seeded"))
+                db.add(OrganizerFinanceAudit(owner_account_id=owner_id,
+                    actor_account_id=ADMIN_ID, action="qa_demo_profile_seeded"))
 
             if intent is None:
                 intent = StripeAccountProvision(
-                    owner_account_id=OWNER_ID, country="CZ", entity_type="individual",
-                    dashboard="full", contact_email=owner.email.strip().lower(),
+                    owner_account_id=owner_id, country="CZ", entity_type="individual",
+                    dashboard="full", contact_email=admin.email.strip().lower(),
                     display_name=DEMO_NAME)
                 db.add(intent)
 
@@ -102,7 +134,7 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
     try:
         connected = setup[5] or merchant_factory(
             country=setup[0], entity_type=setup[1], email=setup[2],
-            name=setup[3], owner_id=OWNER_ID, dashboard=setup[4])
+            name=setup[3], owner_id=owner_id, dashboard=setup[4])
         if not isinstance(connected, str) or not _ACCOUNT.fullmatch(connected):
             raise StripeSandboxError("invalid_test_connected_account")
     except StripeSandboxError:
@@ -111,9 +143,9 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
 
     with session_factory() as db:
         with db.begin():
-            db.get(WebAccount, OWNER_ID, with_for_update=True)
-            profile = db.get(OrganizerFinanceProfile, OWNER_ID)
-            intent = db.get(StripeAccountProvision, OWNER_ID)
+            db.get(WebAccount, ADMIN_ID, with_for_update=True)
+            profile = db.get(OrganizerFinanceProfile, owner_id)
+            intent = db.get(StripeAccountProvision, owner_id)
             if (profile is None or intent is None or
                     profile.legal_name != DEMO_NAME or profile.ico != DEMO_ICO or
                     intent.display_name != DEMO_NAME or
@@ -126,8 +158,8 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
             profile.charges_enabled = False
             profile.payouts_enabled = False
             profile.verified_at = None
-            db.add(OrganizerFinanceAudit(owner_account_id=OWNER_ID,
-                actor_account_id=OWNER_ID, action="qa_demo_connect_seeded"))
+            db.add(OrganizerFinanceAudit(owner_account_id=owner_id,
+                actor_account_id=ADMIN_ID, action="qa_demo_connect_seeded"))
 
     LOG.info("qa_demo_organizer: test-only profile and Stripe sandbox linked")
     return "connected"

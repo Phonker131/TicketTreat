@@ -11,7 +11,8 @@ from db.base import Base
 from demo_accounts import WebAccount
 from demo_finance import OrganizerFinanceProfile, OrganizerFinanceAudit, StripeAccountProvision
 from demo_qa_access import QA_ENVIRONMENT_ID, QA_PROJECT_ID
-from demo_qa_organizer import DEMO_ICO, DEMO_NAME, seed_qa_organizer
+from demo_qa_organizer import DEMO_EMAIL, DEMO_ICO, DEMO_NAME, seed_qa_organizer
+from demo_roles import GlobalAdminDelegation, WebAccountRole
 
 
 TEST_ENV = {
@@ -21,6 +22,7 @@ TEST_ENV = {
     "RAILWAY_ENVIRONMENT_NAME": "qa", "STRIPE_CHECKOUT_MODE": "test",
     "STRIPE_SANDBOX_ENABLED": "true", "STRIPE_LIVE_CHECKOUT_APPROVED": "NO",
     "GLOBAL_ADMIN_ACCOUNT_IDS": "1",
+    "QA_DEMO_ORGANIZER_PASSWORD": "OnlyForTest_ThisIsNotProd_1357",
 }
 
 
@@ -36,11 +38,19 @@ class TestQAOrganizerSeed(unittest.TestCase):
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, owner_account_id INTEGER NOT NULL, "
                 "actor_account_id INTEGER NOT NULL, action VARCHAR(30) NOT NULL, "
                 "created_at DATETIME NOT NULL)")
+            conn.exec_driver_sql("CREATE TABLE demo_guests ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, access_token VARCHAR(64) NOT NULL, "
+                "first_name VARCHAR(100) NOT NULL, last_name VARCHAR(100), email VARCHAR(255))")
         Base.metadata.create_all(self.engine, tables=[
             WebAccount.__table__, OrganizerFinanceProfile.__table__,
-            StripeAccountProvision.__table__])
+            StripeAccountProvision.__table__, WebAccountRole.__table__,
+            GlobalAdminDelegation.__table__])
         self.factory = sessionmaker(bind=self.engine)
         with self.factory.begin() as db:
+            from sqlalchemy import text
+            db.execute(text("INSERT INTO demo_guests "
+                "(id, access_token, first_name, last_name, email) "
+                "VALUES (1, 'admin_guest_token', 'QA', 'Owner', 'qa.owner@example.test')"))
             db.add(WebAccount(id=1, email="qa.owner@example.test",
                 password_hash="unused", first_name="QA", last_name="Owner",
                 guest_id=1, contact_preference="email"))
@@ -55,7 +65,10 @@ class TestQAOrganizerSeed(unittest.TestCase):
             self.assertEqual(seed_qa_organizer(self.factory, merchant), "already_connected")
         merchant.assert_called_once()
         with self.factory() as db:
-            profile = db.get(OrganizerFinanceProfile, 1)
+            owner = db.query(WebAccount).filter(WebAccount.email == DEMO_EMAIL).one()
+            self.assertEqual(db.get(WebAccountRole, owner.id).role, "organizer")
+            self.assertIsNone(db.get(OrganizerFinanceProfile, 1))
+            profile = db.get(OrganizerFinanceProfile, owner.id)
             self.assertEqual(profile.legal_name, DEMO_NAME)
             self.assertEqual(profile.ico, DEMO_ICO)
             self.assertEqual(profile.vat_status, "non_payer")
@@ -73,18 +86,20 @@ class TestQAOrganizerSeed(unittest.TestCase):
         with self.factory() as db:
             self.assertIsNone(db.get(OrganizerFinanceProfile, 1))
 
-    def test_preserves_existing_organization_identity(self):
+    def test_preserves_admin_identity_and_creates_separate_organizer(self):
         with self.factory.begin() as db:
             db.add(OrganizerFinanceProfile(owner_account_id=1,
                 legal_name="Existing Seller Ltd", ico="12345679", vat_status="payer"))
         merchant = Mock()
         with patch.dict(os.environ, TEST_ENV):
-            self.assertEqual(seed_qa_organizer(self.factory, merchant), "existing_profile_preserved")
-        merchant.assert_not_called()
+            self.assertEqual(seed_qa_organizer(self.factory,
+                Mock(return_value="acct_1QAOnlyDemo012345")), "connected")
         with self.factory() as db:
             self.assertEqual(db.get(OrganizerFinanceProfile, 1).legal_name,
                              "Existing Seller Ltd")
             self.assertIsNone(db.get(StripeAccountProvision, 1))
+            owner = db.query(WebAccount).filter(WebAccount.email == DEMO_EMAIL).one()
+            self.assertEqual(db.get(OrganizerFinanceProfile, owner.id).ico, DEMO_ICO)
 
     def test_retry_after_stripe_error_uses_persisted_intent(self):
         from demo_stripe_sandbox import StripeSandboxError
@@ -95,7 +110,8 @@ class TestQAOrganizerSeed(unittest.TestCase):
                 Mock(return_value="acct_1QAOnlyDemo012345")), "connected")
         with self.factory() as db:
             self.assertEqual(db.query(OrganizerFinanceAudit).count(), 2)
-            self.assertEqual(db.get(StripeAccountProvision, 1).account_id,
+            owner = db.query(WebAccount).filter(WebAccount.email == DEMO_EMAIL).one()
+            self.assertEqual(db.get(StripeAccountProvision, owner.id).account_id,
                              "acct_1QAOnlyDemo012345")
 
 
