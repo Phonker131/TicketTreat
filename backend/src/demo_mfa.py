@@ -332,8 +332,15 @@ def install_mfa(app, get_db):
         now = datetime.now(timezone.utc)
         devices = db.query(MFAExtraDevice).filter(MFAExtraDevice.account_id == account.id).with_for_update().all()
         for old in devices:
-            if old.enabled_at is None and (old.enrollment_expires_at is None or utc(old.enrollment_expires_at) < now):
+            if old.enabled_at is None and (
+                old.enrollment_session_hash == session.token_hash or
+                old.enrollment_expires_at is None or utc(old.enrollment_expires_at) < now
+            ):
+                # A canceled/abandoned setup must not consume a device slot.
+                # Only the SAME elevated browser session can replace its live
+                # enrollment; another session cannot invalidate it early.
                 db.delete(old)
+                _audit_device(db, account.id, old.id, "enrollment_replaced")
         remaining = [f for f in devices if f not in db.deleted]
         if len(remaining) + 1 >= MAX_ORGANIZER_FACTORS:
             raise HTTPException(409, "mfa_device_limit_reached")
