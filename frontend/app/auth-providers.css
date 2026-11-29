@@ -97,6 +97,12 @@
   grid-template-columns:minmax(0,1fr);
 }
 .auth-container .tt-auth-social-row > .tt-auth-provider:only-child{justify-self:center}
+/* The Facebook beta label is wider than its icon. Give each provider an
+   identical icon-width grid footprint so the two buttons stay centered. */
+.auth-container .tt-auth-social-row > .tt-auth-provider:not(.tt-auth-provider--expanded){width:58px}
+@media(max-width:420px){
+  .auth-container .tt-auth-social-row > .tt-auth-provider:not(.tt-auth-provider--expanded){width:54px}
+}
 .auth-container .tt-auth-provider--expanded > .tt-auth-provider-facebook{
   grid-column:2;grid-row:1;justify-self:start;
 }
