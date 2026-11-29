@@ -83,7 +83,7 @@ export function ProfilePass({profile,roleLabel,language}:{profile:WebProfile;rol
     <b className="tt-ph-avatar" aria-hidden="true">{profile.account.first_name.charAt(0).toUpperCase()}</b>
     <div>
      <h1>{name}</h1>
-     <p>{profile.account.email||"Telegram, @TicketTreatBot"}</p>
+     <p>{profile.account.email||(language==="cs"?"Účet TicketTreat":language==="ru"?"Аккаунт TicketTreat":language==="uk"?"Акаунт TicketTreat":"TicketTreat account")}</p>
     </div>
    </div>
    <div className="tt-ph-meta"><span className="tt-ph-role">{roleLabel}</span>{since&&<span>{c.since.replace("{d}",since)}</span>}</div>

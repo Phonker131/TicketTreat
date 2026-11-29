@@ -89,7 +89,7 @@ export function BusinessLandingClient(){
   </div></section>
   <section id="business-faq" className="tt-v12-screen tt-business-faq"><div className="tt-v12-screen-content">
    <div className="tt-v12-intro"><h2>{t.questions}</h2></div>
-   <div className="tt-business-faq-list">{t.qs.map((q,i)=><details key={i}><summary>{q}</summary><p>{t.as[i]}</p></details>)}</div>
+   <div className="tt-business-faq-list">{t.qs.map((q,i)=>({q,a:t.as[i]})).filter(({q})=>!/telegram/i.test(q)).map(({q,a},i)=><details key={i}><summary>{q}</summary><p>{a}</p></details>)}</div>
   </div></section>
   <section id="business-connect" className="tt-v12-screen tt-business-connect"><div className="tt-v12-screen-content">
    <div className="tt-v12-intro"><h2>{t.connect}</h2><p>{t.connectText}</p></div>
