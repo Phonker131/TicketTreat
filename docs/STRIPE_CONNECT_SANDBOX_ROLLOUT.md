@@ -1,5 +1,11 @@
 # TicketTreat — Stripe Connect sandbox integration (draft)
 
+> **Updated 29 November 2026:** The transactional checkout/webhook implementation
+> is now in a separate stacked review branch. See
+> [STRIPE_CONNECT_PRODUCTION_GATE.md](STRIPE_CONNECT_PRODUCTION_GATE.md)
+> for its implemented scope, launch blockers and current operational checklist.
+> The below text describes the *previous* sandbox-only preparation snapshot.
+
 **Status: isolated provider primitives and unpaid-QR safety fix. No public payment endpoint, no live charges, no organizer payouts, no Stripe webhooks enabled. Do not deploy or merge until protected-code review and DB/staging tests.**
 
 ## Agreed commercial model

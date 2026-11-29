@@ -25,7 +25,7 @@ class StripeSandboxError(ValueError):
 
 _ACCOUNT = re.compile(r"^acct_[A-Za-z0-9]{8,64}$", re.ASCII)
 _ATTEMPT = re.compile(r"^[a-f0-9]{32}$", re.ASCII)
-_SESSION = re.compile(r"^cs_test_[A-Za-z0-9_]{8,160}$", re.ASCII)
+_SESSION = re.compile(r"^cs_(?:test|live)_[A-Za-z0-9_]{8,160}$", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -89,12 +89,13 @@ def _trusted_origin(raw: str) -> str:
     return f"https://{parsed.hostname}"
 
 
-def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str) -> dict[str, str]:
+def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str,
+                  *, expires_at: int | None = None) -> dict[str, str]:
     _check_expected(expected)
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 180:
         raise StripeSandboxError("invalid_checkout_title")
     origin = _trusted_origin(web_origin)
-    return {
+    form = {
         "mode": "payment",
         "payment_method_types[0]": "card",
         "client_reference_id": expected.attempt_id,
@@ -110,6 +111,11 @@ def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str) -> di
         "cancel_url": f"{origin}/checkout/{expected.event_id}?checkout=cancelled",
         # Deliberately NO application_fee_amount: TicketTreat commission is 0.
     }
+    if expires_at is not None:
+        if type(expires_at) is not int or expires_at < int(time.time()) + 60:
+            raise StripeSandboxError("invalid_session_expiry")
+        form["expires_at"] = str(expires_at)
+    return form
 
 
 def create_test_session(expected: ExpectedCheckout, *, title: str, web_origin: str) -> dict:
@@ -142,7 +148,7 @@ def create_test_session(expected: ExpectedCheckout, *, title: str, web_origin: s
 
 
 def verify_connect_webhook(payload: bytes, signature: str, secret: str,
-                           *, now: int | None = None) -> dict:
+                           *, now: int | None = None, livemode: bool = False) -> dict:
     """Verify exact raw body before parsing; replay window <= five minutes."""
     if not isinstance(payload, bytes) or len(payload) > 128 * 1024 or not payload:
         raise StripeSandboxError("invalid_webhook_payload")
@@ -168,7 +174,7 @@ def verify_connect_webhook(payload: bytes, signature: str, secret: str,
         event = json.loads(payload)
     except (ValueError, UnicodeDecodeError):
         raise StripeSandboxError("invalid_webhook_payload") from None
-    if (not isinstance(event, dict) or event.get("livemode") is not False
+    if (not isinstance(event, dict) or event.get("livemode") is not livemode
             or not _ACCOUNT.fullmatch(str(event.get("account", "")))
             or not isinstance(event.get("id"), str)
             or not event["id"].startswith("evt_")):
@@ -176,13 +182,14 @@ def verify_connect_webhook(payload: bytes, signature: str, secret: str,
     return event
 
 
-def validate_paid_session(event: dict, session: dict, expected: ExpectedCheckout) -> None:
+def validate_paid_session(event: dict, session: dict, expected: ExpectedCheckout,
+                          *, livemode: bool = False) -> None:
     """Validate signed event AND independently retrieved Checkout session."""
     _check_expected(expected)
     if not _SESSION.fullmatch(expected.session_id):
         raise StripeSandboxError("invalid_checkout_session_id")
     if (event.get("type") not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}
-            or event.get("livemode") is not False
+            or event.get("livemode") is not livemode
             or event.get("account") != expected.connected_account
             or not isinstance(event.get("data"), dict)
             or not isinstance(event["data"].get("object"), dict)
@@ -192,7 +199,7 @@ def validate_paid_session(event: dict, session: dict, expected: ExpectedCheckout
     if (not isinstance(metadata, dict)
             or session.get("id") != expected.session_id
             or session.get("object") != "checkout.session"
-            or session.get("livemode") is not False
+            or session.get("livemode") is not livemode
             or session.get("mode") != "payment"
             or session.get("status") != "complete"
             or session.get("payment_status") != "paid"
@@ -207,6 +214,30 @@ def validate_paid_session(event: dict, session: dict, expected: ExpectedCheckout
             or metadata.get("tt_guest") != str(expected.guest_id)
             or metadata.get("tt_owner") != str(expected.owner_id)):
         raise StripeSandboxError("checkout_reconciliation_mismatch")
+
+
+def verified_refund_delta(charge: dict, *, charge_id: str, payment_intent_id: str,
+                          expected: ExpectedCheckout, previous_refunded: int,
+                          livemode: bool = False) -> tuple[int, bool]:
+    """Return verified *additional* refund and full-refund flag.
+
+    Stripe charge.amount_refunded is cumulative, not the delta in this event.
+    Never infer any refund from the buyer redirect or an organizer checkbox.
+    """
+    _check_expected(expected)
+    if (not isinstance(charge, dict) or charge.get("object") != "charge" or
+            charge.get("id") != charge_id or
+            charge.get("payment_intent") != payment_intent_id or
+            charge.get("livemode") is not livemode or
+            charge.get("currency") != expected.currency.lower() or
+            type(charge.get("amount")) is not int or
+            charge["amount"] != expected.amount_minor or
+            type(charge.get("amount_refunded")) is not int or
+            type(previous_refunded) is not int or previous_refunded < 0 or
+            not previous_refunded <= charge["amount_refunded"] <= expected.amount_minor):
+        raise StripeSandboxError("refund_reconciliation_mismatch")
+    return (charge["amount_refunded"] - previous_refunded,
+            charge["amount_refunded"] == expected.amount_minor)
 
 
 def retrieve_test_session(expected: ExpectedCheckout) -> dict:

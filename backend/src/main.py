@@ -29,6 +29,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    ForeignKey,
     Integer,
     LargeBinary,
     String,
@@ -74,6 +75,7 @@ from demo_security_alerts import SecurityAlertWindow
 from demo_principal_api import install_principal_api
 from demo_support import SupportTicket, SupportMessage, SupportAdminRead, install_support_api
 from demo_paid_reservations import PaidReservation, pending_count, install_paid_admin_api, install_paid_expiry_worker
+from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, active_hold_count
 from demo_quick_signup import QuickSignupPending,QuickPrivacyConsent
 from demo_publication import EventPublication, state as event_publication_state, require_published
 from demo_event_access import EventAccess, is_unlisted, public_only, require_invite
@@ -248,6 +250,9 @@ class DemoTicket(Base):
         default="demo",
         server_default="demo",
     )
+    # A refund of an older purchase cannot cancel a later replacement ticket.
+    stripe_attempt_id = Column(String(32), ForeignKey("tt_stripe_checkout_attempts.attempt_id"),
+                               nullable=True, unique=True)
     payment_amount = Column(String(32), nullable=False, default="0")
     currency = Column(String(3), nullable=False, default="CZK")
     acquisition_source = Column(String(40), nullable=False, default="direct", server_default="direct")
@@ -906,7 +911,8 @@ def get_registered_count(
         or 0
     )
 
-    return int(telegram_count) + int(demo_count) + pending_count(db,event_id)
+    return (int(telegram_count) + int(demo_count) + pending_count(db,event_id)
+            + active_hold_count(db,event_id))
 
 
 def normalize_event_datetime(value: datetime) -> datetime:
@@ -2695,7 +2701,9 @@ def promote_demo_waitlist(
         .first()
     )
 
-    if event is None or getattr(event, "is_cancelled", False) or event_has_started(event):
+    if (event is None or getattr(event, "is_cancelled", False)
+            or event_has_started(event) or price_decimal(event.price) > 0):
+        # Never promote a paid-event waitlist into a non-payment ticket.
         return None
     expire_for_event(db,event_id)
     registered=get_registered_count(db,event_id)
@@ -3056,6 +3064,10 @@ def demo_checkout(
     require_invite(db,event_id,x_event_invite)
 
     free_event = price_decimal(event.price) <= 0
+    if not free_event:
+        # Paid entries must never be issued through the free/demo registration
+        # endpoint. Stripe webhook reconciliation is the sole payment authority.
+        raise HTTPException(status_code=409, detail="stripe_checkout_required")
     # Preserve explicit campaign attribution inside a signed Telegram Mini App.
     # With no tracked link, record Telegram itself as the signup channel.
     # Source tags are user-supplied labels, not authenticated ad-click evidence.
@@ -3379,6 +3391,11 @@ def cancel_demo_ticket(
             "status": "already_cancelled",
             "ticket": demo_ticket_to_dict(ticket, db),
         }
+
+    if ticket.payment_provider == "stripe_connect" and ticket.payment_status == "paid":
+        # Provider refunds require their own verified workflow. Never free a
+        # paid seat while implying money was returned.
+        raise HTTPException(status_code=409, detail="stripe_refund_workflow_required")
 
     ticket.ticket_status = "cancelled"
     # Cancellation of a free QR entry is not a payment or a refund.

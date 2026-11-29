@@ -575,6 +575,21 @@ export function requestPaidReservation(eventId:number,language:"en"|"cs"|"ru"|"u
 export function getOwnPaidReservation(eventId:number):Promise<PaidReservationStatus>{
   return request(`/demo/me/events/${eventId}/paid-reservations`);
 }
+export type StripeCheckoutStatus = {
+  status:"not_started"|"creating"|"open"|"paid"|"refunded"|"expired"|"failed"|"needs_review";
+  expires_at:string|null;
+  ticket_id:number|null;
+  available:boolean;
+};
+export function getStripeCheckoutStatus(eventId:number):Promise<StripeCheckoutStatus>{
+  return request(`/demo/me/events/${eventId}/stripe-checkout`);
+}
+export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null):
+  Promise<{status:string;url:string;expires_at:string}>{
+  return request(`/demo/me/events/${eventId}/stripe-checkout`,{
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
+  });
+}
 export function getManagePaidReservations(token:string,eventId:number):Promise<{reservations:PaidReservation[]}>{
   return request(`/demo/manage/events/${eventId}/paid-reservations`,{headers:accountHeaders(token)});
 }

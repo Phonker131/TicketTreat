@@ -534,6 +534,32 @@ def install_finance_api(app, get_db):
         access_audit(db, request, account.id, owner, "profile_viewed")
         return result
 
+    @app.get("/demo/manage/finance/stripe-review")
+    def stripe_review_queue(request: Request, organization_id: int | None = None,
+                            account=Depends(signed_in), db: Session = Depends(get_db)):
+        """MFA-protected exceptions: seller must inspect Stripe and resolve manually.
+
+        This read-only API cannot invent a refund or override Stripe evidence.
+        """
+        from demo_stripe_payments import StripeCheckoutAttempt, aware
+        owner = authorized_owner(db, account, organization_id)
+        guard_rate(db, "finance_review", str(account.id), 90, 3600)
+        record_rate(db, "finance_review", str(account.id), 3600)
+        entries = db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.owner_account_id == owner,
+            StripeCheckoutAttempt.status == "needs_review",
+        ).order_by(StripeCheckoutAttempt.created_at.desc()).limit(200).all()
+        result = {"items": [{"attempt_id": entry.attempt_id,
+                              "event_id": entry.event_id,
+                              "amount_minor": entry.amount_minor,
+                              "currency": entry.currency,
+                              "reason": entry.review_reason,
+                              "created_at": aware(entry.created_at).isoformat()}
+                             for entry in entries],
+                  "notice": "Paid exceptions require provider reconciliation; never manually mark them as refunded."}
+        access_audit(db, request, account.id, owner, "stripe_review_viewed")
+        return result
+
     @app.put("/demo/manage/finance/profile")
     def update_finance_profile(payload: UpdateFinanceProfile, request: Request,
                                account=Depends(signed_in),
