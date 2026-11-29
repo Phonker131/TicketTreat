@@ -26,9 +26,9 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
             send.return_value = SimpleNamespace(raise_for_status=lambda: None,
                                                 json=lambda: {"id": ACCOUNT})
             self.assertEqual(_request("GET", "/v2/core/accounts/" + ACCOUNT,
-                                      params={"include[]": "configuration.merchant"})["id"], ACCOUNT)
+                                      params={"include[0]": "configuration.merchant"})["id"], ACCOUNT)
             self.assertEqual(send.call_args.kwargs["params"],
-                             {"include[]": "configuration.merchant"})
+                             {"include[0]": "configuration.merchant"})
             self.assertIsNone(send.call_args.kwargs["data"])
 
     def test_on_site_payment_form_is_direct_charge_without_platform_fee(self):
