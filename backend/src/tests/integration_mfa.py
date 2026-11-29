@@ -100,6 +100,19 @@ class PrivilegedMFATests(unittest.TestCase):
                 "existing_code":_code(first_secret,tick//30)})
             self.assertEqual(started.status_code,200,started.text)
             device_id=started.json()["device_id"]
+            # Canceling an unfinished UI flow and restarting in the same
+            # verified session must not consume a device slot for ten minutes.
+            with patch("demo_mfa.time.time",return_value=tick+30):
+                restarted=client.post("/demo/auth/mfa/devices/start",headers=headers,json={
+                    "label":"Replacement phone","current_password":password,
+                    "existing_code":_code(first_secret,(tick+30)//30)})
+            self.assertEqual(restarted.status_code,200,restarted.text)
+            self.assertNotEqual(restarted.json()["device_id"],device_id)
+            stale=client.post("/demo/auth/mfa/devices/confirm",headers=headers,json={
+                "device_id":device_id,"code":"000000"})
+            self.assertEqual(stale.status_code,409,stale.text)
+            device_id=restarted.json()["device_id"]
+            started=restarted
             encoded=started.json()["secret"]
             second_secret=base64.b32decode(encoded+"="*((8-len(encoded)%8)%8))
             self.assertNotEqual(first_secret,second_secret)
