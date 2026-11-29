@@ -592,7 +592,7 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
             + card(d["event"], name)
             + card(d["date"], event_date(event.starts_at))
             + card(d["location"], event.location or "—")
-            + card(d["number"], f"CRD-{ticket.id:06d}")
+            + card(d["number"], module.ticket_code(ticket))
             + card(d["price"], price_display)
             + '</table>'
         )
@@ -600,7 +600,7 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
             f'{d["event"]}: {name}',
             f'{d["date"]}: {event_date(event.starts_at)}',
             f'{d["location"]}: {event.location or "—"}',
-            f'{d["number"]}: CRD-{ticket.id:06d}',
+            f'{d["number"]}: {module.ticket_code(ticket)}',
             f'{d["price"]}: {price_display}',
         ])
         if row.kind == "ticket":

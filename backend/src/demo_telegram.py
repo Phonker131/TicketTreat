@@ -36,7 +36,9 @@ from sqlalchemy.orm import Session
 from db.base import Base
 
 LOGGER = logging.getLogger("tickettreat.telegram_auth")
-INIT_DATA_MAX_AGE_SECONDS = 24 * 3600
+# A captured launch proof must not remain usable for an entire day. Mini App
+# users can reopen TicketTreat from the bot to obtain a fresh Telegram proof.
+INIT_DATA_MAX_AGE_SECONDS = 3600
 INIT_DATA_CLOCK_SKEW_SECONDS = 60
 
 
@@ -554,7 +556,7 @@ def send_miniapp_ticket_notice(
         "text": (
             f"<b>🎟 {heading} — {status}</b>\\n"
             f"<b>{event}</b>\\n"
-            f"{number} CRD-{ticket_id:06d}\\n"
+            f"{number} {ticket_id}\\n"
             f"{hint}"
         ).replace("\\n", "\n"),
         "parse_mode": "HTML",

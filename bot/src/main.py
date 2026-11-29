@@ -1539,7 +1539,7 @@ def is_profile_complete(telegram_id: int) -> bool:
         )
         return bool(data.get("complete"))
     except Exception as error:
-        print("[PROFILE CHECK ERROR]", repr(error))
+        print("[PROFILE CHECK ERROR]", type(error).__name__)
         return False
 
 
@@ -1646,7 +1646,7 @@ def send_event_card(
                 )
             return
         except Exception as error:
-            print("[EVENT PHOTO ERROR]", repr(error))
+            print("[EVENT PHOTO ERROR]", type(error).__name__)
 
     bot.send_message(
         chat_id,
@@ -1820,7 +1820,7 @@ def notification_worker():
                 timeout=15,
             )
         except Exception as error:
-            print("[REMINDER EVENTS ERROR]", repr(error))
+            print("[REMINDER EVENTS ERROR]", type(error).__name__)
             time.sleep(60)
             continue
 
@@ -1864,7 +1864,7 @@ def notification_worker():
                     timeout=15,
                 )
             except Exception as error:
-                print("[REMINDER PARTICIPANTS ERROR]", repr(error))
+                print("[REMINDER PARTICIPANTS ERROR]", type(error).__name__)
                 continue
 
             for participant in participants:
@@ -1883,7 +1883,7 @@ def notification_worker():
                         f"🕒 {format_event_datetime(starts_at_raw)}",
                     )
                 except Exception as error:
-                    print("[REMINDER SEND ERROR]", repr(error))
+                    print("[REMINDER SEND ERROR]", type(error).__name__)
 
             try:
                 backend_request(
@@ -1892,7 +1892,7 @@ def notification_worker():
                     timeout=10,
                 )
             except Exception as error:
-                print("[REMINDER MARK ERROR]", repr(error))
+                print("[REMINDER MARK ERROR]", type(error).__name__)
 
         time.sleep(60)
 
@@ -3501,7 +3501,7 @@ def admin_confirm_payment(call):
             "Твоя регистрация полностью подтверждена.",
         )
     except Exception as error:
-        print("[PAYMENT CONFIRM NOTIFICATION ERROR]", repr(error))
+        print("[PAYMENT CONFIRM NOTIFICATION ERROR]", type(error).__name__)
 
     render_admin_participants(
         call.message.chat.id,
@@ -4731,7 +4731,7 @@ def handle_admin_cancel_reason(message):
             )
             notified += 1
         except Exception as error:
-            print("[CANCEL NOTIFICATION ERROR]", repr(error))
+            print("[CANCEL NOTIFICATION ERROR]", type(error).__name__)
 
     admin_cancel_state.pop(telegram_id, None)
     admin_cancel_temp.pop(telegram_id, None)
@@ -4973,7 +4973,7 @@ def send_broadcast(
         except Exception as error:
             print(
                 f"[BROADCAST ERROR user={recipient_id}]",
-                repr(error),
+                type(error).__name__,
             )
             failed += 1
 

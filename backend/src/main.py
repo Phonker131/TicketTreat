@@ -80,6 +80,8 @@ from demo_rewards import OrganizerReward, RewardGrant, install_rewards_api
 from demo_loyalty_benefits import OrganizerLoyaltyBenefit, install_loyalty_benefits_api
 from demo_promotions import Promotion, PromotionClaim, install_promotions_api
 from demo_event_chat import EventChatThread, EventChatMessage, install_event_chat_api
+from demo_security_mode import security_enabled, validate_app_env
+from demo_ticket_codes import printed_ticket_code
 
 
 # =========================================================
@@ -298,16 +300,19 @@ class DemoEventPoster(Base):
     )
 
 
+# Fail before any schema operations or routes are exposed when the runtime
+# environment is missing/misspelled. Development still requires explicit opt-in
+# for legacy, weakly authenticated routes.
+validate_app_env()
 # Creates only tables that do not already exist.
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="TicketTreat API")
+app = FastAPI(title="TicketTreat API", docs_url=None, redoc_url=None, openapi_url=None) if security_enabled() else FastAPI(title="TicketTreat API")
 
 
 def configured_frontend_origins() -> list[str]:
-    origins: list[str] = [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+    origins: list[str] = [] if security_enabled() else [
+        "http://localhost:3000", "http://127.0.0.1:3000",
     ]
 
     raw_origins = os.getenv("FRONTEND_ORIGINS", "")
@@ -345,7 +350,7 @@ PRAGUE_TZ = ZoneInfo("Europe/Prague")
 PAYMENT_CONFIRMATION_HOURS = 24
 DEMO_PAYMENT_MODE = os.getenv("DEMO_PAYMENT_MODE", "false").strip().lower() in {"1", "true", "yes", "on"}
 # A live public environment must never masquerade a simulated payment as real.
-if os.getenv("APP_ENV", "development").strip().lower() == "production" and DEMO_PAYMENT_MODE:
+if security_enabled() and DEMO_PAYMENT_MODE:
     raise RuntimeError("Unsafe production configuration: DEMO_PAYMENT_MODE must be false")
 DEMO_ADMIN_KEY = os.getenv("DEMO_ADMIN_KEY", "").strip()
 DEMO_ISOLATED_API = os.getenv("DEMO_ISOLATED_API", "false").strip().lower() in {"1", "true", "yes", "on"}
@@ -383,7 +388,7 @@ async def protect_legacy_bot_api(request: Request, call_next):
     TicketTreat's website runs with DEMO_ISOLATED_API=true. Legacy commands are
     allowed only with a private server-to-server key, never website cookies.
     """
-    if os.getenv("APP_ENV","development").lower() != "production":
+    if not security_enabled():
         return await call_next(request)
     if DEMO_ISOLATED_API:
         return await call_next(request)
@@ -1127,7 +1132,7 @@ def payment_cleanup_worker():
 
         except Exception as error:
             db.rollback()
-            print("[PAYMENT CLEANUP ERROR]", repr(error))
+            print("[PAYMENT CLEANUP ERROR]", type(error).__name__)
 
         finally:
             db.close()
@@ -2590,7 +2595,7 @@ def demo_guest_to_dict(
     return {
         "id": guest.id,
         # Never send a second bearer credential to browser clients in production.
-        "access_token": "" if os.getenv("APP_ENV", "development").strip().lower() == "production" else guest.access_token,
+        "access_token": "" if security_enabled() else guest.access_token,
         "telegram_id": guest.telegram_id,
         "username": guest.username,
         "first_name": guest.first_name,
@@ -2611,8 +2616,8 @@ def get_demo_guest_by_token(
     )
 
 
-def ticket_code(ticket_id: int) -> str:
-    return f"CRD-{ticket_id:06d}"
+def ticket_code(ticket: DemoTicket) -> str:
+    return printed_ticket_code(ticket.qr_token)
 
 
 def demo_ticket_to_dict(
@@ -2632,7 +2637,7 @@ def demo_ticket_to_dict(
 
     return {
         "id": ticket.id,
-        "code": ticket_code(ticket.id),
+        "code": ticket_code(ticket),
         "event_id": ticket.event_id,
         "guest_id": ticket.guest_id,
         "qr_token": ticket.qr_token,
@@ -2664,7 +2669,7 @@ def demo_ticket_to_dict(
 def require_demo_admin(
     x_demo_admin_key: str | None = Header(default=None),
 ) -> str:
-    if os.getenv("APP_ENV", "development").strip().lower() == "production":
+    if security_enabled():
         # Use ownership-scoped /demo/manage/* endpoints instead of shared keys.
         raise HTTPException(status_code=403, detail="legacy_admin_api_disabled")
     if not DEMO_ADMIN_KEY or not x_demo_admin_key or not secrets.compare_digest(x_demo_admin_key, DEMO_ADMIN_KEY):
@@ -2858,7 +2863,7 @@ def demo_config():
         "demo_payment_mode": DEMO_PAYMENT_MODE,
         "payment_provider": "demo",
         "real_money_charged": False,
-        "verified_accounts_required": os.getenv("APP_ENV", "development").strip().lower() == "production",
+        "verified_accounts_required": security_enabled(),
     }
 
 
@@ -2871,7 +2876,7 @@ def create_or_get_demo_guest(
 
     Real guests sign up with confirmed email or use signed Telegram login.
     """
-    if os.getenv("APP_ENV", "development").strip().lower() == "production":
+    if security_enabled():
         raise HTTPException(status_code=403, detail="anonymous_guest_creation_disabled")
     email = payload.email.strip().lower() if payload.email else None
     if not email:
@@ -2942,7 +2947,7 @@ def authorize_guest_request(
     resolve to the exact same underlying guest_id.
     """
     from demo_account_bans import require_guest_active
-    if os.getenv("APP_ENV", "development").strip().lower() != "production":
+    if not security_enabled():
         require_guest_active(db, guest.id)
         return
 
@@ -3001,7 +3006,7 @@ def require_verified_booking_identity(db: Session, guest: DemoGuest) -> None:
     Verified website users and signed Telegram users are accepted; anonymous
     demonstration guests remain usable only outside the production environment.
     """
-    if os.getenv("APP_ENV", "development").strip().lower() != "production":
+    if not security_enabled():
         return
     from demo_account_recovery import email_is_verified
     website_account = db.query(WebAccount).filter(WebAccount.guest_id == guest.id).first()

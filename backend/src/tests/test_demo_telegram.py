@@ -36,6 +36,13 @@ class TelegramSecurityTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             verified_telegram_user(signed_data({"id": 1, "first_name": "T"}), "test:BOT_TOKEN", now=1_900_200_000)
 
+    def test_launch_proof_expires_after_one_hour(self):
+        data = signed_data({"id": 1, "first_name": "T"})
+        self.assertEqual(verified_telegram_user(data, "test:BOT_TOKEN", now=1_900_003_599)["id"], 1)
+        with self.assertRaises(HTTPException) as case:
+            verified_telegram_user(data, "test:BOT_TOKEN", now=1_900_003_601)
+        self.assertEqual(case.exception.status_code, 401)
+
     def test_future(self):
         with self.assertRaises(HTTPException):
             verified_telegram_user(signed_data({"id": 1, "first_name": "T"}), "test:BOT_TOKEN", now=1_899_999_900)

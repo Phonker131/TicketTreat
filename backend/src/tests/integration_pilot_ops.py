@@ -216,7 +216,7 @@ class PilotScopedOperationsTests(unittest.TestCase):
             updated=client.get(f"/demo/manage/events/{event_id}/insights",headers=owner_headers)
             self.assertEqual(updated.json()["checked_in"],1)
             # A fourth scan must work after three successful admissions and
-            # manual CRD-code entry must work without the QR secret.
+            # manual opaque ticket-code entry must work without the QR secret.
             with SessionLocal() as db:
                 extra=[]
                 for n in range(4):
@@ -229,16 +229,19 @@ class PilotScopedOperationsTests(unittest.TestCase):
                         payment_status="not_required",payment_provider="free",
                         payment_amount="0",currency="CZK")
                     db.add(new_ticket);db.flush()
-                    extra.append((new_ticket.id,new_ticket.qr_token))
+                    extra.append((new_ticket.id,new_ticket.qr_token,main.ticket_code(new_ticket)))
                 db.commit()
-            for ticket_number, token_value in extra[:3]:
+            for ticket_number, token_value, _ in extra[:3]:
                 checked=client.post("/demo/pilot/check-in",headers=worker_headers,
                     json={"qr_token":f"TICKETTREAT:TICKET:{token_value}"})
                 self.assertEqual(checked.status_code,200,checked.text)
                 self.assertEqual(checked.json()["status"],"checked_in")
             fourth_id=extra[3][0]
+            # The former sequential printed code is no longer a credential.
+            self.assertEqual(client.post("/demo/pilot/check-in", headers=worker_headers,
+                json={"qr_token": f"CRD{fourth_id:06d}"}).status_code, 400)
             fourth=client.post("/demo/pilot/check-in",headers=worker_headers,
-                json={"qr_token":f"CRD{fourth_id:06d}"})
+                json={"qr_token":extra[3][2]})
             self.assertEqual(fourth.status_code,200,fourth.text)
             self.assertEqual(fourth.json()["status"],"checked_in")
             self.assertNotIn("qr_token",fourth.json()["ticket"])

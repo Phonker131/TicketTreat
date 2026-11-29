@@ -12,6 +12,8 @@ This is a DEMO auth flow: email ownership is NOT yet verified.
 """
 from __future__ import annotations
 from demo_client_ip import source_ip as authenticated_client_ip
+from demo_security_mode import security_enabled
+from demo_ticket_codes import printed_ticket_code
 
 import csv
 import hashlib
@@ -275,7 +277,7 @@ def install_demo_accounts(
                 **place_dict(db, DemoAccountPlace, "account_id", account.id),
             },
             "guest": {
-                "id": guest.id, "access_token": ("" if os.getenv("APP_ENV", "development").strip().lower() == "production" else guest.access_token),
+                "id": guest.id, "access_token": ("" if security_enabled() else guest.access_token),
                 "telegram_id": guest.telegram_id, "username": guest.username,
                 "email": guest.email, "first_name": guest.first_name,
                 "last_name": guest.last_name, "visits": int(checkins),
@@ -315,7 +317,9 @@ def install_demo_accounts(
         require_signup_email_allowed(email)
         if db.query(WebAccount.id).filter(WebAccount.email == email).first():
             raise HTTPException(status_code=409, detail="email_already_registered")
-        require_otp = os.getenv("REQUIRE_SIGNUP_EMAIL_OTP", "false").lower() in {"1", "true", "yes"}
+        # New public accounts must prove mailbox ownership before reserving
+        # the address. Legacy non-OTP sign-up is local-development only.
+        require_otp = security_enabled() or os.getenv("REQUIRE_SIGNUP_EMAIL_OTP", "false").lower() in {"1", "true", "yes"}
         if require_otp and not payload.email_code:
             raise HTTPException(status_code=409, detail="email_verification_code_required")
         verified_email = False
@@ -630,7 +634,7 @@ def install_demo_accounts(
                 guest.first_name, guest.last_name, guest.email,
                 account.phone if account else "",
                 guest.telegram_id, guest.username,
-                f"CRD-{ticket.id:06d}", ticket.ticket_status,
+                printed_ticket_code(ticket.qr_token), ticket.ticket_status,
                 ticket.payment_status, "checked_in" if ticket.checked_in_at else "not_checked_in",
                 ticket.checked_in_at.isoformat() if ticket.checked_in_at else "", "",
                 account.contact_preference if account else "",

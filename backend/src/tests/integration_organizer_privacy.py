@@ -1,6 +1,7 @@
 """Production-mode tests for controlled organizer admission and account erasure."""
 import base64,os,secrets,time,unittest
 from datetime import timedelta
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 if not os.getenv("DATABASE_URL","").endswith("/tickettreat_ci"):
     raise RuntimeError("Requires disposable CI database")
@@ -15,6 +16,18 @@ from demo_roles import OrganizerApplication,WebAccountRole
 
 
 class ApprovalAndPrivacyTests(unittest.TestCase):
+    def verified_signup(self, client, payload):
+        email = payload["email"]
+        with patch("demo_email.configured", return_value=True), \
+             patch("demo_quick_signup.send_code"), \
+             patch("demo_quick_signup.secrets.randbelow", return_value=12345678):
+            requested = client.post("/demo/auth/quick/request", json={
+                "email": email, "first_name": payload["first_name"],
+                "privacy_accepted": True, "privacy_version": "2026-10",
+            })
+        self.assertEqual(requested.status_code, 200, requested.text)
+        return client.post("/demo/auth/signup", json={**payload, "email_code": "12345678"})
+
     def test_admin_mfa_organizer_approval_and_eligible_privacy_erasure(self):
         previous=os.environ.get("GLOBAL_ADMIN_ACCOUNT_IDS")
         admin_pwd="privileged-test-password-123"
@@ -47,7 +60,7 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 elevated=client.post("/demo/auth/mfa/confirm",headers=admin,json={"code":code})
                 self.assertEqual(elevated.status_code,200,elevated.text)
                 unique=f"applicant-{secrets.token_hex(9)}@example.invalid"
-                application=client.post("/demo/auth/signup",json={
+                application=self.verified_signup(client,{
                     "email":unique,"password":user_pwd,
                     "first_name":"Future","last_name":"Organizer",
                     "account_role":"organizer","country_code":"CZ","city":"Prague",
@@ -58,8 +71,7 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 applicant={"Authorization":"Bearer "+application.json()["token"]}
                 state=client.get("/demo/auth/organizer-application",headers=applicant)
                 self.assertEqual(state.json()["status"],"pending")
-                with SessionLocal() as db:
-                    db.add(VerifiedEmail(account_id=app_id,verified_at=now()));db.commit()
+                self.assertTrue(application.json()["profile"]["email_verified"])
                 pending=client.get("/demo/manage/organizer-applications",headers=admin)
                 self.assertEqual(pending.status_code,200,pending.text)
                 self.assertIn(app_id,[x["account_id"] for x in pending.json()])
@@ -91,7 +103,7 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 # audited erasure after manual approval, without affecting
                 # other users or the legacy bookings tables.
                 unique2=f"erase-{secrets.token_hex(9)}@example.invalid"
-                signup=client.post("/demo/auth/signup",json={
+                signup=self.verified_signup(client,{
                     "email":unique2,"password":user_pwd,
                     "first_name":"Delete","last_name":"Me",
                     "country_code":"CZ","city":"Prague",
