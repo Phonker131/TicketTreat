@@ -2634,12 +2634,15 @@ def demo_ticket_to_dict(
         .first()
     )
 
+    from demo_ticket_payment import entry_eligible
+    eligible = entry_eligible(ticket, event)
     return {
         "id": ticket.id,
         "code": ticket_code(ticket.id),
         "event_id": ticket.event_id,
         "guest_id": ticket.guest_id,
-        "qr_token": ticket.qr_token,
+        "qr_token": ticket.qr_token if eligible else "",
+        "entry_eligible": eligible,
         "ticket_status": ticket.ticket_status,
         "payment_status": ticket.payment_status,
         "payment_provider": ticket.payment_provider,
@@ -3497,6 +3500,9 @@ def demo_admin_check_in(
     event=db.query(Event).filter(Event.id==ticket.event_id).first()
     if event is None or getattr(event,"is_cancelled",False):
         raise HTTPException(status_code=409, detail="event_cancelled")
+    from demo_ticket_payment import entry_eligible
+    if not entry_eligible(ticket, event):
+        raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
 
     if ticket.checked_in_at is not None:
         return {
