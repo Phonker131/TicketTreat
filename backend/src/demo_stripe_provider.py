@@ -76,7 +76,10 @@ def _request(verb: str, path: str, *, account: str | None = None,
         # not enough to distinguish invalid API version/parameters from wrong
         # account ownership. Only standard non-sensitive error classifiers are
         # retained; never emit the Stripe message, request URL or key.
-        if path.startswith("/v2/core/accounts/"):
+        diagnostic_endpoint = ("account_v2" if path.startswith("/v2/core/accounts/")
+                               else "checkout_session" if path == "/v1/checkout/sessions"
+                               else None)
+        if diagnostic_endpoint:
             failure = {}
             if error.response is not None:
                 try:
@@ -88,7 +91,8 @@ def _request(verb: str, path: str, *, account: str | None = None,
                 failure = {}
             def safe_classifier(value: object) -> str:
                 return value if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,60}", value) else "unknown"
-            LOG.warning("stripe_v2_account_read_failed http_status=%s type=%s code=%s param=%s",
+            LOG.warning("stripe_api_request_failed endpoint=%s http_status=%s type=%s code=%s param=%s",
+                        diagnostic_endpoint,
                         error.response.status_code if error.response is not None else "unknown",
                         safe_classifier(failure.get("type")),
                         safe_classifier(failure.get("code")),
