@@ -361,7 +361,7 @@ function PaidCheckout({event,guest,language,source,invite}:{
     finally{setBusy(false)}
   }
   return <section className="panel form-stack">
-    <Script src="https://js.stripe.com/v3/" strategy="afterInteractive" onReady={()=>setStripeReady(true)}
+    <Script src="https://js.stripe.com/endive/stripe.js" strategy="afterInteractive" onReady={()=>setStripeReady(true)}
       onError={()=>setError(label("Payment service is unavailable.","Сервис оплаты недоступен.","Platební služba není dostupná.","Сервіс оплати недоступний."))}/>
     <h2>{label("Pay securely with Stripe","Безопасная оплата через Stripe","Bezpečná platba přes Stripe","Безпечна оплата через Stripe")}</h2>
     <p>{label("Your payment goes directly to the organizer through Stripe Connect. TicketTreat charges no platform commission. Your QR ticket becomes valid only after Stripe confirms payment.",
