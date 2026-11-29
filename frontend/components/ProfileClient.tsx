@@ -935,6 +935,13 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                   {ui.changePassword}</button>
               </form>}
               <Link href="/security/mfa" className="button button-outline">{ui.twoFactor}</Link>
+              {profile.account.role==="organizer"&&<div className="panel form-stack" style={{marginTop:12}}>
+                <h3>{language==="cs"?"Další ověřovací zařízení":language==="en"?"Additional authenticator":language==="ru"?"Дополнительный аутентификатор":"Додатковий автентифікатор"}</h3>
+                <p className="form-note">{language==="cs"?"Chcete připojit druhý telefon? V nastavení 2FA nejprve potvrďte aktuální kód, pak přidejte nové zařízení a ověřte jeho vlastní kód.":language==="en"?"Want to connect another phone? Verify your current 2FA code, then add the new device and confirm its own code.":language==="ru"?"Чтобы подключить второй телефон, подтверди действующий 2FA-код, затем добавь устройство и проверь код с него.":"Щоб підключити другий телефон, підтвердьте поточний код 2FA, додайте пристрій і перевірте код із нього."}</p>
+                <Link href="/security/mfa#authenticator-devices" className="button button-primary">
+                  {language==="cs"?"Spravovat zařízení 2FA":language==="en"?"Manage 2FA devices":language==="ru"?"Управлять устройствами 2FA":"Керувати пристроями 2FA"}
+                </Link>
+              </div>}
               <Link href="/privacy" className="button button-outline">
                 {language==="ru"?"Мои данные и запрос на удаление":language==="uk"?"Мої дані та запит на видалення":language==="cs"?"Moje údaje a žádost o výmaz":"My data and erasure request"}
               </Link>
