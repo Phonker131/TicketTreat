@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy import text
 
@@ -20,6 +22,7 @@ ADMIN_ID = 1  # Require user's existing QA admin, preserve its finance profile.
 DEMO_EMAIL = "qa-organizer-20261129@example.test"  # Reserved non-deliverable TLD.
 DEMO_NAME = "TicketTreat QA Demo Organizer (TEST ONLY)"
 DEMO_ICO = "00000001"  # Synthetic, checksum-valid; NOT an IČO registry assertion.
+DEMO_EVENT_TITLE = "QA Stripe checkout - 10 CZK (TEST ONLY)"
 
 
 def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
@@ -36,6 +39,9 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
     from demo_finance import (OrganizerFinanceProfile, OrganizerFinanceAudit,
                               StripeAccountProvision, valid_czech_ico)
     from demo_roles import WebAccountRole, role_for
+    from demo_roles import EventOwnership
+    from demo_publication import EventPublication
+    from db.models import Event
 
     if not valid_czech_ico(DEMO_ICO):
         raise RuntimeError("invalid_qa_fixture_ico")
@@ -118,6 +124,39 @@ def seed_qa_organizer(session_factory, merchant_factory=None) -> str:
                     dashboard="full", contact_email=admin.email.strip().lower(),
                     display_name=DEMO_NAME)
                 db.add(intent)
+
+            # A clearly marked paid event makes the QA checkout ready to try
+            # as soon as Stripe's own test verification becomes active. No
+            # real ticket purchase, charge, or accounting entry is created.
+            demo_event = db.query(Event).join(
+                EventOwnership, EventOwnership.event_id == Event.id).filter(
+                EventOwnership.owner_account_id == owner_id,
+                Event.title == DEMO_EVENT_TITLE).first()
+            if demo_event is None:
+                demo_event = Event(
+                    title=DEMO_EVENT_TITLE,
+                    organizer=DEMO_NAME,
+                    description="TEST ONLY: Stripe sandbox ticket purchase for QA. "
+                        "Not a real event or an offer to attend.",
+                    location="QA / online (test only)",
+                    max_participants=30,
+                    price=Decimal("10.00"), currency="CZK",
+                    starts_at=(datetime.now(timezone.utc) +
+                               timedelta(days=14)).replace(tzinfo=None),
+                    reminder_minutes_before=180,
+                    reminder_text="TicketTreat QA - test event only.",
+                    reminder_sent=False, is_cancelled=False)
+                db.add(demo_event)
+                db.flush()
+                db.add(EventOwnership(event_id=demo_event.id,
+                                      owner_account_id=owner_id))
+                db.add(EventPublication(event_id=demo_event.id,
+                                        status="published"))
+                for language in ("en", "cs", "ru"):
+                    db.execute(text("INSERT INTO event_language_settings "
+                        "(event_id, language) VALUES (:eid, :language)"),
+                        {"eid": demo_event.id, "language": language})
+                LOG.info("qa_demo_organizer: published synthetic paid QA event")
 
             if profile.stripe_account_id is not None:
                 LOG.info("qa_demo_organizer: already connected to Stripe sandbox")

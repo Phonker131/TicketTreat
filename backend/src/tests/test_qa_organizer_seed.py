@@ -8,11 +8,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from db.base import Base
+from db.models import Event
 from demo_accounts import WebAccount
 from demo_finance import OrganizerFinanceProfile, OrganizerFinanceAudit, StripeAccountProvision
 from demo_qa_access import QA_ENVIRONMENT_ID, QA_PROJECT_ID
-from demo_qa_organizer import DEMO_EMAIL, DEMO_ICO, DEMO_NAME, seed_qa_organizer
-from demo_roles import GlobalAdminDelegation, WebAccountRole
+from demo_qa_organizer import DEMO_EMAIL, DEMO_EVENT_TITLE, DEMO_ICO, DEMO_NAME, seed_qa_organizer
+from demo_roles import EventOwnership, GlobalAdminDelegation, WebAccountRole
+from demo_publication import EventPublication
 
 
 TEST_ENV = {
@@ -41,10 +43,15 @@ class TestQAOrganizerSeed(unittest.TestCase):
             conn.exec_driver_sql("CREATE TABLE demo_guests ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, access_token VARCHAR(64) NOT NULL, "
                 "first_name VARCHAR(100) NOT NULL, last_name VARCHAR(100), email VARCHAR(255))")
+            conn.exec_driver_sql("CREATE TABLE event_language_settings ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL, "
+                "language VARCHAR(2) NOT NULL, "
+                "UNIQUE(event_id, language))")
         Base.metadata.create_all(self.engine, tables=[
             WebAccount.__table__, OrganizerFinanceProfile.__table__,
             StripeAccountProvision.__table__, WebAccountRole.__table__,
-            GlobalAdminDelegation.__table__])
+            GlobalAdminDelegation.__table__, Event.__table__,
+            EventOwnership.__table__, EventPublication.__table__])
         self.factory = sessionmaker(bind=self.engine)
         with self.factory.begin() as db:
             from sqlalchemy import text
@@ -77,6 +84,11 @@ class TestQAOrganizerSeed(unittest.TestCase):
             self.assertFalse(profile.charges_enabled)
             self.assertFalse(profile.payouts_enabled)
             self.assertEqual(db.query(OrganizerFinanceAudit).count(), 2)
+            event = db.query(Event).filter(Event.title == DEMO_EVENT_TITLE).one()
+            self.assertEqual(str(event.price), "10.00")
+            self.assertEqual(db.get(EventOwnership, event.id).owner_account_id, owner.id)
+            self.assertEqual(db.get(EventPublication, event.id).status, "published")
+            self.assertEqual(db.query(Event).count(), 1)
 
     def test_production_guard_fails_closed(self):
         merchant = Mock()
