@@ -363,7 +363,7 @@ export function OrganizerFinanceClient(){
       {unlocked&&<button className="button button-outline" type="button" onClick={()=>void load()} disabled={loading}>{t.reload}</button>}
     </div>
     {error&&<div className="state-card state-error" role="alert">{error} {!QA_RELAXED_AUTH&&<Link href="/security/mfa">MFA →</Link>}</div>}
-    {QA_RELAXED_AUTH&&<p className="state-card" role="status">QA / TEST — email and 2FA checks are relaxed for sandbox testing only. Password login is still required. No live payments.</p>}
+    {QA_RELAXED_AUTH&&<p className="state-card" role="status">QA / TEST — email and 2FA checks are relaxed for sandbox testing only. Password login is still required. Stripe sandbox checkout can be tested before local legal approval, but Stripe account verification and payout readiness remain required. No live payments or legally approved contracts.</p>}
     {notice&&<div className="state-card" role="status">{notice}</div>}
     {loading&&!summary&&<div className="state-card">{t.loading}</div>}
     {!loading&&!unlocked&&<form className="panel form-stack tt-finance-unlock" onSubmit={e=>void unlock(e)}>
