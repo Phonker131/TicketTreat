@@ -62,7 +62,7 @@ class StripeConnectTransactions(unittest.TestCase):
                                      "STRIPE_SANDBOX_ENABLED": "true", "APP_ENV": "staging"}), \
              patch("demo_stripe_provider._request", return_value={
                  "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
-                 "ui_mode": "embedded", "mode": "payment", "livemode": False}) as submit, \
+                 "ui_mode": "embedded_page", "mode": "payment", "livemode": False}) as submit, \
              patch("demo_stripe_provider.publishable_key", return_value="pk_test_" + "k" * 28):
             result = create_session(PLAN, title="Festival", web_origin="https://tickettreat.eu",
                                     expires_at=4102444800)
@@ -73,7 +73,7 @@ class StripeConnectTransactions(unittest.TestCase):
             self.assertEqual(args.kwargs["idempotency_key"], "tt-checkout-v1-" + ATTEMPT)
             self.assertEqual(args.kwargs["data"]["expires_at"], "4102444800")
             self.assertEqual(args.kwargs["data"]["line_items[0][price_data][unit_amount]"], "12990")
-            self.assertEqual(args.kwargs["data"]["ui_mode"], "embedded")
+            self.assertEqual(args.kwargs["data"]["ui_mode"], "embedded_page")
             self.assertNotIn("payment_method_types[0]", args.kwargs["data"])
             self.assertFalse(any("application_fee" in key for key in args.kwargs["data"]))
 
