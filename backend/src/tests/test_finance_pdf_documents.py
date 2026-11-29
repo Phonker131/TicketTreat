@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.ext.compiler import compiles
@@ -80,6 +81,26 @@ class FinancialPdfTests(unittest.TestCase):
                 amount_minor=800, currency="CZK", occurred_at=datetime.now(timezone.utc),
                 test_mode=True))
             self.assertEqual(db.query(FinanceDocument).count(),0)
+
+    def test_qa_receipt_requires_seller_fields_but_not_local_approval(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerFinanceProfile, 17).verified_at=None
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            with self.sessions.begin() as db:
+                result=record_transaction_document(
+                    db, owner=17, kind="payment_confirmation", source_key="c"*32,
+                    attempt_id="c"*32, event_title="QA Concert",
+                    amount_minor=800, currency="CZK", occurred_at=datetime.now(timezone.utc),
+                    test_mode=True)
+                self.assertIsNotNone(result)
+                self.assertTrue(verified_document_bytes(db,result).startswith(b"%PDF-"))
+                db.get(OrganizerFinanceProfile,17).ico="00000000"
+            with self.sessions.begin() as db:
+                self.assertIsNone(record_transaction_document(
+                    db, owner=17, kind="payment_confirmation", source_key="d"*32,
+                    attempt_id="d"*32, event_title="Missing valid seller identity",
+                    amount_minor=800, currency="CZK", occurred_at=datetime.now(timezone.utc),
+                    test_mode=True))
 
     def test_monthly_packet_renders_with_unknown_fee_and_no_false_tax(self):
         snapshot = {"seller": {}, "month":"2026-11", "currency":"CZK", "test_mode":False,

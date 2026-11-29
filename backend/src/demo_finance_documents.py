@@ -76,6 +76,8 @@ def render_evidence_pdf(snapshot: dict) -> bytes:
              "accounting_report": "Měsíční účetní přehled / Monthly accounting report"}
     story += [Paragraph(names[kind], title),
               _paragraph(snapshot["number"], heading)]
+    if snapshot.get("test_mode"):
+        story.append(Paragraph("STRIPE SANDBOX / TEST ONLY — NOT A REAL PAYMENT OR TAX DOCUMENT", heading))
     seller = snapshot.get("seller") or {}
     def pair_rows(items):
         cells = [[_paragraph(a, label), _paragraph(b, regular)] for a, b in items]
@@ -209,7 +211,14 @@ def record_transaction_document(db: Session, *, owner: int, kind: str,
     """Called only by independently verified Stripe webhook code."""
     if kind not in {"payment_confirmation", "refund_confirmation"} or amount_minor <= 0:
         raise ValueError("invalid_transaction_document")
-    seller = seller_identity(db, owner, require_verified=True)
+    from demo_qa_access import qa_relaxed_auth
+    qa_test = test_mode and qa_relaxed_auth()
+    seller = seller_identity(db, owner, require_verified=not qa_test)
+    if qa_test and not (seller and seller.get("legal_name") and
+                        valid_czech_ico(seller.get("ico") or "")):
+        # A sandbox receipt must not invent an issuer, even though local legal
+        # review can be deferred until production launch.
+        return None
     if seller is None:
         # Paid tickets are still processed; a missing receipt is an explicit
         # onboarding/operations defect, never an invented legal identity.

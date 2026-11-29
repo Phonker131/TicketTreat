@@ -128,6 +128,27 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.client.close()
         self.engine.dispose()
 
+    def test_qa_checkout_defers_local_legal_review_without_weakening_stripe(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerFinanceProfile, self.owner_id).verified_at = None
+            db.query(OrganizerContractAcceptance).delete()
+            db.query(OrganizerContractVersion).delete()
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+            with patch("demo_stripe_api.account_ready", return_value=False):
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,503)
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_qa_checkout_still_requires_entered_seller_identity(self):
+        with self.sessions.begin() as db:
+            profile=db.get(OrganizerFinanceProfile, self.owner_id)
+            profile.verified_at=None
+            profile.ico=None
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
     @staticmethod
     def signed(event_type, event_id, data):
         return {"id": event_id, "account": CONNECTED, "livemode": False,
