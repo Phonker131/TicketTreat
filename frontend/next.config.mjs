@@ -17,14 +17,16 @@ const nextConfig = {
     return [
       {source: "/:path*", headers: [
         {key: "X-Content-Type-Options", value: "nosniff"},
-        // Enforce baseline restrictions; keep the broad policy report-only
-        // pending full Telegram WebView and third-party iframe validation.
-        {key: "Content-Security-Policy", value: "base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"},
+        // Telegram Web embeds the Mini App; mobile Telegram uses its own webview.
+        // Prevent other sites framing authenticated pages while preserving those
+        // intended clients. Full script/style nonce rollout remains report-only.
+        {key: "Content-Security-Policy", value: "frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"},
         {key: "Content-Security-Policy-Report-Only", value: [
           "default-src 'self'",
           "base-uri 'self'",
           "object-src 'none'",
           "form-action 'self'",
+          "frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org",
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://telegram.org",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' data: https://fonts.gstatic.com",

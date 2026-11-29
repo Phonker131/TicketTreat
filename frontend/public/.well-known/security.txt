@@ -1,0 +1,4 @@
+Contact: mailto:contact@tickettreat.eu
+Expires: 2027-11-29T00:00:00Z
+Preferred-Languages: cs, en
+Canonical: https://tickettreat.eu/.well-known/security.txt
