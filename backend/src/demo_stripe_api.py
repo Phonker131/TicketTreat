@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_minor_units,
                                   validate_paid_session, verified_refund_delta)
 from demo_stripe_provider import (account_ready, create_session, embedded_session,
-                                  mode, retrieve_charge, retrieve_session, signed_event)
+                                  mode, retrieve_charge, retrieve_dispute,
+                                  retrieve_session, signed_event)
 from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt,
                                    active_hold_count, aware, expire_event_holds, public_status, utcnow)
 
@@ -110,14 +111,25 @@ def _process_refund(db: Session, main, signed: dict) -> dict:
         raise HTTPException(400, "refund_not_verified") from None
     if delta:
         total = previous_refunded + delta
+        recorded_at = utcnow()
         db.add(FinanceLedgerEntry(
             owner_account_id=row.owner_account_id, event_id=row.event_id,
             category="refund", amount_minor=-delta,
             currency=row.currency, source="stripe",
             source_key=f"charge:{charge_id}:{total}",
             order_reference=row.attempt_id, verified_tax_minor=None,
-            occurred_at=utcnow(),
+            occurred_at=recorded_at,
         ))
+        from demo_finance_documents import record_transaction_document
+        event = db.get(main.Event, row.event_id)
+        document = record_transaction_document(
+            db, owner=row.owner_account_id, kind="refund_confirmation",
+            source_key=f"charge:{charge_id}:{total}", attempt_id=row.attempt_id,
+            event_title=event.title if event else f"Event #{row.event_id}",
+            amount_minor=delta, currency=row.currency,
+            occurred_at=recorded_at, test_mode=mode() == "test")
+        if document is None:
+            LOG.warning("stripe_refund_document_missing_verified_issuer attempt=%s", row.attempt_id)
     if fully_refunded:
         row.status = "refunded"
         ticket = db.query(main.DemoTicket).filter(
@@ -133,6 +145,53 @@ def _process_refund(db: Session, main, signed: dict) -> dict:
     return {"received": True}
 
 
+def _process_dispute(db: Session, main, signed: dict) -> dict:
+    """Independently verify and freeze disputed admission for organizer review.
+
+    A dispute is NOT a confirmed refund, and a won/closed dispute does not
+    automatically reinstate an event ticket without the seller resolving it.
+    """
+    obj = (signed.get("data") or {}).get("object")
+    dispute_id = obj.get("id") if isinstance(obj, dict) else None
+    charge_id = obj.get("charge") if isinstance(obj, dict) else None
+    if not isinstance(dispute_id, str) or not isinstance(charge_id, str):
+        raise HTTPException(400, "invalid_dispute_event")
+    try:
+        dispute = retrieve_dispute(signed["account"], dispute_id)
+        charge = retrieve_charge(signed["account"], charge_id)
+        if (dispute.get("id") != dispute_id or dispute.get("charge") != charge_id or
+                dispute.get("livemode") is not (mode() == "live") or
+                charge.get("id") != charge_id or
+                charge.get("livemode") is not (mode() == "live")):
+            raise StripeSandboxError("dispute_mismatch")
+    except StripeSandboxError:
+        raise HTTPException(400, "dispute_not_verified") from None
+    row = db.query(StripeCheckoutAttempt).filter(
+        StripeCheckoutAttempt.payment_intent_id == charge.get("payment_intent"),
+        StripeCheckoutAttempt.connected_account == signed["account"],
+    ).first()
+    if row is None or row.status not in {"paid", "needs_review", "refunded"}:
+        raise HTTPException(409, "dispute_payment_not_reconciled")
+    db.query(main.Event).filter(main.Event.id == row.event_id).with_for_update().first()
+    db.refresh(row)
+    if db.get(StripeWebhookReceipt, signed["id"]):
+        return {"received": True, "duplicate": True}
+    if row.status != "refunded":
+        row.status = "needs_review"
+        row.review_reason = "stripe_dispute"
+        ticket = db.query(main.DemoTicket).filter(
+            main.DemoTicket.stripe_attempt_id == row.attempt_id,
+        ).first()
+        if ticket and ticket.ticket_status == "active":
+            ticket.ticket_status = "cancelled"
+            ticket.cancelled_at = utcnow()
+    db.add(StripeWebhookReceipt(stripe_event_id=signed["id"],
+                                attempt_id=row.attempt_id, event_type=signed["type"]))
+    db.commit()
+    LOG.warning("stripe_dispute_manual_review attempt=%s dispute=%s", row.attempt_id, dispute_id)
+    return {"received": True, "needs_review": True}
+
+
 def install_stripe_api(app, get_db, main, guest_for) -> None:
     @app.get("/demo/me/events/{event_id}/stripe-checkout")
     def status(event_id: int, guest=Depends(guest_for), db: Session = Depends(get_db)):
@@ -143,6 +202,33 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         data = public_status(row)
         data["available"] = _checkout_available(db, event_id)
         return data
+
+    @app.get("/demo/me/events/{event_id}/payment-confirmation")
+    def buyer_payment_confirmation(event_id: int, guest=Depends(guest_for),
+                                   db: Session = Depends(get_db)):
+        """Only the authenticated purchaser may retrieve this payment evidence."""
+        from demo_finance import FinanceDocument, FinanceDocumentPayload
+        from demo_finance_documents import verified_document_bytes
+        attempt = db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.event_id == event_id,
+            StripeCheckoutAttempt.guest_id == guest.id,
+            StripeCheckoutAttempt.status.in_(("paid", "refunded", "needs_review")),
+        ).order_by(StripeCheckoutAttempt.created_at.desc()).first()
+        if attempt is None:
+            raise HTTPException(404, "payment_confirmation_not_found")
+        document = db.query(FinanceDocument).join(
+            FinanceDocumentPayload, FinanceDocumentPayload.document_id == FinanceDocument.id).filter(
+            FinanceDocument.owner_account_id == attempt.owner_account_id,
+            FinanceDocumentPayload.source_key == "stripe-sale:" + attempt.attempt_id).first()
+        if document is None:
+            raise HTTPException(404, "payment_confirmation_not_available")
+        try:
+            pdf = verified_document_bytes(db, document)
+        except ValueError:
+            raise HTTPException(409, "payment_confirmation_integrity_failure") from None
+        return Response(content=pdf, media_type="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{document.document_number}.pdf"',
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.post("/demo/me/events/{event_id}/stripe-checkout", status_code=201)
     def checkout(event_id: int, payload: CheckoutRequest,
@@ -268,6 +354,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         event_type = signed.get("type")
         if event_type == "charge.refunded":
             return _process_refund(db, main, signed)
+        if event_type in {"charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"}:
+            return _process_dispute(db, main, signed)
         if event_type not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
             # Explicitly ignore; other types need separately reviewed refund/
             # dispute accounting and must not silently change ticket status.
@@ -310,14 +398,24 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 FinanceLedgerEntry.source == "stripe",
                 FinanceLedgerEntry.source_key == "session:" + session_id,
             ).first():
+                recorded_at = utcnow()
                 db.add(FinanceLedgerEntry(
                     owner_account_id=row.owner_account_id, event_id=row.event_id,
                     category="sale", amount_minor=row.amount_minor,
                     currency=row.currency, source="stripe",
                     source_key="session:" + session_id,
                     order_reference=row.attempt_id, verified_tax_minor=None,
-                    occurred_at=utcnow(),
+                    occurred_at=recorded_at,
                 ))
+                from demo_finance_documents import record_transaction_document
+                document = record_transaction_document(
+                    db, owner=row.owner_account_id, kind="payment_confirmation",
+                    source_key=row.attempt_id, attempt_id=row.attempt_id,
+                    event_title=event.title if event else f"Event #{row.event_id}",
+                    amount_minor=row.amount_minor, currency=row.currency,
+                    occurred_at=recorded_at, test_mode=mode() == "test")
+                if document is None:
+                    LOG.warning("stripe_payment_document_missing_verified_issuer attempt=%s", row.attempt_id)
             existing = db.query(main.DemoTicket).filter(
                 main.DemoTicket.event_id == row.event_id,
                 main.DemoTicket.guest_id == row.guest_id,

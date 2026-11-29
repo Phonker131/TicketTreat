@@ -183,6 +183,14 @@ def retrieve_charge(connected_account: str, charge_id: str) -> dict:
     return _request("GET", "/v1/charges/" + charge_id, account=connected_account)
 
 
+def retrieve_dispute(connected_account: str, dispute_id: str) -> dict:
+    """Independently check a dispute inside the merchant's Stripe account."""
+    if (not isinstance(connected_account, str) or not connected_account.startswith("acct_") or
+            not isinstance(dispute_id, str) or not re.fullmatch(r"dp_[A-Za-z0-9_]{8,117}", dispute_id)):
+        raise StripeSandboxError("invalid_dispute_reference")
+    return _request("GET", "/v1/disputes/" + dispute_id, account=connected_account)
+
+
 def signed_event(payload: bytes, signature: str) -> dict:
     setting = "STRIPE_CONNECT_TEST_WEBHOOK_SECRET" if mode() == "test" else "STRIPE_CONNECT_LIVE_WEBHOOK_SECRET"
     return verify_connect_webhook(payload, signature, os.getenv(setting, ""),

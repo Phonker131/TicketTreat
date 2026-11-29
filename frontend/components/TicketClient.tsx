@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
 import { useLanguage } from "@/components/LanguageProvider";
-import { cancelDemoTicket, getDemoTicket, getWalletStatus } from "@/lib/api";
+import { cancelDemoTicket, downloadBuyerPaymentConfirmation, getDemoTicket, getWalletStatus } from "@/lib/api";
 import { formatDate, formatPrice } from "@/lib/format";
 import {venueStartEpoch} from "@/lib/venue-time";
 import { t } from "@/lib/i18n";
@@ -16,13 +16,13 @@ import type { DemoTicket } from "@/lib/types";
 
 const words = {
   ru:{pass:"ВХОДНОЙ БИЛЕТ",ticket:"Номер билета",organizer:"ОРГАНИЗАТОР",wallet:"Добавить в Apple Wallet",
-    qr:"Покажи этот QR-код на входе",invalid:"Билет отменён и недействителен",downloadError:"Не удалось добавить билет в Apple Wallet."},
+    qr:"Покажи этот QR-код на входе",invalid:"Билет отменён и недействителен",downloadError:"Не удалось добавить билет в Apple Wallet.",paymentDocument:"Скачать подтверждение оплаты (PDF)",documentError:"PDF пока недоступен. Обратитесь к организатору."},
   uk:{pass:"ВХІДНИЙ КВИТОК",ticket:"Номер квитка",organizer:"ОРГАНІЗАТОР",wallet:"Додати до Apple Wallet",
-    qr:"Покажи QR-код на вході",invalid:"Квиток скасовано",downloadError:"Не вдалося додати квиток до Apple Wallet."},
+    qr:"Покажи QR-код на вході",invalid:"Квиток скасовано",downloadError:"Не вдалося додати квиток до Apple Wallet.",paymentDocument:"Завантажити підтвердження оплати (PDF)",documentError:"PDF поки недоступний. Зверніться до організатора."},
   cs:{pass:"VSTUPENKA",ticket:"Číslo vstupenky",organizer:"POŘADATEL",wallet:"Přidat do Apple Wallet",
-    qr:"Ukaž tento QR kód u vstupu",invalid:"Vstupenka je zrušena",downloadError:"Vstupenku nelze přidat do Apple Wallet."},
+    qr:"Ukaž tento QR kód u vstupu",invalid:"Vstupenka je zrušena",downloadError:"Vstupenku nelze přidat do Apple Wallet.",paymentDocument:"Stáhnout potvrzení o platbě (PDF)",documentError:"PDF zatím není dostupné. Kontaktujte pořadatele."},
   en:{pass:"EVENT ADMISSION",ticket:"Ticket number",organizer:"ORGANIZER",wallet:"Add to Apple Wallet",
-    qr:"Show this QR code at the entrance",invalid:"This ticket was cancelled",downloadError:"Unable to add ticket to Apple Wallet."}
+    qr:"Show this QR code at the entrance",invalid:"This ticket was cancelled",downloadError:"Unable to add ticket to Apple Wallet.",paymentDocument:"Download payment confirmation (PDF)",documentError:"PDF is not available yet. Contact the organizer."}
 };
 
 export function TicketClient() {
@@ -68,6 +68,7 @@ export function TicketClient() {
   const digits=(value:number)=>String(value).padStart(2,"0");
   const translateMessage=(value:string)=>value==="registered"?t(language,"ticketReady") :
     value==="walletError"?tr.downloadError :
+    value==="paymentDocumentUnavailable"?tr.documentError :
     ["paymentSuccess","loadError","cancelledTicket"].includes(value)?t(language,value as "paymentSuccess"|"loadError"|"cancelledTicket"):value;
 
   useEffect(() => {
@@ -125,6 +126,17 @@ export function TicketClient() {
     }catch{setMessage("walletError");}
     finally{setWalletBusy(false);}
   }
+  async function downloadPaymentDocument(){
+    if(!ticket||ticket.payment_provider!=="stripe_connect")return;
+    try{
+      const file=await downloadBuyerPaymentConfirmation(ticket.event_id);
+      const url=URL.createObjectURL(file);
+      const anchor=document.createElement("a");anchor.href=url;
+      anchor.download=`tickettreat-payment-${ticket.id}.pdf`;
+      document.body.appendChild(anchor);anchor.click();anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setMessage("paymentDocumentUnavailable");}
+  }
 
   return <div className="app-shell">
     <AppHeader/>
@@ -173,6 +185,9 @@ export function TicketClient() {
                disabled={walletBusy} onClick={()=>void addToWallet()}>
                <span aria-hidden="true"></span> {tr.wallet}
              </button>}
+           {ticket.payment_provider==="stripe_connect"&&
+             <button type="button" className="button button-outline button-wide"
+               onClick={()=>void downloadPaymentDocument()}>{tr.paymentDocument}</button>}
            {ticket.ticket_status==="active"&&!ticket.checked_in_at&&
              <button type="button" className="button button-outline button-wide"
                onClick={()=>void cancel()}>{t(language,"cancelTicket")}</button>}

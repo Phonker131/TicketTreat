@@ -9,7 +9,7 @@ from unittest.mock import patch
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError,
                                   checkout_form, verified_refund_delta,
                                   validate_paid_session)
-from demo_stripe_provider import account_ready, create_session, mode
+from demo_stripe_provider import account_ready, create_session, mode, retrieve_dispute
 
 ACCOUNT = "acct_sellerTest0123456789"
 ATTEMPT = "f" * 32
@@ -18,6 +18,13 @@ PLAN = ExpectedCheckout(ATTEMPT, 10, 12, 14, ACCOUNT, 12990, "CZK", SESSION)
 
 
 class StripeConnectTransactions(unittest.TestCase):
+    def test_dispute_lookup_is_scoped_to_connected_seller(self):
+        with patch("demo_stripe_provider._request", return_value={"id": "dp_12345678"}) as req:
+            self.assertEqual(retrieve_dispute(ACCOUNT, "dp_12345678")["id"], "dp_12345678")
+            req.assert_called_once_with("GET", "/v1/disputes/dp_12345678", account=ACCOUNT)
+            for invalid in ("", "../bad", "dp_%2F", "ch_12345678"):
+                with self.subTest(invalid=invalid), self.assertRaises(StripeSandboxError):
+                    retrieve_dispute(ACCOUNT, invalid)
     def test_runtime_feature_gate_is_off_without_explicit_decision(self):
         with patch.dict(os.environ, {"STRIPE_CHECKOUT_MODE": "disabled"}):
             self.assertEqual(mode(), "disabled")

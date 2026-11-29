@@ -912,6 +912,22 @@ export type FinanceExpenses={
   summary:{manual_expenses_minor:number;entry_count:number;by_category:Record<string,number>};
   notice:string;
 };
+export type FinanceStripeStatement={
+  available:boolean;month?:string;currency?:string;provider_complete?:boolean;
+  transaction_count?:number;provider_charge_minor?:number;provider_refund_minor?:number;
+  provider_fee_minor?:number;provider_payout_outflow_minor?:number;
+  provider_balance_net_minor?:number;gross_difference_minor?:number;
+  payout_status_complete?:boolean;payout_stripe_paid_minor?:number;
+  payout_in_flight_minor?:number;payout_failed_minor?:number;
+  refund_difference_minor?:number;imported_at?:string;notice:string;
+};
+export type FinanceAccounting={
+  month:string;currency:"CZK"|"EUR";gross_sales_minor:number;refunds_minor:number;
+  verified_ledger_fees_minor:number;self_reported_expenses_minor:number;
+  result_before_tax_minor:number|null;verified_tax_minor:number|null;
+  tax_is_complete:boolean;sales_refunds_match_provider:boolean;
+  stripe_statement:FinanceStripeStatement;notice:string;
+};
 export type FinanceExpenseInput={
   expense_date:string;category:"venue"|"staff"|"equipment"|"marketing"|"travel"|"services"|"other";
   amount_minor:number;currency:"CZK"|"EUR";event_id:number|null;
@@ -941,6 +957,22 @@ export function getFinanceSummary(month:string,currency:"CZK"|"EUR",organization
   Promise<FinanceSummary>{
   return request(`/demo/manage/finance/summary?${financeQuery(month,currency,organizationId)}`);
 }
+export function getFinanceAccounting(month:string,currency:"CZK"|"EUR"):
+  Promise<FinanceAccounting>{
+  return request(`/demo/manage/finance/accounting?${financeQuery(month,currency)}`);
+}
+export function refreshFinanceStripeStatement(month:string,currency:"CZK"|"EUR",mfaCode:string):
+  Promise<FinanceStripeStatement>{
+  return request("/demo/manage/finance/stripe-statement/refresh",{
+    method:"POST",body:JSON.stringify({month,currency,mfa_code:mfaCode}),
+  });
+}
+export function exportFinanceAccounting(month:string,currency:"CZK"|"EUR",mfaCode:string):
+  Promise<{filename:string;csv:string;tax_document:false;notice:string}>{
+  return request("/demo/manage/finance/accounting/export",{
+    method:"POST",body:JSON.stringify({month,currency,mfa_code:mfaCode}),
+  });
+}
 export function getFinanceEntries(month:string,currency:"CZK"|"EUR",organizationId?:number):
   Promise<{entries:FinanceEntry[]}>{
   return request(`/demo/manage/finance/entries?${financeQuery(month,currency,organizationId)}`);
@@ -954,6 +986,36 @@ export function getFinanceExport(month:string,currency:"CZK"|"EUR",mfaCode:strin
 export function getFinanceDocuments(organizationId?:number):
   Promise<{documents:{id:number;kind:string;document_number:string;issued_at:string}[];notice:string}>{
   return request(`/demo/manage/finance/documents${organizationId!==undefined?`?organization_id=${organizationId}`:""}`);
+}
+export function generateFinanceAccountingPacket(month:string,currency:"CZK"|"EUR",mfaCode:string):
+  Promise<{document:{id:number;kind:string;document_number:string;issued_at:string};tax_document:false;matched:boolean;notice:string}>{
+  return request("/demo/manage/finance/documents/accounting-packet",{
+    method:"POST",body:JSON.stringify({month,currency,mfa_code:mfaCode}),
+  });
+}
+async function privatePdf(path:string):Promise<Blob>{
+  const browser=browserWebSession();
+  const telegram=typeof window!=="undefined"?
+    (window as Window & {Telegram?:{WebApp?:{initData?:string}}}).Telegram?.WebApp?.initData:undefined;
+  const response=await fetch(`${API_URL}${path}`,{
+    method:"GET",cache:"no-store",headers:{
+      "Accept":"application/pdf","X-TicketTreat-Client":"1",
+      ...(browser?{Authorization:"Bearer browser-session"}:{}),
+      ...(telegram?{"X-Telegram-Init-Data":telegram}:{}),
+    },
+  });
+  if(!response.ok)throw new Error(`finance_document_download_${response.status}`);
+  if(!response.headers.get("content-type")?.startsWith("application/pdf"))
+    throw new Error("invalid_finance_document_response");
+  return response.blob();
+}
+export function downloadFinanceDocument(documentId:number):Promise<Blob>{
+  if(!Number.isSafeInteger(documentId)||documentId<=0)throw new Error("invalid_document_id");
+  return privatePdf(`/api/v1/manage/finance/documents/${documentId}/download`);
+}
+export function downloadBuyerPaymentConfirmation(eventId:number):Promise<Blob>{
+  if(!Number.isSafeInteger(eventId)||eventId<=0)throw new Error("invalid_event_id");
+  return privatePdf(`/api/v1/me/events/${eventId}/payment-confirmation`);
 }
 export function getFinanceContract(language:"cs"|"en",organizationId?:number):
   Promise<FinanceContract>{
