@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import os
 import re
+import logging
 
 import requests
 
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError,
                                   _check_expected, _SESSION, checkout_form,
                                   verify_connect_webhook)
+
+LOG = logging.getLogger("tickettreat.stripe")
 
 
 def mode() -> str:
@@ -68,6 +71,13 @@ def _request(verb: str, path: str, *, account: str | None = None,
                                     headers=headers, params=params, data=data, timeout=12)
         response.raise_for_status()
         result = response.json()
+    except requests.HTTPError as error:
+        # Never log credentials or Stripe's response body. The status code is
+        # enough to distinguish a restricted key / wrong account from KYC.
+        if path.startswith("/v2/core/accounts/"):
+            LOG.warning("stripe_v2_account_read_failed http_status=%s",
+                        error.response.status_code if error.response is not None else "unknown")
+        raise StripeSandboxError("stripe_provider_unavailable") from None
     except (requests.RequestException, ValueError):
         raise StripeSandboxError("stripe_provider_unavailable") from None
     if not isinstance(result, dict):
@@ -135,9 +145,13 @@ def account_ready(connected_account: str) -> bool:
     capabilities = merchant.get("capabilities") or {}
     card = capabilities.get("card_payments") or {}
     payout = ((capabilities.get("stripe_balance") or {}).get("payouts") or {})
-    return (result.get("id") == connected_account and
-            card.get("status") == "active" and payout.get("status") == "active" and
-            result.get("livemode", mode() == "live") is (mode() == "live"))
+    ready = (result.get("id") == connected_account and
+             card.get("status") == "active" and payout.get("status") == "active" and
+             result.get("livemode", mode() == "live") is (mode() == "live"))
+    if not ready:
+        LOG.warning("stripe_v2_merchant_not_ready card=%s payouts=%s",
+                    card.get("status"), payout.get("status"))
+    return ready
 
 
 def create_session(expected: ExpectedCheckout, *, title: str,

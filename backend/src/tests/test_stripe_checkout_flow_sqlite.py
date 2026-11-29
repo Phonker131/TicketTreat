@@ -147,7 +147,9 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             profile.verified_at=None
             profile.ico=None
         with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
-            self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+            result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+            self.assertFalse(result["available"])
+            self.assertEqual(result["unavailable_reason"], "seller_billing_identity_missing")
 
     def test_qa_checkout_uses_live_stripe_status_when_local_flags_are_stale(self):
         # This is the actual post-onboarding QA case: Stripe verifies the
@@ -162,9 +164,13 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
         with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
             with patch("demo_stripe_api.account_ready", return_value=False):
-                self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+                self.assertFalse(result["available"])
+                self.assertEqual(result["unavailable_reason"], "stripe_provider_not_ready")
                 self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,409)
-            self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+            result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+            self.assertTrue(result["available"])
+            self.assertIsNone(result["unavailable_reason"])
             self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,201)
         with self.sessions() as db:
             profile = db.get(OrganizerFinanceProfile, self.owner_id)

@@ -48,42 +48,53 @@ def _config_mode() -> str:
         return "disabled"
 
 
-def _checkout_available(db: Session, event_id: int) -> bool:
-    """Display readiness only; POST still checks the provider every time."""
+def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
+    """Readiness with a non-sensitive reason for isolated QA diagnostics."""
     if _config_mode() == "disabled":
-        return False
+        return False, "stripe_mode_disabled"
     from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                               OrganizerContractVersion, valid_czech_ico)
     from demo_qa_access import qa_relaxed_auth
     from demo_roles import EventOwnership
     ownership = db.get(EventOwnership, event_id)
-    profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id) if ownership else None
-    if not (profile and profile.stripe_account_id):
-        return False
+    if ownership is None:
+        return False, "event_seller_missing"
+    profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id)
+    if profile is None or not profile.stripe_account_id:
+        return False, "seller_stripe_not_connected"
     if qa_relaxed_auth():
         # In the isolated sandbox, Stripe's current v2 merchant capabilities
         # are authoritative. A stale local snapshot must not force the tester
         # to repeat a completed Stripe verification or impersonate the seller
         # merely to click "Refresh Stripe readiness". Fail closed if Stripe is
         # unreachable or KYC is restricted; never alter legal approval here.
-        return bool(profile.legal_name and valid_czech_ico(profile.ico or "")
-                    and account_ready(profile.stripe_account_id))
+        if not profile.legal_name or not valid_czech_ico(profile.ico or ""):
+            return False, "seller_billing_identity_missing"
+        if not account_ready(profile.stripe_account_id):
+            return False, "stripe_provider_not_ready"
+        return True, None
     if not (profile.charges_enabled and profile.payouts_enabled):
-        return False
+        return False, "local_capability_snapshot_not_ready"
     if not profile.verified_at:
-        return False
+        return False, "local_billing_review_pending"
     current_contract = db.query(OrganizerContractVersion).filter(
         OrganizerContractVersion.status == "published",
         OrganizerContractVersion.published_at.is_not(None),
     ).order_by(OrganizerContractVersion.published_at.desc(),
                OrganizerContractVersion.id.desc()).first()
     if current_contract is None:
-        return False
-    return db.query(OrganizerContractAcceptance.id).filter(
+        return False, "organizer_agreement_unpublished"
+    accepted = db.query(OrganizerContractAcceptance.id).filter(
         OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
         OrganizerContractAcceptance.contract_id == current_contract.id,
         OrganizerContractAcceptance.contract_sha256 == current_contract.sha256,
     ).first() is not None
+    return accepted, None if accepted else "organizer_agreement_not_accepted"
+
+
+def _checkout_available(db: Session, event_id: int) -> bool:
+    """Display readiness only; POST still checks Stripe before fulfillment."""
+    return _checkout_readiness(db, event_id)[0]
 
 
 def _process_refund(db: Session, main, signed: dict) -> dict:
@@ -213,7 +224,13 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             StripeCheckoutAttempt.guest_id == guest.id,
         ).order_by(StripeCheckoutAttempt.created_at.desc()).first())
         data = public_status(row)
-        data["available"] = _checkout_available(db, event_id)
+        available, reason = _checkout_readiness(db, event_id)
+        data["available"] = available
+        from demo_qa_access import qa_relaxed_auth
+        if qa_relaxed_auth():
+            data["unavailable_reason"] = reason
+            if reason:
+                LOG.info("qa_checkout_unavailable event=%s reason=%s", event_id, reason)
         return data
 
     @app.get("/demo/me/events/{event_id}/payment-confirmation")

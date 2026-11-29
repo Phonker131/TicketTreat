@@ -310,6 +310,28 @@ function PaidCheckout({event,guest,language,source,invite}:{
     return()=>window.clearInterval(poll);
   },[event.id,guest?.id]);
   const label=(en:string,ru:string,cs:string,uk:string)=>language==="ru"?ru:language==="cs"?cs:language==="uk"?uk:en;
+  const qaUnavailable=(code:string|null|undefined)=>{
+    switch(code){
+      case "stripe_provider_not_ready":return label(
+        "Stripe has not confirmed this event organizer's card and payout capabilities. Do not repeat identity verification; the QA team is checking the Stripe connection.",
+        "Stripe не подтвердил приём карт и выплаты для организатора этого события. Не проходи проверку личности повторно: мы проверяем подключение.",
+        "Stripe nepotvrdil platby kartou a výplaty tohoto pořadatele. Neopakujte ověření totožnosti, kontrolujeme připojení.",
+        "Stripe не підтвердив карткові платежі та виплати цього організатора. Не проходьте перевірку особи повторно, перевіряємо підключення.");
+      case "seller_billing_identity_missing":return label(
+        "The event organizer must first save their registered name and a valid IČO in TicketTreat's finance section.",
+        "Организатор должен сохранить юридическое название и корректный IČO в финансовом разделе TicketTreat.",
+        "Pořadatel musí nejdříve uložit právní název a platné IČO ve financích TicketTreat.",
+        "Організатор має зберегти юридичну назву та коректний IČO у фінансовому розділі TicketTreat.");
+      case "seller_stripe_not_connected":return label(
+        "Stripe is not connected to this event organizer.","Stripe не подключён к организатору этого события.",
+        "Stripe není připojen k tomuto pořadateli.","Stripe не підключено до цього організатора.");
+      case "stripe_mode_disabled":return label(
+        "Sandbox payments are disabled on the QA server.","Тестовые оплаты отключены на QA-сервере.",
+        "Sandbox platby jsou na QA serveru vypnuté.","Тестові платежі вимкнені на QA сервері.");
+      default:return label("Online payment is not enabled for this event.","Онлайн-оплата для этого события пока недоступна.",
+        "Online platba pro tuto akci zatím není dostupná.","Онлайн-оплата для цієї події поки недоступна.");
+    }
+  };
   useEffect(()=>{
     if(!embedded||!stripeReady||!checkoutRoot.current||!window.Stripe)return;
     let cancelled=false;let instance:StripeEmbedded|null=null;
@@ -371,7 +393,13 @@ function PaidCheckout({event,guest,language,source,invite}:{
       {embedded&&<div className="tt-stripe-embedded"><div ref={checkoutRoot} aria-label={label("Secure payment form","Безопасная форма оплаты","Zabezpečený platební formulář","Безпечна форма оплати")}/>
         <button type="button" className="button button-outline" onClick={()=>setEmbedded(null)}>{label("Hide payment form","Скрыть форму оплаты","Skrýt platební formulář","Приховати оплату")}</button></div>}
       {state&&state.status!=="paid"&&state.status!=="needs_review"&&<>
-        {!state.available&&<p role="status">{label("Online payment for this event is not enabled yet.","Онлайн-оплата этого события пока не подключена.","Online platba pro tuto akci ještě není dostupná.","Онлайн-оплата цієї події поки недоступна.")}</p>}
+        {!state.available&&<p role="status">{process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true"?
+          qaUnavailable(state.unavailable_reason):label("Online payment for this event is not enabled yet.","Онлайн-оплата этого события пока не подключена.","Online platba pro tuto akci ještě není dostupná.","Онлайн-оплата цієї події поки недоступна.")}</p>}
+        {state.available&&!stripeReady&&<p role="status">{label(
+          "Waiting for the secure Stripe payment script. If this does not clear, check browser content blockers and reload.",
+          "Ожидаем загрузку Stripe. Если сообщение не исчезает, проверь блокировщики содержимого в браузере и обнови страницу.",
+          "Čekáme na zabezpečený skript Stripe. Pokud zpráva nezmizí, zkontrolujte blokování obsahu a obnovte stránku.",
+          "Очікуємо на завантаження Stripe. Якщо повідомлення не зникає, перевірте блокувальники в браузері й оновіть сторінку.")}</p>}
         {!embedded&&<button type="button" className="button button-primary" disabled={busy||!stripeReady||!state.available||event.is_cancelled||event.spots_left===0} onClick={()=>void startStripe()}>
           {busy?label("Preparing…","Подготовка…","Připravuji…","Підготовка…"):label("Pay here securely","Оплатить здесь","Zaplatit zde bezpečně","Оплатити тут")}
         </button>}
