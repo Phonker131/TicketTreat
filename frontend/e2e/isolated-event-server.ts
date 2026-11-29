@@ -30,20 +30,25 @@ export async function isolatedEventServer(event:{id:number}):Promise<{origin:str
   if(!address || typeof address==="string")throw new Error("Mock API failed to bind");
   const port=await freePort();
   const origin=`http://127.0.0.1:${port}`;
-  const next:ChildProcess=spawn(process.execPath,[resolve("node_modules/next/dist/bin/next"),"start","-H","127.0.0.1","-p",String(port)],{
-    cwd:process.cwd(),env:{...process.env,BACKEND_API_URL:`http://127.0.0.1:${address.port}`},stdio:"ignore",
+  // Browser CI runs the primary app with `next dev` and does not build a
+  // production .next directory in this job. Use a separate dev cache so the
+  // isolated SSR fixture neither requires `next build` nor locks the app.
+  const next:ChildProcess=spawn(process.execPath,[resolve("node_modules/next/dist/bin/next"),"dev","-H","127.0.0.1","-p",String(port)],{
+    cwd:process.cwd(),env:{...process.env,BACKEND_API_URL:`http://127.0.0.1:${address.port}`,TICKETTREAT_ISOLATED_TEST_DIST_DIR:".next-isolated-event-e2e"},stdio:["ignore","ignore","pipe"],
   });
+  let diagnostics="";
+  next.stderr?.on("data",(chunk:Buffer)=>{diagnostics=(diagnostics+chunk.toString()).slice(-3000);});
   try{
     let ready=false;
-    for(let attempt=0;attempt<100;attempt++){
-      if(next.exitCode!==null)throw new Error(`Isolated Next server stopped (${next.exitCode})`);
+    for(let attempt=0;attempt<140;attempt++){
+      if(next.exitCode!==null)throw new Error(`Isolated Next server stopped (${next.exitCode}): ${diagnostics}`);
       try{
         const response=await fetch(`${origin}/events/${event.id}`,{signal:AbortSignal.timeout(2000)});
         if(response.ok){ready=true;break;}
       }catch{/* Still starting. */}
       await new Promise<void>(done=>setTimeout(done,250));
     }
-    if(!ready)throw new Error("Isolated Next server did not start");
+    if(!ready)throw new Error(`Isolated Next server did not start: ${diagnostics}`);
   }catch(error){
     next.kill("SIGTERM");
     api.closeAllConnections();api.close();

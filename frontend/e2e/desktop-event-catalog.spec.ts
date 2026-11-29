@@ -103,10 +103,13 @@ test("saved events are also shown in batches",async({page})=>{
 for(const width of [390,1280]){
   test(`empty saved illustration stays centered at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:900});
+    // This fixture is explicitly an account with no saved events.
+    await page.addInitScript(()=>localStorage.setItem("tickettreat_wanted_events","[]"));
     await page.route("**/api/gateway/events",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(events)}));
     await page.goto("/?lang=cs&nostory",{waitUntil:"domcontentloaded"});
     await page.locator(".tt-night-events .tp-seg button").nth(2).click();
     const empty=page.locator(".tt-night-events .tp-events-empty.is-compact");
+    await expect(empty).toBeVisible();
     const picture=empty.locator(".tt-empty-graphic");
     await expect(picture).toBeVisible();
     const alignment=await picture.evaluate(tile=>{

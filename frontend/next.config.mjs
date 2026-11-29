@@ -7,6 +7,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Test-only isolated SSR fixtures must not share .next/dev/lock with CI's
+  // primary dev server. Production keeps the standard .next directory.
+  ...(process.env.TICKETTREAT_ISOLATED_TEST_DIST_DIR ? {distDir:process.env.TICKETTREAT_ISOLATED_TEST_DIST_DIR} : {}),
   poweredByHeader: false,
   // Next 15.2+ streams page metadata into <body> for most clients. Crawlers that do not
   // run JavaScript (AI search bots) then see no title/description, and Google ignores

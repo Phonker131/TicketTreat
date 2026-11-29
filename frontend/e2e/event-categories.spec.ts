@@ -58,5 +58,6 @@ test("global admin creates, renames and archives event categories",async({page})
  await expect(updated).toBeVisible();
  await updated.locator("xpath=../..").getByRole("button",{name:"Archive"}).click();
  await expect(page.locator("section.panel").last()).toContainText("Board games");
- await expect(page.locator("section.panel").last().getByRole("button",{name:"Restore"})).toBeVisible();
+ const archivedRow=page.locator("section.panel").last().locator(".form-stack").filter({has:page.getByText("Board games",{exact:true})}).last();
+ await expect(archivedRow.getByRole("button",{name:"Restore"})).toBeVisible();
 });

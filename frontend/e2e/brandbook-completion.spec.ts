@@ -16,6 +16,8 @@ for(const theme of ["dark","light"] as const){
       // Offscreen items in an intentionally scrollable carousel are not page
       // overflow. The homepage now has an event rail as well as tutorial slides.
       if(el.closest(".tt-v12-phones,.tt-example-ticket-tray,.tp-embla,.tt-rail"))return false;
+      const feed=el.closest<HTMLElement>(".tt-feed-row");
+      if(feed && feed.scrollWidth>feed.clientWidth+1)return false;
       return r.width>0 && (r.left< -2 || r.right>window.innerWidth+2);
     }).map(el=>({text:el.textContent?.slice(0,65),rect:el.getBoundingClientRect().toJSON()})));
     expect(oversized,path+" heading bounds").toEqual([]);
@@ -60,6 +62,7 @@ test("sample tickets do not present a QR code as real admission",async({page})=>
 
 
 test("event language selector stays readable and selectable at mobile and desktop widths",async({page})=>{
+ test.setTimeout(120_000); // Twelve real navigations plus rendering across six viewports.
  for(const mode of ["dark","light"] as const)for(const width of [320,375,390,430,768,1280]){
   await page.setViewportSize({width,height:844});
   await page.addInitScript(t=>localStorage.setItem("tt4-theme",t),mode);
