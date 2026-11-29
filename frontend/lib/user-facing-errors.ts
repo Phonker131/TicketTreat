@@ -93,6 +93,42 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "ru": "Настрой двухфакторную защиту в «Профиль → Безопасность аккаунта» и вернись сюда.",
     "uk": "Налаштуй двофакторний захист у «Профіль → Безпека акаунта» та повернися сюди."
   },
+  "organizer_only_mfa_devices": {
+    "en":"Multiple authenticators are available only to organizer accounts, not global administrators.",
+    "cs":"Více ověřovacích aplikací lze přidat pouze k účtu pořadatele, nikoli hlavního správce.",
+    "ru":"Несколько устройств 2FA доступны только аккаунту организатора, не главному администратору.",
+    "uk":"Кілька пристроїв 2FA доступні лише акаунту організатора, не головному адміністратору."
+  },
+  "mfa_device_limit_reached": {
+    "en":"The maximum number of authenticators is reached. Remove a device before adding another.",
+    "cs":"Byl dosažen maximální počet ověřovacích zařízení. Nejprve některé odeberte.",
+    "ru":"Достигнут лимит устройств 2FA. Сначала отключи одно из них.",
+    "uk":"Досягнуто ліміт пристроїв 2FA. Спочатку відключіть один із них."
+  },
+  "mfa_device_enrollment_expired": {
+    "en":"The device enrollment expired or belongs to another session. Start over.",
+    "cs":"Registrace zařízení vypršela nebo patří k jiné relaci. Začněte znovu.",
+    "ru":"Время подключения устройства истекло или сессия изменилась. Начни заново.",
+    "uk":"Час підключення пристрою минув або сеанс змінився. Почніть знову."
+  },
+  "mfa_device_not_found": {
+    "en":"This authenticator is no longer connected. Refresh the list.",
+    "cs":"Toto ověřovací zařízení již není připojeno. Obnovte seznam.",
+    "ru":"Это устройство больше не подключено. Обнови список.",
+    "uk":"Цей пристрій уже не підключено. Оновіть список."
+  },
+  "mfa_cannot_remove_last_device": {
+    "en":"Keep at least one authenticator on the account.",
+    "cs":"K účtu musí zůstat připojeno alespoň jedno ověřovací zařízení.",
+    "ru":"У аккаунта должен остаться хотя бы один аутентификатор.",
+    "uk":"В акаунті має залишитися хоча б один автентифікатор."
+  },
+  "invalid_mfa_device_label": {
+    "en":"Enter a short, readable name for this device.",
+    "cs":"Zadejte krátký a čitelný název zařízení.",
+    "ru":"Укажи короткое понятное название устройства.",
+    "uk":"Вкажіть коротку зрозумілу назву пристрою."
+  },
   "mfa_challenge_required": {
     "en": "Verify the six-digit code from your authenticator in Account security, then retry.",
     "cs": "V Zabezpečení účtu zadejte šestimístný kód z ověřovací aplikace a zkuste to znovu.",

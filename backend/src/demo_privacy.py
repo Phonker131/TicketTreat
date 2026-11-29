@@ -145,7 +145,7 @@ def install_privacy_routes(app, get_db, main):
         from demo_accounts import WebSession
         from demo_account_recovery import VerifiedEmail,EmailChallenge
         from demo_auth_security import hash_password
-        from demo_mfa import MFAFactor,MFASession
+        from demo_mfa import MFAFactor,MFASession,MFAExtraDevice,MFADeviceAudit
         from demo_email import EmailOutbox
         from demo_geography import DemoAccountPlace
         from demo_telegram import DemoTelegramIdentity, TelegramLinkChallenge
@@ -260,6 +260,8 @@ def install_privacy_routes(app, get_db, main):
         # Revoke pending browser-to-Telegram linking challenges on erasure.
         db.query(TelegramLinkChallenge).filter(TelegramLinkChallenge.account_id==account.id).delete(synchronize_session=False)
         db.query(MFAFactor).filter(MFAFactor.account_id==account.id).delete(synchronize_session=False)
+        db.query(MFAExtraDevice).filter(MFAExtraDevice.account_id==account.id).delete(synchronize_session=False)
+        db.query(MFADeviceAudit).filter(MFADeviceAudit.account_id==account.id).delete(synchronize_session=False)
         db.query(VerifiedEmail).filter(VerifiedEmail.account_id==account.id).delete(synchronize_session=False)
         db.query(EmailChallenge).filter(EmailChallenge.account_id==account.id).delete(synchronize_session=False)
         from demo_organizer_profiles import OrganizerPublicProfile
