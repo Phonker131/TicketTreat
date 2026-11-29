@@ -118,6 +118,8 @@ server-side; only `pk_*` and one-time Account Session secrets reach the browser.
       to quickly suspend sellers whose eligibility is subsequently revoked.
 - [ ] Verify the named merchant and bank payout recipient; expand non-CZ seller
       country verification rules before offering signup outside Czechia.
+- [ ] Enable and verify **Radar for Platforms** for the selected Stripe-managed
+      negative-balance liability arrangement; test fraud and dispute handling.
 - [ ] Counsel review seller contract, refunds, Czech/EU consumer rights, tax
       documents, chargeback rules and data retention; publish contract and
       collect actual organizer sign-offs.

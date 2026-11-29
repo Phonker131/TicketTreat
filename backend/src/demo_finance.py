@@ -596,6 +596,7 @@ def install_finance_api(app, get_db):
         """
         from demo_stripe_provider import create_merchant_account, mode
         from demo_stripe_sandbox import StripeSandboxError
+        from demo_account_recovery import VerifiedEmail
 
         owner = authorized_owner(db, account, None)
         guard_rate(db, "finance_connect_provision", str(owner), 6, 3600)
@@ -608,7 +609,8 @@ def install_finance_api(app, get_db):
             raise HTTPException(409, "finance_profile_required")
         if profile.stripe_account_id:
             raise HTTPException(409, "stripe_already_connected")
-        if not account.email or "@" not in account.email:
+        if (not account.email or "@" not in account.email or
+                db.get(VerifiedEmail, owner) is None):
             raise HTTPException(409, "organizer_email_required")
         try:
             if mode() == "disabled":
