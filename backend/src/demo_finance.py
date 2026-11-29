@@ -442,6 +442,14 @@ def finance_csv_reference(raw: str | None) -> str:
 
 
 def install_finance_api(app, get_db):
+    @app.on_event("startup")
+    def seed_demo_qa_organizer_on_startup():
+        # Isolated project+environment guard and explicit feature switch are
+        # both enforced by the fixture. No production/staging-wide seeding.
+        from db.session import SessionLocal
+        from demo_qa_organizer import seed_qa_organizer
+        seed_qa_organizer(SessionLocal)
+
     from demo_roles import account_lookup, role_for
     from demo_organizer_teams import valid_owner
     from demo_qa_access import qa_relaxed_auth
