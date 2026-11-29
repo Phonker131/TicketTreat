@@ -5,6 +5,8 @@ import {FormEvent,useCallback,useEffect,useState} from "react";
 import {AppHeader} from "@/components/AppHeader";
 import {OrganizerStripeDashboard,OrganizerStripeSetup} from "@/components/OrganizerStripeDashboard";
 import {useLanguage} from "@/components/LanguageProvider";
+import {financeProfileInputError} from "@/lib/finance-validation";
+import {userFacingError} from "@/lib/user-facing-errors";
 import {
   acceptFinanceContract,getFinanceContract,getFinanceDocuments,getFinanceEntries,
   getFinanceExport,getFinanceProfile,getFinanceSummary,getFinanceUnlockStatus,
@@ -23,6 +25,21 @@ import type {LanguageCode} from "@/lib/types";
 const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
 const qaCode=(code:string)=>QA_RELAXED_AUTH?"000000":code;
 const needsCode=(code:string)=>!QA_RELAXED_AUTH&&code.length!==6;
+
+const PROFILE_INPUT_ERRORS:Record<LanguageCode,Record<"name"|"ico"|"dic",string>>={
+  en:{name:"Enter a legal name with at least two characters.",
+    ico:"IČO must contain eight digits and pass the Czech checksum. Check the number before saving.",
+    dic:"DIČ must contain 3–32 letters or digits without spaces, or be left empty."},
+  cs:{name:"Vyplňte právní název alespoň se dvěma znaky.",
+    ico:"IČO musí mít osm číslic a platnou kontrolní číslici. Zkontrolujte číslo.",
+    dic:"DIČ musí obsahovat 3–32 písmen nebo číslic bez mezer, nebo zůstat prázdné."},
+  ru:{name:"Укажи юридическое название минимум из двух символов.",
+    ico:"IČO должен состоять из 8 цифр и проходить проверку контрольной суммы. Проверь номер.",
+    dic:"DIČ должен содержать 3–32 буквы или цифры без пробелов. Либо оставь поле пустым."},
+  uk:{name:"Укажи юридичну назву щонайменше з двох символів.",
+    ico:"IČO має містити 8 цифр і проходити перевірку контрольної суми. Перевір номер.",
+    dic:"DIČ має містити 3–32 літери або цифри без пробілів, або залиш поле порожнім."},
+};
 
 const WORDS:Record<LanguageCode,Record<string,string>>={
   cs:{
@@ -273,13 +290,16 @@ export function OrganizerFinanceClient(){
   }
 
   async function saveProfile(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();setSaving(true);setError("");setNotice("");
+    event.preventDefault();setError("");setNotice("");
+    const invalid=financeProfileInputError(name,ico,dic);
+    if(invalid){setError(PROFILE_INPUT_ERRORS[language][invalid]);return;}
+    setSaving(true);
     try{
       const updated=await updateFinanceProfile({legal_name:name.trim(),ico:ico.trim(),
-        dic:dic.trim()||null,vat_status:vat,mfa_code:qaCode(profileCode)});
+        dic:dic.trim().toUpperCase()||null,vat_status:vat,mfa_code:qaCode(profileCode)});
       setProfileCode("");
       setProfile(updated);setNotice(t.saved);
-    }catch{setError(t.error);}
+    }catch(error){setError(userFacingError(error,language));}
     finally{setSaving(false);}
   }
   async function accept(){
