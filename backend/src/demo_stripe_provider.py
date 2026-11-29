@@ -200,8 +200,9 @@ def embedded_session(result: dict, account: str, key: str | None = None) -> dict
     secret_shape = (isinstance(secret, str) and len(secret) <= 512 and
                     bool(re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret)))
     id_shape = isinstance(session_id, str) and bool(_SESSION.fullmatch(session_id))
-    secret_belongs_to_id = (secret_shape and id_shape and
-                            secret.startswith(session_id + "_secret_"))
+    secret_prefix_matches_id = (isinstance(secret, str) and id_shape and
+                                secret.startswith(session_id + "_secret_"))
+    secret_belongs_to_id = secret_shape and secret_prefix_matches_id
     valid_mode = result.get("mode") == "payment"
     valid_ui_mode = result.get("ui_mode") == "embedded_page"
     valid_livemode = result.get("livemode") is (mode() == "live")
@@ -209,10 +210,13 @@ def embedded_session(result: dict, account: str, key: str | None = None) -> dict
             valid_ui_mode and valid_livemode):
         # Client secrets and session identifiers are bearer credentials and
         # must never appear in logs. Keep only boolean rejection classifiers.
-        LOG.warning("stripe_checkout_response_rejected secret_shape=%s id_shape=%s "
-                    "secret_matches_id=%s mode_ok=%s ui_mode_ok=%s livemode_ok=%s",
-                    secret_shape, id_shape, secret_belongs_to_id, valid_mode,
-                    valid_ui_mode, valid_livemode)
+        LOG.warning("stripe_checkout_response_rejected secret_present=%s secret_string=%s "
+                    "secret_len=%s secret_shape=%s id_shape=%s secret_prefix_matches_id=%s "
+                    "mode_ok=%s ui_mode_ok=%s livemode_ok=%s",
+                    "client_secret" in result, isinstance(secret, str),
+                    len(secret) if isinstance(secret, str) else 0,
+                    secret_shape, id_shape, secret_prefix_matches_id,
+                    valid_mode, valid_ui_mode, valid_livemode)
         raise StripeSandboxError("invalid_provider_embedded_checkout")
     return {"id": result["id"], "client_secret": secret,
             "connected_account": account, "publishable_key": key or publishable_key()}
