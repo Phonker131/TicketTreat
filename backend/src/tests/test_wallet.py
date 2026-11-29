@@ -47,9 +47,9 @@ class WalletPassTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.event = SimpleNamespace(title="Demo Concert", location="Prague venue",
-            starts_at=datetime(2026,11,10,19,0,tzinfo=timezone.utc),is_cancelled=False)
+            starts_at=datetime(2026,11,10,19,0,tzinfo=timezone.utc),is_cancelled=False,price="0")
         self.ticket = SimpleNamespace(id=42, code="TT-2026-0042",
-            qr_token="opaque-qr-token",ticket_status="active")
+            qr_token="opaque-qr-token",ticket_status="active",payment_status="not_required")
 
     def test_signed_zip_has_manifest_signature_and_scanner_qr(self):
         self.assertTrue(configured())
@@ -72,6 +72,14 @@ class WalletPassTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             build_pass(self.ticket,self.event)
         self.assertEqual(ctx.exception.status_code,409)
+
+    def test_unverified_paid_pass_cannot_enter_wallet(self):
+        self.event.price="200"
+        self.ticket.payment_status="not_collected"
+        self.ticket.payment_provider="registration_only"
+        with self.assertRaises(HTTPException) as ctx:
+            build_pass(self.ticket,self.event)
+        self.assertEqual(ctx.exception.detail,"ticket_payment_not_verified")
 
     def test_disabled_provider_never_builds_unsigned_pass(self):
         with patch.dict(os.environ,{"APPLE_WALLET_CERT_PEM":""}):

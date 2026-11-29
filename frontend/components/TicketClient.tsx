@@ -77,7 +77,7 @@ export function TicketClient() {
       const guest = await restoreGuest();
       if (!guest || !params?.id) throw new Error("login_required");
       const data = await getDemoTicket(guest.access_token, params.id);
-      const image = data.ticket_status==="active"
+      const image = data.ticket_status==="active"&&data.entry_eligible===true&&Boolean(data.qr_token)
         ? await QRCode.toDataURL(`TICKETTREAT:TICKET:${data.qr_token}`, {width: 360, margin: 2})
         : "";
       if (mounted) {setTicket(data);setQr(image);}
@@ -101,7 +101,7 @@ export function TicketClient() {
   }
 
   async function addToWallet() {
-    if (!ticket || ticket.ticket_status!=="active" || walletBusy) return;
+    if (!ticket || ticket.ticket_status!=="active" || !ticket.entry_eligible || walletBusy) return;
     const url=`/api/gateway/demo/me/tickets/${ticket.id}/wallet`;
     const webSession=getWebToken()==="browser-session";
     // Native iOS Safari can directly handle the application/vnd.apple.pkpass MIME type.
@@ -163,12 +163,12 @@ export function TicketClient() {
              <button type="button" className="button button-primary button-wide" onClick={()=>setFlipped(true)}>{ticketText.back} ↗</button>:
              <div className="tt-pass-revoked" role="status">{tr.invalid}</div>}
            <div className="ticket-status-grid tt-pass-status">
-             <span className={`status ${ticket.ticket_status==="active"?"status-success":"status-danger"}`}>{ticket.ticket_status==="active"?(language==="ru"?"ДЕЙСТВИТЕЛЕН":language==="cs"?"PLATNÁ":language==="uk"?"ДІЙСНИЙ":"VALID"):tr.invalid}</span>
+             <span className={`status ${ticket.entry_eligible?"status-success":"status-danger"}`}>{ticket.entry_eligible?(language==="ru"?"ДЕЙСТВИТЕЛЕН":language==="cs"?"PLATNÁ":language==="uk"?"ДІЙСНИЙ":"VALID"):tr.invalid}</span>
              <span className={`status ${ticket.checked_in_at?"status-success":"status-muted"}`}>
                {ticket.checked_in_at?t(language,"checkedIn"):t(language,"notCheckedIn")}
              </span>
            </div>
-           {walletEnabled&&ticket.ticket_status==="active"&&
+           {walletEnabled&&ticket.entry_eligible&&
              <button type="button" className="button button-primary button-wide tt-pass-wallet"
                disabled={walletBusy} onClick={()=>void addToWallet()}>
                <span aria-hidden="true"></span> {tr.wallet}

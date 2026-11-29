@@ -569,7 +569,8 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
         ])
         if row.kind == "ticket":
             # No QR for cancelled tickets or reissued tickets (stale messages).
-            if ticket.ticket_status != "active":
+            from demo_ticket_payment import entry_eligible
+            if not entry_eligible(ticket, event):
                 return None
             # Event key includes the original QR token, so don't send an obsolete QR.
             if not row.event_key.endswith(hashlib.sha256(ticket.qr_token.encode()).hexdigest()[:20]):
