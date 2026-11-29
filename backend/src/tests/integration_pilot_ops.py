@@ -26,6 +26,7 @@ from demo_email import EmailOutbox,render_email
 from demo_pilot_ops import staff_notification_context
 from demo_telegram_notifications import TelegramNotificationOutbox,render_message
 from demo_telegram import DemoTelegramIdentity
+from demo_ticket_codes import printed_ticket_code
 
 
 def account_with_session(db, role="participant"):
@@ -170,12 +171,18 @@ class PilotScopedOperationsTests(unittest.TestCase):
                 db.add(foreign_ticket);db.flush()
                 foreign_id,foreign_qr=foreign_ticket.id,foreign_ticket.qr_token
                 db.commit()
-            for candidate in (f"CRD{foreign_id:06d}",foreign_qr,
-                              f"CRD{foreign_id+100000:06d}"):
+            for candidate in (printed_ticket_code(foreign_qr),foreign_qr,
+                              printed_ticket_code(secrets.token_urlsafe(32))):
                 hidden=client.post("/demo/pilot/check-in",headers=worker_headers,
                     json={"qr_token":candidate,"event_id":event_id})
                 self.assertEqual(hidden.status_code,404,hidden.text)
                 self.assertEqual(hidden.json()["detail"],"ticket_not_found")
+            # Old sequential ticket IDs are invalid even when an authorized
+            # staff member knows the real ticket ID.
+            guessed=client.post("/demo/pilot/check-in",headers=worker_headers,
+                json={"qr_token":f"CRD{foreign_id:06d}","event_id":event_id})
+            self.assertEqual(guessed.status_code,400,guessed.text)
+            self.assertEqual(guessed.json()["detail"],"invalid_qr_token")
             with SessionLocal() as db:
                 self.assertIsNone(db.get(main.DemoTicket,foreign_id).checked_in_at)
             wrong=client.post("/demo/pilot/check-in",headers=worker_headers,
@@ -194,10 +201,10 @@ class PilotScopedOperationsTests(unittest.TestCase):
                                   json={"qr_token":qr})
             self.assertEqual(duplicate.status_code,200,duplicate.text)
             self.assertEqual(duplicate.json()["status"],"already_checked_in")
-            # Old cards can be entered without the hyphen. Manual and QR paths
-            # share a single checked-in state and never admit twice.
+            # Random printable ticket codes can be entered without the hyphen.
+            # Manual and QR paths share the same checked-in state.
             printed_duplicate=client.post("/demo/pilot/check-in",headers=worker_headers,
-                json={"qr_token":f"CRD{ticket_id:06d}"})
+                json={"qr_token":printed_ticket_code(qr).replace("-", "")})
             self.assertEqual(printed_duplicate.status_code,200,printed_duplicate.text)
             self.assertEqual(printed_duplicate.json()["status"],"already_checked_in")
             self.assertNotIn("qr_token",printed_duplicate.json()["ticket"])
@@ -216,7 +223,7 @@ class PilotScopedOperationsTests(unittest.TestCase):
             updated=client.get(f"/demo/manage/events/{event_id}/insights",headers=owner_headers)
             self.assertEqual(updated.json()["checked_in"],1)
             # A fourth scan must work after three successful admissions and
-            # manual CRD-code entry must work without the QR secret.
+            # manual opaque ticket-code entry must work without the QR secret.
             with SessionLocal() as db:
                 extra=[]
                 for n in range(4):
@@ -229,16 +236,19 @@ class PilotScopedOperationsTests(unittest.TestCase):
                         payment_status="not_required",payment_provider="free",
                         payment_amount="0",currency="CZK")
                     db.add(new_ticket);db.flush()
-                    extra.append((new_ticket.id,new_ticket.qr_token))
+                    extra.append((new_ticket.id,new_ticket.qr_token,main.ticket_code(new_ticket)))
                 db.commit()
-            for ticket_number, token_value in extra[:3]:
+            for ticket_number, token_value, _ in extra[:3]:
                 checked=client.post("/demo/pilot/check-in",headers=worker_headers,
                     json={"qr_token":f"TICKETTREAT:TICKET:{token_value}"})
                 self.assertEqual(checked.status_code,200,checked.text)
                 self.assertEqual(checked.json()["status"],"checked_in")
             fourth_id=extra[3][0]
+            # The former sequential printed code is no longer a credential.
+            self.assertEqual(client.post("/demo/pilot/check-in", headers=worker_headers,
+                json={"qr_token": f"CRD{fourth_id:06d}"}).status_code, 400)
             fourth=client.post("/demo/pilot/check-in",headers=worker_headers,
-                json={"qr_token":f"CRD{fourth_id:06d}"})
+                json={"qr_token":extra[3][2]})
             self.assertEqual(fourth.status_code,200,fourth.text)
             self.assertEqual(fourth.json()["status"],"checked_in")
             self.assertNotIn("qr_token",fourth.json()["ticket"])

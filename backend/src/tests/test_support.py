@@ -35,7 +35,8 @@ class SupportWorkflowTests(unittest.TestCase):
             self.db.add(WebSession(account_id=id,token_hash=token_hash(f"token-{id}-"+("z"*38)),expires_at=expires))
         self.db.commit()
         self.env=patch.dict(os.environ,{"GLOBAL_ADMIN_ACCOUNT_IDS":"2",
-                      "APP_ENV":"development","EMAIL_FROM":"support@tickettreat.eu",
+                      "APP_ENV":"development","ALLOW_INSECURE_LOCAL_MODE":"true",
+                      "EMAIL_FROM":"support@tickettreat.eu",
                       "WEB_APP_URL":"https://tickettreat.eu"})
         self.env.start()
         self.config=patch("demo_email.configured",return_value=True)

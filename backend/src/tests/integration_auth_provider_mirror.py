@@ -87,7 +87,7 @@ class VerifiedProviderMirrorTests(unittest.TestCase):
                 self.assertNotEqual(row.account_id,shadow_id)
                 self.assertEqual(db.get(DemoTelegramIdentity,telegram_id).guest_id,target_guest)
 
-    def test_legacy_password_signup_never_claims_unverified_email(self):
+    def test_password_signup_cannot_reserve_an_unverified_email(self):
         email="unverified-ci-"+secrets.token_hex(8)+"@example.invalid"
         with TestClient(main.app) as client:
             created=client.post("/demo/auth/signup",json={
@@ -95,10 +95,10 @@ class VerifiedProviderMirrorTests(unittest.TestCase):
                 "first_name":"Unverified","last_name":"Test",
                 "contact_preference":"email","language":"en",
             })
-            self.assertEqual(created.status_code,201,created.text)
+            self.assertEqual(created.status_code,409,created.text)
+            self.assertEqual(created.json()["detail"], "email_verification_code_required")
             with SessionLocal() as db:
-                account=db.query(WebAccount).filter(WebAccount.email==email).one()
-                self.assertIsNone(db.get(VerifiedEmail,account.id))
+                self.assertIsNone(db.query(WebAccount).filter(WebAccount.email==email).first())
                 self.assertIsNone(db.query(AuthIdentity).filter(
                     AuthIdentity.provider=="email",
                     AuthIdentity.provider_subject==email,

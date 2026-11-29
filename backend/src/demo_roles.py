@@ -10,6 +10,7 @@ via GLOBAL_ADMIN_ACCOUNT_IDS. Email alone is NOT proof of identity.
 """
 from __future__ import annotations
 from demo_client_ip import source_ip as authenticated_client_ip
+from demo_security_mode import security_enabled
 import csv
 import json
 import base64
@@ -386,7 +387,7 @@ def ensure_manage(db: Session, account: WebAccount) -> str:
         role = "organizer"
     # A self-selected organizer role is not sufficient proof of identity.
     # Enforce email ownership before exposing real participant data.
-    if os.getenv("APP_ENV", "development").lower() == "production":
+    if security_enabled():
         from demo_account_recovery import email_is_verified
         if not email_is_verified(db, account.id):
             raise HTTPException(status_code=403, detail="email_verification_required")
@@ -1256,7 +1257,7 @@ def install_demo_roles(app, get_db, main):
     def check_in(qr_token:str,account:WebAccount=Depends(managing),
                  db:Session=Depends(get_db)):
         # Existing link shape remains available in development only.
-        if os.getenv("APP_ENV","development").strip().lower()=="production":
+        if security_enabled():
             raise HTTPException(status_code=410,detail="use_body_based_checkin")
         return _secure_checkin(qr_token,account,db)
 

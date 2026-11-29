@@ -6,6 +6,7 @@
 """Google authorization-code login. No email-based automatic account linking."""
 from __future__ import annotations
 from demo_client_ip import source_ip as authenticated_client_ip
+from demo_security_mode import security_enabled
 
 import base64
 import hashlib
@@ -68,7 +69,7 @@ def config():
     secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
     redirect = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
     url = urlsplit(redirect)
-    local = os.getenv("APP_ENV", "development") != "production" and url.hostname in {"localhost", "127.0.0.1"}
+    local = not security_enabled() and url.hostname in {"localhost", "127.0.0.1"}
     if (not client or not secret or url.path != "/api/auth/google/callback"
             or not url.hostname or url.username or url.password or url.query or url.fragment
             or (url.scheme != "https" and not (local and url.scheme == "http"))):

@@ -65,6 +65,8 @@ class PostgresStartupTest(unittest.TestCase):
             with TestClient(main.app) as client:
                 without=client.get("/profile/123456")
                 self.assertEqual(without.status_code,401,without.text)
+                users_without=client.get("/users")
+                self.assertEqual(users_without.status_code,401,users_without.text)
                 wrong=client.get("/profile/123456",
                     headers={"X-Bot-Api-Key":"invalid"})
                 self.assertEqual(wrong.status_code,401,wrong.text)
@@ -93,6 +95,15 @@ class PostgresStartupTest(unittest.TestCase):
     def test_production_disables_fake_paid_checkout(self):
         self.assertEqual(os.getenv("APP_ENV"), "production")
         self.assertFalse(main.DEMO_PAYMENT_MODE)
+
+    def test_production_disables_api_documentation(self):
+        from fastapi.testclient import TestClient
+        with TestClient(main.app) as client:
+            for path in ("/docs", "/redoc", "/openapi.json"):
+                with self.subTest(path=path):
+                    # The isolated demo API also blocks unknown public routes
+                    # with 403. Neither result serves Swagger or its schema.
+                    self.assertIn(client.get(path).status_code, (403, 404))
 
     def test_transactional_tables_accept_reads(self):
         with engine.connect() as db:

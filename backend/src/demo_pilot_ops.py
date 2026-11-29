@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from fastapi import Depends, Header, HTTPException
@@ -15,6 +16,7 @@ from sqlalchemy import Column, DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from db.base import Base
+from demo_ticket_codes import normalized_printed_code, printed_ticket_code
 
 DEFAULT_REMINDERS = (10080, 1440, 180)
 
@@ -57,8 +59,8 @@ class CheckinGrantRequest(BaseModel):
 
 
 class StaffScanRequest(BaseModel):
-    # Manual check-in accepts the printed CRD-000123 code as well as the QR
-    # bearer token. Both paths require verified, event-scoped staff access.
+    # Printed codes are derived from independently random QR credentials, never
+    # sequential ticket IDs. Both paths require event-scoped staff access.
     qr_token: str = Field(min_length=1, max_length=100)
     event_id: int | None = Field(default=None, gt=0)
 
@@ -136,15 +138,25 @@ def _checkin_lookup(db: Session, main, raw_value: str, allowed_event_ids: set[in
         if value.startswith(prefix):
             value = value[len(prefix):].strip()
             break
-    printed = re.fullmatch(r"CRD-?([0-9]{1,10})", value, flags=re.IGNORECASE)
+    printed = normalized_printed_code(value)
     if printed is not None:
-        ticket_id = int(printed.group(1))
-        if not 1 <= ticket_id <= 2147483647:
-            raise HTTPException(400, "invalid_qr_token")
-        query = db.query(main.DemoTicket).filter(main.DemoTicket.id == ticket_id)
+        # Resolve only inside granted events. The code is a one-way digest of a
+        # 256-bit QR secret, not an ID that can be enumerated. A bounded read
+        # finds the matching row before taking its check-in lock.
+        query = db.query(main.DemoTicket.id, main.DemoTicket.qr_token)
         if allowed_event_ids is not None:
             query = query.filter(main.DemoTicket.event_id.in_(allowed_event_ids))
-        return query.with_for_update().first()
+        candidates = query.limit(20_001).all()
+        if len(candidates) > 20_000:
+            raise HTTPException(422, "select_event_for_manual_code")
+        ticket_id = next((tid for tid, qr in candidates
+                          if secrets.compare_digest(printed_ticket_code(qr), printed)), None)
+        if ticket_id is None:
+            return None
+        locked = db.query(main.DemoTicket).filter(main.DemoTicket.id == ticket_id)
+        if allowed_event_ids is not None:
+            locked = locked.filter(main.DemoTicket.event_id.in_(allowed_event_ids))
+        return locked.with_for_update().first()
     # Tokens are generated with secrets.token_urlsafe(32). Reject incomplete
     # hand-entered strings rather than triggering a Pydantic form error.
     if not 24 <= len(value) <= 80:
@@ -479,6 +491,9 @@ def install_pilot_ops(app, get_db, main):
         from demo_auth_security import guard_rate, record_rate
         guard_rate(db, "checkin_scan", str(account.id), 600, 900)
         record_rate(db, "checkin_scan", str(account.id), 900)
+        if payload.qr_token.strip().upper().replace("-", "").startswith("TT"):
+            guard_rate(db, "checkin_manual", str(account.id), 60, 3600)
+            record_rate(db, "checkin_manual", str(account.id), 3600)
         from demo_roles import role_for, EventOwnership
         role = role_for(db, account)
         allowed_event_ids = None

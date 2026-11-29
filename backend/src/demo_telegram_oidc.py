@@ -7,6 +7,7 @@ Requires BotFather Login Widget client ID, secret and registered redirect URI.
 """
 from __future__ import annotations
 from demo_client_ip import source_ip as authenticated_client_ip
+from demo_security_mode import security_enabled
 
 import base64
 import binascii
@@ -83,7 +84,7 @@ def credentials() -> tuple[str, str, str]:
             or parsed.query or parsed.fragment
             or parsed.path != "/api/auth/telegram/callback"
             or not parsed.hostname
-            or (os.getenv("APP_ENV", "").lower() == "production"
+            or (security_enabled()
                 and parsed.hostname not in {"tickettreat.eu", "www.tickettreat.eu"})):
         raise HTTPException(503, "telegram_login_not_configured")
     return client, secret, redirect

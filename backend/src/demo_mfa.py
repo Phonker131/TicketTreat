@@ -29,6 +29,7 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, LargeBinary, Strin
 from sqlalchemy.orm import Session
 
 from db.base import Base
+from demo_security_mode import security_enabled
 from demo_accounts import WebAccount, WebSession, token_hash
 from demo_auth_security import guard_rate, record_rate, verify_password
 
@@ -200,7 +201,7 @@ def _list_devices(db: Session, account_id: int):
 
 
 def require_privileged_mfa(db: Session, account: WebAccount, session: WebSession) -> None:
-    if os.getenv("APP_ENV","development").strip().lower() != "production":
+    if not security_enabled():
         return
     from demo_roles import role_for
     if role_for(db,account) not in {"organizer","global_admin"}:

@@ -130,6 +130,7 @@ class BannedGuestSideChannelTests(unittest.TestCase):
                     payment_amount="0", currency="CZK")
                 db.add(ticket); db.flush()
                 event_id, ticket_id, qr = event.id, ticket.id, ticket.qr_token
+                printed = main.ticket_code(ticket)
                 db.commit()
 
             with TestClient(main.app) as client:
@@ -146,7 +147,7 @@ class BannedGuestSideChannelTests(unittest.TestCase):
                 requests = [
                     (f"/demo/manage/events/{event_id}/check-in-by-list/{ticket_id}", None),
                     ("/demo/manage/check-in", {"qr_token": qr, "event_id": event_id}),
-                    ("/demo/pilot/check-in", {"qr_token": f"CRD-{ticket_id:06d}"}),
+                    ("/demo/pilot/check-in", {"qr_token": printed}),
                 ]
                 for path, payload in requests:
                     response = client.post(path, headers=headers, json=payload)
