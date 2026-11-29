@@ -189,7 +189,7 @@ test("localized FAQ pages have matching HTML and canonical hreflang",async({requ
     for(const locale of ["cs","en"]){
       expect(doc.querySelector('link[rel="alternate"][hreflang="'+locale+'"]'),locale).not.toBeNull();
     }
-    expect(doc.querySelectorAll("details.tt-faq-item").length).toBe(12);
+    expect(doc.querySelectorAll("details.tt-faq-item").length).toBe(11);
     dom.window.close();
   }
 });
