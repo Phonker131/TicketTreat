@@ -1,7 +1,9 @@
 import {spawn,type ChildProcess} from "node:child_process";
+import {copyFileSync,cpSync,mkdtempSync,rmSync,symlinkSync} from "node:fs";
 import {createServer,type Server} from "node:http";
 import {once} from "node:events";
-import {resolve} from "node:path";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
 
 async function freePort():Promise<number>{
   const probe=createServer();
@@ -30,11 +32,20 @@ export async function isolatedEventServer(event:{id:number}):Promise<{origin:str
   if(!address || typeof address==="string")throw new Error("Mock API failed to bind");
   const port=await freePort();
   const origin=`http://127.0.0.1:${port}`;
-  // Browser CI runs the primary app with `next dev` and does not build a
-  // production .next directory in this job. Use a separate dev cache so the
-  // isolated SSR fixture neither requires `next build` nor locks the app.
+  // Chromium CI already runs one Next dev server, without a production build.
+  // Copy only the lightweight app source into an OS-owned temporary directory;
+  // a second dev server must not share .next/dev/lock or rewrite the primary
+  // app's tsconfig/next-env while browser tests are still running.
+  const testRoot=mkdtempSync(join(tmpdir(),"tickettreat-event-ssr-"));
+  for(const dir of ["app","components","lib","public"]){
+    cpSync(resolve(dir),join(testRoot,dir),{recursive:true});
+  }
+  for(const file of ["next.config.mjs","package.json","tsconfig.json","next-env.d.ts"]){
+    copyFileSync(resolve(file),join(testRoot,file));
+  }
+  symlinkSync(resolve("node_modules"),join(testRoot,"node_modules"),"dir");
   const next:ChildProcess=spawn(process.execPath,[resolve("node_modules/next/dist/bin/next"),"dev","-H","127.0.0.1","-p",String(port)],{
-    cwd:process.cwd(),env:{...process.env,BACKEND_API_URL:`http://127.0.0.1:${address.port}`,TICKETTREAT_ISOLATED_TEST_DIST_DIR:".next-isolated-event-e2e"},stdio:["ignore","ignore","pipe"],
+    cwd:testRoot,env:{...process.env,BACKEND_API_URL:`http://127.0.0.1:${address.port}`},stdio:["ignore","ignore","pipe"],
   });
   let diagnostics="";
   next.stderr?.on("data",(chunk:Buffer)=>{diagnostics=(diagnostics+chunk.toString()).slice(-3000);});
@@ -52,6 +63,7 @@ export async function isolatedEventServer(event:{id:number}):Promise<{origin:str
   }catch(error){
     next.kill("SIGTERM");
     api.closeAllConnections();api.close();
+    rmSync(testRoot,{recursive:true,force:true});
     throw error;
   }
   return {origin,close:async()=>{
@@ -59,5 +71,6 @@ export async function isolatedEventServer(event:{id:number}):Promise<{origin:str
     if(next.exitCode===null)await Promise.race([once(next,"exit"),new Promise<void>(done=>setTimeout(done,5000))]);
     api.closeAllConnections();
     await new Promise<void>(done=>api.close(()=>done()));
+    rmSync(testRoot,{recursive:true,force:true});
   }};
 }
