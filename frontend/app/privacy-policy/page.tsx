@@ -31,6 +31,7 @@ export default function PrivacyPolicyPage(){
           <ul>
             <li><strong>Accounts:</strong> name, email address, optional phone number, contact preferences, verified-account status and authentication details.</li>
             <li><strong>Google sign-in:</strong> the Google account identifier, verified email address and name provided during sign-in.</li>
+            <li><strong>Facebook sign-in:</strong> the app-scoped Facebook identifier, name and email if provided. TicketTreat separately verifies email ownership before creating a new account.</li>
             <li><strong>Telegram:</strong> Telegram account identifier and basic profile details if you use or explicitly link Telegram.</li>
             <li><strong>Events:</strong> reservations, participant details, tickets and QR tokens, check-in status, cancellations, waiting lists and event-related correspondence.</li>
             <li><strong>Organizer-direct payments:</strong> TicketTreat does not collect attendees' card details, bank account credentials or payment funds in the initial Czech pilot. If an organizer receives payment directly, that organizer is responsible for their own payment records; TicketTreat may process only reservation/payment-status information that the organizer submits as part of attendance management.</li>
@@ -39,7 +40,7 @@ export default function PrivacyPolicyPage(){
           <p>You may choose not to provide optional details, but some information is necessary to sign in, reserve an event or receive a ticket.</p>
         </section>
         <section>
-          <h2>3. What Google sign-in accesses</h2>
+          <h2>3. What Google and Facebook sign-in access</h2>
           <p>If you select “Continue with Google”, Google authenticates you and TicketTreat receives basic identity information: your Google account ID, name and verified email address. We use this to create an account or securely link Google to an existing account with your authorization.</p>
           <p>TicketTreat requests only the <code>openid</code>, <code>email</code> and <code>profile</code> scopes. This sign-in feature does not request access to Gmail messages, Google Drive, your contacts or your calendar. We do not receive your Google password or retain Google API access and refresh tokens for this sign-in feature.</p>
         </section>

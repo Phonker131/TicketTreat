@@ -61,4 +61,5 @@ test("Facebook joins Google as a second public icon when enabled",async({page})=
   }));
   expect(positions.every(position=>position.left>=0&&position.right<=320)).toBe(true);
   expect(Math.max(...positions.map(p=>p.top))-Math.min(...positions.map(p=>p.top))).toBeLessThan(2);
+  expect(Math.abs((positions[0].left+positions[1].right)/2-160)).toBeLessThan(3);
 });
