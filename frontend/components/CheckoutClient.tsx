@@ -16,7 +16,7 @@ import type {StripeCheckoutStatus} from "@/lib/api";
 
 type StripeEmbedded = {mount:(element:HTMLElement)=>void;destroy:()=>void};
 type StripeBrowser = (key:string,options:{stripeAccount:string})=>{
-  initEmbeddedCheckout:(options:{clientSecret:string;onComplete:()=>void})=>Promise<StripeEmbedded>;
+  createEmbeddedCheckoutPage:(options:{fetchClientSecret:()=>Promise<string>;onComplete:()=>void})=>Promise<StripeEmbedded>;
 };
 declare global { interface Window {Stripe?:StripeBrowser} }
 
@@ -337,7 +337,7 @@ function PaidCheckout({event,guest,language,source,invite}:{
     let cancelled=false;let instance:StripeEmbedded|null=null;
     try{
       const stripe=window.Stripe(embedded.publishable_key,{stripeAccount:embedded.connected_account});
-      void stripe.initEmbeddedCheckout({clientSecret:embedded.client_secret,onComplete:()=>{
+      void stripe.createEmbeddedCheckoutPage({fetchClientSecret:async()=>embedded.client_secret,onComplete:()=>{
         setEmbedded(null);void refresh();
       }}).then(checkout=>{
         if(cancelled){checkout.destroy();return;}
@@ -374,10 +374,10 @@ function PaidCheckout({event,guest,language,source,invite}:{
         "У этого события другой организатор. Проверка Stripe относится только к конкретному продавцу, а не ко всем событиям.",
         "Tato akce patří jinému pořadateli. Ověření Stripe platí jen pro konkrétního prodejce, ne pro všechny akce.",
         "Ця подія належить іншому організатору. Перевірка Stripe діє лише для конкретного продавця, а не для всіх подій.")}</p>
-      <Link href="/checkout/2" className="button button-outline">{label("Open the verified seller's 10 CZK test checkout",
-        "Открыть тестовую оплату 10 CZK для проверенного организатора",
-        "Otevřít testovací platbu 10 CZK pro ověřeného pořadatele",
-        "Відкрити тестову оплату 10 CZK для перевіреного організатора")}</Link>
+      <Link href="/checkout/2" className="button button-outline">{label("Open the verified seller's 20 CZK test checkout",
+        "Открыть тестовую оплату 20 CZK для проверенного организатора",
+        "Otevřít testovací platbu 20 CZK pro ověřeného pořadatele",
+        "Відкрити тестову оплату 20 CZK для перевіреного організатора")}</Link>
     </div>}
     {!guest ? <>
       <p>{label("Sign in with a verified account to pay.","Войди в подтверждённый аккаунт для оплаты.","Pro platbu se přihlas k ověřenému účtu.","Увійди в підтверджений акаунт для оплати.")}</p>
