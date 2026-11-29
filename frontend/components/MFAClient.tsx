@@ -38,6 +38,13 @@ export function MFAClient(){
       .finally(()=>{if(active)setCheckingProfile(false);});
     return()=>{active=false;};
   },[]);
+  useEffect(()=>{
+    // The device section is loaded only after the signed-in MFA check completes.
+    // Follow the profile's deep link once its target actually exists.
+    if(status&&profile?.account.role==="organizer"&&window.location.hash==="#authenticator-devices"){
+      document.getElementById("authenticator-devices")?.scrollIntoView({block:"start"});
+    }
+  },[status,profile]);
   async function begin(e:FormEvent){
     e.preventDefault();setLoading(true);setError("");setNotice("");
     try{
@@ -70,12 +77,18 @@ export function MFAClient(){
     cs:"Tomuto účtu zatím nebyla přiřazena role organizátora ani hlavního administrátora. Hlavní administrátor musí v části Správa účtů udělit přístup po ověření e-mailu.",
     en:"This account does not yet have organizer or global administrator privileges. An existing global administrator must grant access in the admin dashboard, section Accounts, after your email is verified."
   }[language]||"Your account needs administrator approval before MFA enrollment.";
+  const deviceText={
+    en:{heading:"Additional 2FA devices",unsupported:"Adding another authenticator is not yet available on this server. Your existing authenticator still works.",verify:"First enter a fresh code from your existing authenticator in the verification form above. After verification, you can connect a second device.",added:"New authenticator connected. For security, verify your session again before using organizer tools.",removed:"Authenticator removed. For security, verify your session again before using organizer tools."},
+    cs:{heading:"Další zařízení 2FA",unsupported:"Přidání dalšího ověřovacího zařízení na tomto serveru zatím není dostupné. Vaše současná aplikace stále funguje.",verify:"Nejprve nahoře potvrďte nový kód z již připojené ověřovací aplikace. Potom můžete přidat druhé zařízení.",added:"Nové ověřovací zařízení bylo připojeno. Před použitím správy znovu ověřte relaci.",removed:"Ověřovací zařízení bylo odebráno. Před použitím správy znovu ověřte relaci."},
+    ru:{heading:"Дополнительные устройства 2FA",unsupported:"Добавление второго аутентификатора на сервере пока недоступно. Текущий аутентификатор продолжает работать.",verify:"Сначала введи новый код действующего аутентификатора в форме выше. После подтверждения можно будет добавить второй телефон.",added:"Аутентификатор подключён. Для безопасности подтверди 2FA ещё раз перед работой с панелью.",removed:"Аутентификатор отключён. Для безопасности подтверди 2FA ещё раз перед работой с панелью."},
+    uk:{heading:"Додаткові пристрої 2FA",unsupported:"Додавання ще одного автентифікатора на сервері поки недоступне. Поточний автентифікатор працює.",verify:"Спочатку введіть новий код з уже підключеного автентифікатора у формі вище. Після цього можна додати другий пристрій.",added:"Автентифікатор підключено. Для безпеки повторно підтвердьте 2FA перед роботою з панеллю.",removed:"Автентифікатор відключено. Для безпеки повторно підтвердьте 2FA перед роботою з панеллю."}
+  }[language];
   return <div className="app-shell"><AppHeader/><main className="page">
     <Link href="/profile" className="back-link">{tr("Back to profile")}</Link>
     <h1>{tr("Two-factor authentication")}</h1>
     <p className="form-note">{txt.intro}</p>
     {error&&<div className="state-card state-error" role="alert">{show(error)}</div>}
-    {notice&&<div className="success-banner">{show(notice)}</div>}
+    {notice&&<div className="success-banner" role="status">{notice==="device-added"?deviceText.added:notice==="device-removed"?deviceText.removed:show(notice)}</div>}
     {checkingProfile&&<div className="state-card" role="status">{txt.checking}</div>}
     {!checkingProfile&&profile&&!isPrivileged&&
       <section className="panel form-stack" role="status">
@@ -116,8 +129,17 @@ export function MFAClient(){
       </form>}
       {status.elevated&&<Link href="/admin" className="button button-primary">{tr("Open organizer dashboard")}</Link>}
     </section>}
-    {status?.organizer_devices_available&&status.enabled&&status.elevated&&role==="organizer"&&
-      <MFADeviceManager language={language} onChanged={async()=>setStatus(await getMFAStatus())}/>}
+    {status?.enabled&&role==="organizer"&&<div id="authenticator-devices">
+      {!status.organizer_devices_available?<section className="panel form-stack" role="status">
+        <h2>{deviceText.heading}</h2><p className="form-note">{deviceText.unsupported}</p>
+      </section>:!status.elevated?<section className="panel form-stack" role="status">
+        <h2>{deviceText.heading}</h2><p className="form-note">{deviceText.verify}</p>
+      </section>:<MFADeviceManager language={language} onChanged={async(action)=>{
+        setNotice(action==="added"?"device-added":"device-removed");
+        try{setStatus(await getMFAStatus());}
+        catch{setStatus(previous=>previous?{...previous,elevated:false}:previous);}
+      }}/>}
+    </div>}
     <p className="form-note">{txt.warning}</p>
   </main></div>;
 }
