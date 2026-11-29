@@ -1,9 +1,9 @@
 name: SEO production contracts
 on:
   pull_request:
-    branches: [release/tickettreat-production]
+    branches: [release/tickettreat-production, release/frontend-production]
   push:
-    branches: [release/tickettreat-production]
+    branches: [release/tickettreat-production, release/frontend-production]
   workflow_dispatch:
 permissions:
   contents: read
