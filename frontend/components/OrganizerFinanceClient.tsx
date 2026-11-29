@@ -473,7 +473,9 @@ export function OrganizerFinanceClient(){
       </section>}
       <section className="panel">
         <h2>{t.profile}</h2>
-        <p className="form-note">{profile?.verified?t.ready:t.unverified} · {t.stripe}: {profile?.stripe_connected?t.connected:t.disconnected}</p>
+        <p className="form-note">{profile?.verified?t.ready:QA_RELAXED_AUTH?
+          "QA / TEST: local billing review is pending, but sandbox purchases may proceed after Stripe verification.":
+          t.unverified} · {t.stripe}: {profile?.stripe_connected?t.connected:t.disconnected}</p>
         <form className="form-stack tt-finance-profile" onSubmit={e=>void saveProfile(e)}>
           <label>{t.name}<input required minLength={2} maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label>
           <label>{t.ico}<input required type="text" inputMode="numeric" pattern="[0-9]{8}" maxLength={8} value={ico} onChange={e=>setIco(e.target.value)}/></label>
