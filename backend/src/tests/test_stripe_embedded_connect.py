@@ -51,8 +51,16 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
             authorized = embedded_session(result, ACCOUNT, KEY)
             self.assertEqual(authorized["connected_account"], ACCOUNT)
             self.assertEqual(authorized["publishable_key"], KEY)
+            # Stripe's modern Checkout secret can contain long, opaque,
+            # JWT-style segments; don't reject Stripe's genuine response.
+            long_secret = SESSION + "_secret_" + "a" * 140 + "." + "b" * 140 + "." + "c" * 130
+            self.assertEqual(embedded_session(result | {"client_secret": long_secret},
+                                              ACCOUNT, KEY)["client_secret"], long_secret)
             for fake in (result | {"ui_mode": "hosted_page"},
                          result | {"ui_mode": "embedded"},
+                         result | {"client_secret": SESSION + "_secret_short"},
+                         result | {"client_secret": SESSION + "_secret_" + "x" * 25 + "\n"},
+                         result | {"client_secret": "cs_test_wrong12345678_secret_" + "x" * 25},
                          result | {"client_secret": "pi_secret_untrusted"},
                          result | {"livemode": True}):
                 with self.assertRaises(StripeSandboxError):
