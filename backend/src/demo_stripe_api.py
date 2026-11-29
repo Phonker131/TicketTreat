@@ -1,0 +1,379 @@
+# TICKETTREAT CRITICAL — OWNER REVIEW REQUIRED
+"""Stripe Connect Checkout. Signed webhooks are the *only* payment authority.
+
+No client-supplied amount, account, order status, or redirect destination.
+The Event row serializes capacity changes with free bookings and check-in.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import secrets
+from datetime import timedelta, timezone
+from decimal import Decimal
+
+from fastapi import Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_minor_units,
+                                  validate_paid_session, verified_refund_delta)
+from demo_stripe_provider import (account_ready, create_session, embedded_session,
+                                  mode, retrieve_charge, retrieve_session, signed_event)
+from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt,
+                                   active_hold_count, aware, expire_event_holds, public_status, utcnow)
+
+LOG = logging.getLogger("tickettreat.stripe")
+HOLD_MINUTES = 35  # Stripe Checkout expires_at is >= 30 minutes from creation.
+
+
+class CheckoutRequest(BaseModel):
+    language: str = Field(default="en", pattern=r"^(en|cs|ru|uk)$")
+    source: str = Field(default="direct", pattern=r"^[a-z0-9_-]{1,40}$")
+
+
+def _expected(row: StripeCheckoutAttempt, session_id: str = "") -> ExpectedCheckout:
+    return ExpectedCheckout(row.attempt_id, row.event_id, row.guest_id,
+                            row.owner_account_id, row.connected_account,
+                            row.amount_minor, row.currency, session_id or row.session_id or "")
+
+
+def _config_mode() -> str:
+    try:
+        return mode()
+    except StripeSandboxError as error:
+        LOG.warning("stripe_config_disabled reason=%s", error)
+        return "disabled"
+
+
+def _checkout_available(db: Session, event_id: int) -> bool:
+    """Display readiness only; POST still checks the provider every time."""
+    if _config_mode() == "disabled":
+        return False
+    from demo_finance import OrganizerFinanceProfile, OrganizerContractAcceptance, OrganizerContractVersion
+    from demo_roles import EventOwnership
+    ownership = db.get(EventOwnership, event_id)
+    profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id) if ownership else None
+    if not (profile and profile.stripe_account_id and profile.verified_at and
+            profile.charges_enabled and profile.payouts_enabled):
+        return False
+    current_contract = db.query(OrganizerContractVersion).filter(
+        OrganizerContractVersion.status == "published",
+        OrganizerContractVersion.published_at.is_not(None),
+    ).order_by(OrganizerContractVersion.published_at.desc(),
+               OrganizerContractVersion.id.desc()).first()
+    if current_contract is None:
+        return False
+    return db.query(OrganizerContractAcceptance.id).filter(
+        OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
+        OrganizerContractAcceptance.contract_id == current_contract.id,
+        OrganizerContractAcceptance.contract_sha256 == current_contract.sha256,
+    ).first() is not None
+
+
+def _process_refund(db: Session, main, signed: dict) -> dict:
+    """Record provider-confirmed cumulative refunds, revoke fully refunded QR."""
+    from demo_finance import FinanceLedgerEntry
+    obj = (signed.get("data") or {}).get("object")
+    charge_id = obj.get("id") if isinstance(obj, dict) else None
+    pi = obj.get("payment_intent") if isinstance(obj, dict) else None
+    if not isinstance(charge_id, str) or not isinstance(pi, str):
+        raise HTTPException(400, "invalid_charge_refund_event")
+    row = db.query(StripeCheckoutAttempt).filter(
+        StripeCheckoutAttempt.payment_intent_id == pi,
+        StripeCheckoutAttempt.connected_account == signed["account"],
+    ).first()
+    if row is None or row.status not in {"paid", "refunded", "needs_review"}:
+        # Provider can deliver refund before the payment Session webhook.
+        # A non-2xx response allows Stripe to retry after the sale is recorded.
+        raise HTTPException(409, "payment_not_yet_reconciled")
+    charge = retrieve_charge(row.connected_account, charge_id)
+    db.query(main.Event).filter(main.Event.id == row.event_id).with_for_update().first()
+    db.refresh(row)
+    if db.get(StripeWebhookReceipt, signed["id"]):
+        return {"received": True, "duplicate": True}
+    refund_rows = db.query(FinanceLedgerEntry.amount_minor).filter(
+        FinanceLedgerEntry.source == "stripe",
+        FinanceLedgerEntry.owner_account_id == row.owner_account_id,
+        FinanceLedgerEntry.event_id == row.event_id,
+        FinanceLedgerEntry.category == "refund",
+        FinanceLedgerEntry.source_key.like("charge:" + charge_id + ":%"),
+    ).all()
+    previous_refunded = -sum(record.amount_minor for record in refund_rows)
+    try:
+        delta, fully_refunded = verified_refund_delta(
+            charge, charge_id=charge_id, payment_intent_id=pi,
+            expected=_expected(row), previous_refunded=previous_refunded,
+            livemode=mode() == "live")
+    except StripeSandboxError:
+        raise HTTPException(400, "refund_not_verified") from None
+    if delta:
+        total = previous_refunded + delta
+        db.add(FinanceLedgerEntry(
+            owner_account_id=row.owner_account_id, event_id=row.event_id,
+            category="refund", amount_minor=-delta,
+            currency=row.currency, source="stripe",
+            source_key=f"charge:{charge_id}:{total}",
+            order_reference=row.attempt_id, verified_tax_minor=None,
+            occurred_at=utcnow(),
+        ))
+    if fully_refunded:
+        row.status = "refunded"
+        ticket = db.query(main.DemoTicket).filter(
+            main.DemoTicket.stripe_attempt_id == row.attempt_id,
+        ).first()
+        if ticket and ticket.ticket_status == "active":
+            ticket.ticket_status = "cancelled"
+            ticket.payment_status = "refunded"
+            ticket.cancelled_at = utcnow()
+    db.add(StripeWebhookReceipt(stripe_event_id=signed["id"],
+                                attempt_id=row.attempt_id, event_type="charge.refunded"))
+    db.commit()
+    return {"received": True}
+
+
+def install_stripe_api(app, get_db, main, guest_for) -> None:
+    @app.get("/demo/me/events/{event_id}/stripe-checkout")
+    def status(event_id: int, guest=Depends(guest_for), db: Session = Depends(get_db)):
+        row = (db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.event_id == event_id,
+            StripeCheckoutAttempt.guest_id == guest.id,
+        ).order_by(StripeCheckoutAttempt.created_at.desc()).first())
+        data = public_status(row)
+        data["available"] = _checkout_available(db, event_id)
+        return data
+
+    @app.post("/demo/me/events/{event_id}/stripe-checkout", status_code=201)
+    def checkout(event_id: int, payload: CheckoutRequest,
+                 x_event_invite: str | None = Header(default=None),
+                 guest=Depends(guest_for), db: Session = Depends(get_db)):
+        from demo_event_access import require_invite
+        from demo_publication import require_published
+        from demo_pilot_ops import booking_cutoff_reached
+        from demo_roles import EventOwnership
+        from demo_finance import OrganizerFinanceProfile
+
+        if _config_mode() == "disabled":
+            raise HTTPException(409, "stripe_checkout_disabled")
+        event = db.query(main.Event).filter(main.Event.id == event_id).with_for_update().first()
+        if event is None:
+            raise HTTPException(404, "event_not_found")
+        require_published(db, event_id)
+        require_invite(db, event_id, x_event_invite)
+        if (event.is_cancelled or event.starts_at is None or main.event_has_started(event)
+                or booking_cutoff_reached(db, event)):
+            raise HTTPException(409, "event_registration_closed")
+        # Do not offer a payment that cannot finish before the event starts.
+        now = utcnow()
+        starts = main.normalize_event_datetime(event.starts_at).astimezone(timezone.utc)
+        if starts <= now + timedelta(minutes=HOLD_MINUTES + 2):
+            raise HTTPException(409, "checkout_too_close_to_start")
+        if main.price_decimal(event.price) <= 0:
+            raise HTTPException(409, "free_checkout_required")
+        try:
+            minor = exact_minor_units(event.price, event.currency)
+        except StripeSandboxError:
+            raise HTTPException(409, "invalid_event_price") from None
+        if not _checkout_available(db, event_id):
+            raise HTTPException(409, "organizer_stripe_unavailable")
+        owner = db.get(EventOwnership, event_id)
+        profile = db.get(OrganizerFinanceProfile, owner.owner_account_id)
+        if db.query(main.DemoTicket).filter(main.DemoTicket.event_id == event_id,
+                                            main.DemoTicket.guest_id == guest.id,
+                                            main.DemoTicket.ticket_status == "active").first():
+            raise HTTPException(409, "already_registered")
+        if main.telegram_guest_has_bot_registration(db, guest, event_id):
+            raise HTTPException(409, "already_registered_via_bot")
+        # One live attempt per guest/event. A second call reuses the same
+        # idempotency key; it cannot create a new charge for an existing hold.
+        expire_event_holds(db, event_id)
+        row = db.query(StripeCheckoutAttempt).filter(
+            StripeCheckoutAttempt.event_id == event_id,
+            StripeCheckoutAttempt.guest_id == guest.id,
+            StripeCheckoutAttempt.status.in_(("creating", "open", "paid", "needs_review")),
+        ).order_by(StripeCheckoutAttempt.created_at.desc()).first()
+        if row and row.status in {"paid", "needs_review"}:
+            raise HTTPException(409, "payment_already_processed")
+        if row and (row.amount_minor != minor or row.currency != event.currency or
+                    row.connected_account != profile.stripe_account_id):
+            # An event was edited while a Checkout Session was held. Keeping
+            # the previous immutable price avoids a client-facing bait/switch.
+            raise HTTPException(409, "checkout_price_or_seller_changed")
+        if row is None:
+            from demo_waitlist_offers import offer_count
+            active = main.get_registered_count(db, event_id)
+            if (event.max_participants is not None and
+                    active + offer_count(db, event_id, guest_id=guest.id) >= event.max_participants):
+                raise HTTPException(409, "event_full")
+            row = StripeCheckoutAttempt(
+                attempt_id=secrets.token_hex(16), event_id=event_id,
+                guest_id=guest.id, owner_account_id=owner.owner_account_id,
+                connected_account=profile.stripe_account_id,
+                amount_minor=minor, currency=event.currency,
+                status="creating", source=payload.source,
+                language=payload.language, created_at=now,
+                expires_at=now + timedelta(minutes=HOLD_MINUTES),
+            )
+            db.add(row)
+        elif row.status == "open" and row.session_id:
+            if aware(row.expires_at) > utcnow():
+                try:
+                    session = retrieve_session(_expected(row))
+                    reused = embedded_session(session, row.connected_account)
+                except StripeSandboxError:
+                    raise HTTPException(503, "stripe_checkout_not_available") from None
+                return {"status": "open", **{key: reused[key] for key in
+                        ("client_secret", "connected_account", "publishable_key")},
+                        "expires_at": aware(row.expires_at).isoformat()}
+        db.commit()
+
+        # Outside transaction; payment provider network time is not held under
+        # a database lock. Existing attempts remain reserved on timeouts.
+        try:
+            if not account_ready(row.connected_account):
+                raise StripeSandboxError("connected_account_not_ready")
+            result = create_session(_expected(row), title=event.title,
+                                    web_origin=os.getenv("STRIPE_PUBLIC_WEB_ORIGIN", ""),
+                                    expires_at=int(aware(row.expires_at).timestamp()))
+        except StripeSandboxError as error:
+            LOG.warning("checkout_not_created event=%s reason=%s", event_id, error)
+            raise HTTPException(503, "stripe_checkout_not_available") from None
+        # A signed webhook can complete while the browser request is in flight.
+        db.query(main.Event).filter(main.Event.id == event_id).with_for_update().first()
+        db.refresh(row)
+        if row.session_id and row.session_id != result["id"]:
+            raise HTTPException(409, "checkout_session_conflict")
+        if row.status in {"creating", "open"}:
+            row.session_id = result["id"]
+            # Never persist the Checkout client_secret. It can be retrieved
+            # from Stripe only for this authenticated buyer's existing hold.
+            row.status = "open"
+            db.commit()
+        return {"status": row.status,
+                **{key: result[key] for key in ("client_secret", "connected_account", "publishable_key")},
+                "expires_at": aware(row.expires_at).isoformat()}
+
+    @app.post("/demo/stripe/connect/webhook", status_code=200)
+    async def webhook(request: Request, response: Response, db: Session = Depends(get_db)):
+        # Never authenticate Stripe webhooks via browser/guest session.
+        if _config_mode() == "disabled":
+            raise HTTPException(404, "not_found")
+        raw = await request.body()
+        try:
+            signed = signed_event(raw, request.headers.get("stripe-signature", ""))
+        except StripeSandboxError:
+            raise HTTPException(400, "invalid_stripe_signature") from None
+        response.headers["Cache-Control"] = "no-store"
+        event_type = signed.get("type")
+        if event_type == "charge.refunded":
+            return _process_refund(db, main, signed)
+        if event_type not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
+            # Explicitly ignore; other types need separately reviewed refund/
+            # dispute accounting and must not silently change ticket status.
+            return {"received": True, "ignored": True}
+        obj = (signed.get("data") or {}).get("object")
+        if not isinstance(obj, dict):
+            raise HTTPException(400, "invalid_checkout_event")
+        attempt_id, session_id = obj.get("client_reference_id"), obj.get("id")
+        if (not isinstance(attempt_id, str) or len(attempt_id) != 32 or
+                not isinstance(session_id, str)):
+            raise HTTPException(400, "invalid_checkout_event")
+        row = db.get(StripeCheckoutAttempt, attempt_id)
+        if row is None or row.connected_account != signed["account"]:
+            # A Connect account may belong to other services/events. A signed
+            # but unknown payment is never attached to a guessed reservation.
+            raise HTTPException(400, "unknown_checkout_attempt")
+        if db.get(StripeWebhookReceipt, signed["id"]):
+            return {"received": True, "duplicate": True}
+        if row.session_id and row.session_id != session_id:
+            raise HTTPException(400, "checkout_session_mismatch")
+        expected = _expected(row, session_id)
+        try:
+            session = retrieve_session(expected)
+            validate_paid_session(signed, session, expected, livemode=mode() == "live")
+        except StripeSandboxError as error:
+            LOG.warning("stripe_reconcile_failed attempt=%s reason=%s", attempt_id, error)
+            # Stripe retries; no QR, ledger, or ack for unverifiable evidence.
+            raise HTTPException(400, "checkout_not_verified") from None
+        event = db.query(main.Event).filter(main.Event.id == row.event_id).with_for_update().first()
+        db.refresh(row)
+        if db.get(StripeWebhookReceipt, signed["id"]):
+            return {"received": True, "duplicate": True}
+        if row.session_id and row.session_id != session_id:
+            raise HTTPException(400, "checkout_session_mismatch")
+        row.session_id = session_id
+        row.payment_intent_id = session["payment_intent"]
+        if row.status != "paid":
+            from demo_finance import FinanceLedgerEntry
+            if not db.query(FinanceLedgerEntry.id).filter(
+                FinanceLedgerEntry.source == "stripe",
+                FinanceLedgerEntry.source_key == "session:" + session_id,
+            ).first():
+                db.add(FinanceLedgerEntry(
+                    owner_account_id=row.owner_account_id, event_id=row.event_id,
+                    category="sale", amount_minor=row.amount_minor,
+                    currency=row.currency, source="stripe",
+                    source_key="session:" + session_id,
+                    order_reference=row.attempt_id, verified_tax_minor=None,
+                    occurred_at=utcnow(),
+                ))
+            existing = db.query(main.DemoTicket).filter(
+                main.DemoTicket.event_id == row.event_id,
+                main.DemoTicket.guest_id == row.guest_id,
+            ).first()
+            from demo_roles import EventOwnership
+            current_owner = db.get(EventOwnership, row.event_id)
+            try:
+                unchanged_price = bool(event and event.currency == row.currency and
+                                       exact_minor_units(event.price, event.currency) == row.amount_minor)
+            except StripeSandboxError:
+                unchanged_price = False
+            occupying = row.status in {"creating", "open"} and aware(row.expires_at) > utcnow()
+            already_full = (event is None or event.max_participants is not None and
+                            main.get_registered_count(db, row.event_id) - int(occupying) >= event.max_participants)
+            reason = ("event_unavailable" if not event or event.is_cancelled or main.event_has_started(event)
+                      else "hold_expired" if not occupying
+                      else "seller_changed" if not current_owner or current_owner.owner_account_id != row.owner_account_id
+                      else "price_changed" if not unchanged_price
+                      else "existing_ticket" if existing and existing.ticket_status == "active"
+                      else "event_full" if already_full else "")
+            if reason:
+                # Money was *actually* collected. Keep immutable sale evidence;
+                # never issue a ticket or claim an automatic refund occurred.
+                row.status = "needs_review"
+                row.review_reason = reason
+                LOG.error("stripe_paid_needs_review attempt=%s reason=%s", attempt_id, reason)
+            else:
+                from demo_email import queue_email, queue_event_reminder
+                ticket = existing or main.DemoTicket(
+                    event_id=row.event_id, guest_id=row.guest_id,
+                    qr_token=secrets.token_urlsafe(32))
+                if existing is None:
+                    db.add(ticket)
+                else:
+                    ticket.qr_token = secrets.token_urlsafe(32)
+                ticket.ticket_status = "active"
+                ticket.payment_status = "paid"
+                ticket.payment_provider = "stripe_connect"
+                ticket.stripe_attempt_id = row.attempt_id
+                ticket.payment_amount = str(Decimal(row.amount_minor) / 100)
+                ticket.currency = row.currency
+                ticket.checked_in_at = None
+                ticket.cancelled_at = None
+                ticket.acquisition_source = row.source
+                db.flush()
+                guest = db.get(main.DemoGuest, row.guest_id)
+                queue_email(db, kind="ticket",
+                            event_key=f"ticket:{ticket.id}:issue:{hashlib.sha256(ticket.qr_token.encode()).hexdigest()[:20]}",
+                            recipient=guest.email if guest else None,
+                            guest_id=row.guest_id, ticket_id=ticket.id, language=row.language)
+                if guest:
+                    queue_event_reminder(db, event=event, guest=guest, ticket=ticket,
+                                         language=row.language)
+                row.status = "paid"
+                row.paid_at = utcnow()
+        db.add(StripeWebhookReceipt(stripe_event_id=signed["id"],
+                                    attempt_id=row.attempt_id, event_type=event_type))
+        db.commit()
+        return {"received": True}

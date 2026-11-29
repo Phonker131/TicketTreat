@@ -3,12 +3,14 @@
 import Link from "next/link";
 import {FormEvent,useCallback,useEffect,useState} from "react";
 import {AppHeader} from "@/components/AppHeader";
+import {OrganizerStripeDashboard,OrganizerStripeSetup} from "@/components/OrganizerStripeDashboard";
 import {useLanguage} from "@/components/LanguageProvider";
 import {
   acceptFinanceContract,getFinanceContract,getFinanceDocuments,getFinanceEntries,
   getFinanceExport,getFinanceProfile,getFinanceSummary,getFinanceUnlockStatus,
   unlockFinances,updateFinanceProfile,getFinanceExpenses,getFinanceExpenseEvents,
   createFinanceExpense,reverseFinanceExpense,exportFinanceExpenses,
+  refreshStripeOrganizerCapabilities,
   type FinanceContract,type FinanceEntry,type FinanceProfile,type FinanceSummary,
   type FinanceExpense,type FinanceExpenseInput,
 } from "@/lib/api";
@@ -334,6 +336,18 @@ export function OrganizerFinanceClient(){
       <Link href="/security/mfa">MFA →</Link>
     </form>}
     {unlocked&&summary&&<div className="tt-finance-sections">
+      {profile?.stripe_connected&&<OrganizerStripeDashboard language={language}/>}
+      {profile?.stripe_connected&&<div className="panel form-stack">
+        <p className="form-note">{language==="cs"?
+          "Po dokončení ověření u Stripe aktualizujte stav plateb. Smlouva a ověření fakturačních údajů musí být také dokončeny.":
+          "After Stripe verifies your account, refresh payment status. Organizer agreement and local billing verification must also be completed."}</p>
+        <button type="button" className="button button-outline" disabled={saving} onClick={()=>{
+          setSaving(true);setError("");refreshStripeOrganizerCapabilities().then(()=>load())
+            .catch(()=>setError(t.error)).finally(()=>setSaving(false));
+        }}>{language==="cs"?"Aktualizovat stav Stripe":"Refresh Stripe readiness"}</button>
+      </div>}
+      {!profile?.stripe_connected&&profile?.legal_name&&profile?.ico&&
+        <OrganizerStripeSetup language={language} onConnected={()=>void load()}/>}
       <div className="tt-finance-controls panel">
         <label>{t.month}<input type="month" min="2026-01" max="2100-12" value={month} onChange={e=>setMonth(e.target.value)}/></label>
         <label>{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value as "CZK"|"EUR")}>

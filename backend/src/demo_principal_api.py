@@ -78,6 +78,8 @@ def install_principal_api(app,get_db,main):
 
     from demo_loyalty import install_loyalty_api
     install_loyalty_api(app, get_db, main, guest_for)
+    from demo_stripe_api import install_stripe_api
+    install_stripe_api(app, get_db, main, guest_for)
 
     @app.get("/demo/me/attendance")
     def own_attendance(guest=Depends(guest_for), db:Session=Depends(get_db)):

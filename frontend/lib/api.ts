@@ -575,6 +575,33 @@ export function requestPaidReservation(eventId:number,language:"en"|"cs"|"ru"|"u
 export function getOwnPaidReservation(eventId:number):Promise<PaidReservationStatus>{
   return request(`/demo/me/events/${eventId}/paid-reservations`);
 }
+export type StripeCheckoutStatus = {
+  status:"not_started"|"creating"|"open"|"paid"|"refunded"|"expired"|"failed"|"needs_review";
+  expires_at:string|null;
+  ticket_id:number|null;
+  available:boolean;
+};
+export function getStripeCheckoutStatus(eventId:number):Promise<StripeCheckoutStatus>{
+  return request(`/demo/me/events/${eventId}/stripe-checkout`);
+}
+export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null):
+  Promise<{status:string;client_secret:string;connected_account:string;publishable_key:string;expires_at:string}>{
+  return request(`/demo/me/events/${eventId}/stripe-checkout`,{
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
+  });
+}
+export function createStripeOrganizerSession():Promise<{client_secret:string;publishable_key:string}>{
+  return request("/demo/manage/finance/stripe-embedded-session",{method:"POST",body:"{}"});
+}
+export function createStripeOrganizerAccount(data:{country:"CZ";entity_type:"individual"|"company";
+  dashboard:"express"|"full";mfa_code:string}):Promise<{connected:boolean;onboarding_required:boolean}>{
+  return request("/demo/manage/finance/stripe-connect",{
+    method:"POST",body:JSON.stringify(data),
+  });
+}
+export function refreshStripeOrganizerCapabilities():Promise<{stripe_ready:boolean;legal_details_verified:boolean}>{
+  return request("/demo/manage/finance/stripe-refresh",{method:"POST",body:"{}"});
+}
 export function getManagePaidReservations(token:string,eventId:number):Promise<{reservations:PaidReservation[]}>{
   return request(`/demo/manage/events/${eventId}/paid-reservations`,{headers:accountHeaders(token)});
 }

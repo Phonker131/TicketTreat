@@ -1101,3 +1101,9 @@ input:focus, textarea:focus, select:focus {
 .loyalty-benefit{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:10px 0;border-top:1px solid #e5dce8;flex-wrap:wrap}
 .loyalty-benefit .status{white-space:nowrap}
 .loyalty-explanation{margin-top:22px}
+/* Stripe's own PCI-scoped iframes sit inside TicketTreat's authenticated UI. */
+.tt-stripe-embedded {width:100%; min-width:0; display:grid; gap:1rem;}
+.tt-stripe-embedded > div {min-height:400px;}
+.tt-organizer-stripe {min-width:0;}
+.tt-stripe-nav {display:flex; flex-wrap:wrap; gap:.5rem;}
+.tt-stripe-dashboard-content {min-width:0; min-height:360px;}
