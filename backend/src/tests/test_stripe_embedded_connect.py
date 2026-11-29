@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from demo_stripe_provider import (create_merchant_account, embedded_session,
+from demo_stripe_provider import (_request, create_merchant_account, embedded_session,
                                   publishable_key)
 from demo_stripe_sandbox import ExpectedCheckout, StripeSandboxError, checkout_form
 
@@ -18,6 +18,19 @@ PLAN = ExpectedCheckout("a" * 32, 3, 8, OWNER, ACCOUNT, 24000, "CZK", SESSION)
 
 
 class StripeEmbeddedConnectTests(unittest.TestCase):
+    def test_v2_include_query_is_sent_to_provider_not_request_body(self):
+        with patch.dict(os.environ, {"APP_ENV": "staging", "STRIPE_CHECKOUT_MODE": "test",
+                                     "STRIPE_SANDBOX_ENABLED": "true",
+                                     "STRIPE_TEST_SECRET_KEY": "rk_test_" + "a" * 30}), \
+             patch("demo_stripe_provider.requests.request") as send:
+            send.return_value = SimpleNamespace(raise_for_status=lambda: None,
+                                                json=lambda: {"id": ACCOUNT})
+            self.assertEqual(_request("GET", "/v2/core/accounts/" + ACCOUNT,
+                                      params={"include[]": "configuration.merchant"})["id"], ACCOUNT)
+            self.assertEqual(send.call_args.kwargs["params"],
+                             {"include[]": "configuration.merchant"})
+            self.assertIsNone(send.call_args.kwargs["data"])
+
     def test_on_site_payment_form_is_direct_charge_without_platform_fee(self):
         form = checkout_form(PLAN, "Concert", "https://tickettreat.eu", embedded=True)
         self.assertEqual(form["ui_mode"], "embedded")

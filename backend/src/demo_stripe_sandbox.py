@@ -75,7 +75,7 @@ def _test_secret() -> str:
     if os.getenv("STRIPE_SANDBOX_ENABLED", "").strip().lower() != "true":
         raise StripeSandboxError("stripe_sandbox_disabled")
     secret = os.getenv("STRIPE_TEST_SECRET_KEY", "").strip()
-    if not secret.startswith("sk_test_") or len(secret) < 20:
+    if not secret.startswith(("sk_test_", "rk_test_")) or len(secret) < 20:
         raise StripeSandboxError("stripe_test_credentials_missing")
     return secret
 

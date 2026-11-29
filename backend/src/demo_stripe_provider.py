@@ -54,7 +54,8 @@ def publishable_key() -> str:
 
 
 def _request(verb: str, path: str, *, account: str | None = None,
-             data: dict | None = None, idempotency_key: str | None = None) -> dict:
+             data: dict | None = None, params: dict | None = None,
+             idempotency_key: str | None = None) -> dict:
     headers = {"Authorization": f"Bearer {_secret()}"}
     if path.startswith("/v2/") or path == "/v1/checkout/sessions":
         headers["Stripe-Version"] = "2026-11-18.endive"
@@ -64,7 +65,7 @@ def _request(verb: str, path: str, *, account: str | None = None,
         headers["Idempotency-Key"] = idempotency_key
     try:
         response = requests.request(verb, "https://api.stripe.com" + path,
-                                    headers=headers, data=data, timeout=12)
+                                    headers=headers, params=params, data=data, timeout=12)
         response.raise_for_status()
         result = response.json()
     except (requests.RequestException, ValueError):
@@ -121,7 +122,10 @@ def account_ready(connected_account: str) -> bool:
     if not isinstance(connected_account, str) or not connected_account.startswith("acct_"):
         return False
     try:
-        result = _request("GET", "/v2/core/accounts/" + connected_account)
+        # Accounts v2 omits configuration unless explicitly requested. Without
+        # include, every merchant appears unready even after Stripe KYC passes.
+        result = _request("GET", "/v2/core/accounts/" + connected_account,
+                          params={"include[]": "configuration.merchant"})
     except StripeSandboxError:
         return False
     merchant = (result.get("configuration") or {}).get("merchant") or {}
