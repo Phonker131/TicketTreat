@@ -5,6 +5,7 @@ import {AppHeader} from "@/components/AppHeader";
 import {useLanguage} from "@/components/LanguageProvider";
 import {userFacingError} from "@/lib/user-facing-errors";
 import {adminTranslate} from "@/lib/admin-i18n";
+import {MFADeviceManager} from "@/components/MFADeviceManager";
 import {getMFAStatus,getWebProfile,startMFA,confirmMFA,elevateMFA,type MFAStatus,type MFAStart} from "@/lib/api";
 import type {WebProfile} from "@/lib/types";
 import {getWebToken} from "@/lib/session";
@@ -53,7 +54,7 @@ export function MFAClient(){
     e.preventDefault();setLoading(true);setError("");
     try{
       const response=setup?await confirmMFA(code):await elevateMFA(code);
-      setStatus(response);setSetup(null);setCode("");
+      setStatus(previous=>({...previous,...response}));setSetup(null);setCode("");
       setNotice("msg:verified");
     }catch(e){setError(e instanceof Error?e.message:String(e));}
     finally{setLoading(false);}
@@ -115,6 +116,8 @@ export function MFAClient(){
       </form>}
       {status.elevated&&<Link href="/admin" className="button button-primary">{tr("Open organizer dashboard")}</Link>}
     </section>}
+    {status?.organizer_devices_available&&status.enabled&&status.elevated&&role==="organizer"&&
+      <MFADeviceManager language={language} onChanged={async()=>setStatus(await getMFAStatus())}/>}
     <p className="form-note">{txt.warning}</p>
   </main></div>;
 }
