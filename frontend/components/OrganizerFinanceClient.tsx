@@ -18,6 +18,12 @@ import {
 } from "@/lib/api";
 import type {LanguageCode} from "@/lib/types";
 
+// Compiled only into the isolated Railway QA web build. The API independently
+// checks the exact QA project/environment before accepting this test mode.
+const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
+const qaCode=(code:string)=>QA_RELAXED_AUTH?"000000":code;
+const needsCode=(code:string)=>!QA_RELAXED_AUTH&&code.length!==6;
+
 const WORDS:Record<LanguageCode,Record<string,string>>={
   cs:{
     title:"Finance a elektronické smlouvy",intro:"Přehled ověřených platebních záznamů pořadatele. Rezervace nejsou prodeje ani daňové doklady.",
@@ -260,7 +266,7 @@ export function OrganizerFinanceClient(){
   async function unlock(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setSaving(true);setError("");
     try{
-      const result=await unlockFinances(unlockCode);
+      const result=await unlockFinances(qaCode(unlockCode));
       setUnlockCode("");setUnlockExpiresAt(result.expires_at);setUnlocked(true);
     }catch{setError(t.error);}
     finally{setSaving(false);}
@@ -270,24 +276,24 @@ export function OrganizerFinanceClient(){
     event.preventDefault();setSaving(true);setError("");setNotice("");
     try{
       const updated=await updateFinanceProfile({legal_name:name.trim(),ico:ico.trim(),
-        dic:dic.trim()||null,vat_status:vat,mfa_code:profileCode});
+        dic:dic.trim()||null,vat_status:vat,mfa_code:qaCode(profileCode)});
       setProfileCode("");
       setProfile(updated);setNotice(t.saved);
     }catch{setError(t.error);}
     finally{setSaving(false);}
   }
   async function accept(){
-    if(!agreed||!contract?.contract||contractCode.length!==6)return;
+    if(!agreed||!contract?.contract||needsCode(contractCode))return;
     setSaving(true);setError("");setNotice("");
-    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,contractCode);
+    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,qaCode(contractCode));
       setContractCode("");setAgreed(false);await load();}
     catch{setError(t.error);}
     finally{setSaving(false);}
   }
   async function download(){
     setError("");
-    if(exportCode.length!==6)return;
-    try{const result=await getFinanceExport(month,currency,exportCode);
+    if(needsCode(exportCode))return;
+    try{const result=await getFinanceExport(month,currency,qaCode(exportCode));
       setExportCode("");csvDownload(result.filename,result.csv);}
     catch{setError(t.error);}
   }
@@ -300,7 +306,7 @@ export function OrganizerFinanceClient(){
       await createFinanceExpense({expense_date:expenseDate,category:expenseCategory,
         amount_minor:amountMinor,currency,event_id:expenseEventId?Number(expenseEventId):null,
         supplier:expenseSupplier.trim()||null,reference:expenseReference.trim()||null,
-        note:expenseNote.trim()||null,mfa_code:expenseCode});
+        note:expenseNote.trim()||null,mfa_code:qaCode(expenseCode)});
       setExpenseCode("");setExpenseAmount("");setExpenseSupplier("");
       setExpenseReference("");setExpenseNote("");setNotice(x.success);
       await load();
@@ -308,28 +314,28 @@ export function OrganizerFinanceClient(){
     finally{setSaving(false);}
   }
   async function reverseExpense(){
-    if(reverseId===null||reverseCode.length!==6||reverseReason.trim().length<4)return;
+    if(reverseId===null||needsCode(reverseCode)||reverseReason.trim().length<4)return;
     setSaving(true);setError("");setNotice("");
     try{
-      await reverseFinanceExpense(reverseId,reverseReason.trim(),reverseCode);
+      await reverseFinanceExpense(reverseId,reverseReason.trim(),qaCode(reverseCode));
       setReverseId(null);setReverseReason("");setReverseCode("");
       setNotice(x.reversed);await load();
     }catch{setError(t.error);}
     finally{setSaving(false);}
   }
   async function downloadExpenses(){
-    if(expenseExportCode.length!==6)return;
+    if(needsCode(expenseExportCode))return;
     setError("");
     try{
-      const result=await exportFinanceExpenses(month,currency,expenseExportCode);
+      const result=await exportFinanceExpenses(month,currency,qaCode(expenseExportCode));
       setExpenseExportCode("");csvDownload(result.filename,result.csv);
     }catch{setError(t.error);}
   }
   async function generateDocument(){
-    if(documentCode.length!==6)return;
+    if(needsCode(documentCode))return;
     setSaving(true);setError("");setNotice("");
     try{
-      await generateFinanceAccountingPacket(month,currency,documentCode);
+      await generateFinanceAccountingPacket(month,currency,qaCode(documentCode));
       setDocumentCode("");await load();
     }catch{setError(t.error);}finally{setSaving(false);}
   }
@@ -356,15 +362,16 @@ export function OrganizerFinanceClient(){
       <div><h1>{t.title}</h1><p className="form-note">{t.intro}</p></div>
       {unlocked&&<button className="button button-outline" type="button" onClick={()=>void load()} disabled={loading}>{t.reload}</button>}
     </div>
-    {error&&<div className="state-card state-error" role="alert">{error} <Link href="/security/mfa">MFA →</Link></div>}
+    {error&&<div className="state-card state-error" role="alert">{error} {!QA_RELAXED_AUTH&&<Link href="/security/mfa">MFA →</Link>}</div>}
+    {QA_RELAXED_AUTH&&<p className="state-card" role="status">QA / TEST — email and 2FA checks are relaxed for sandbox testing only. Password login is still required. No live payments.</p>}
     {notice&&<div className="state-card" role="status">{notice}</div>}
     {loading&&!summary&&<div className="state-card">{t.loading}</div>}
     {!loading&&!unlocked&&<form className="panel form-stack tt-finance-unlock" onSubmit={e=>void unlock(e)}>
       <h2>{t.unlockTitle}</h2><p className="form-note">{t.unlockText}</p>
-      <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-        autoComplete="one-time-code" value={unlockCode} onChange={e=>setUnlockCode(e.target.value.replace(/\D/g,""))}/></label>
-      <button type="submit" className="button button-primary" disabled={saving||unlockCode.length!==6}>{t.unlock}</button>
-      <Link href="/security/mfa">MFA →</Link>
+      {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+        autoComplete="one-time-code" value={unlockCode} onChange={e=>setUnlockCode(e.target.value.replace(/\D/g,""))}/></label>}
+      <button type="submit" className="button button-primary" disabled={saving||needsCode(unlockCode)}>{t.unlock}</button>
+      {!QA_RELAXED_AUTH&&<Link href="/security/mfa">MFA →</Link>}
     </form>}
     {unlocked&&summary&&<div className="tt-finance-sections">
       {profile?.stripe_connected&&<OrganizerStripeDashboard language={language}/>}
@@ -384,11 +391,11 @@ export function OrganizerFinanceClient(){
         <label>{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value as "CZK"|"EUR")}>
           <option value="CZK">CZK</option><option value="EUR">EUR</option>
         </select></label>
-        <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-          autoComplete="one-time-code" value={exportCode} onChange={e=>setExportCode(e.target.value.replace(/\D/g,""))}/></label>
-        <button type="button" className="button button-primary" disabled={loading||exportCode.length!==6} onClick={()=>void download()}>{t.export}</button>
+        {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+          autoComplete="one-time-code" value={exportCode} onChange={e=>setExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+        <button type="button" className="button button-primary" disabled={loading||needsCode(exportCode)} onClick={()=>void download()}>{t.export}</button>
       </div>
-      <p className="form-note">{t.otpNote}</p>
+      {!QA_RELAXED_AUTH&&<p className="form-note">{t.otpNote}</p>}
       <div className="tt-finance-grid">{metrics.map(([label,value])=>
         <div className="stat-card" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {s?.entry_count===0&&<div className="state-card">{t.noSales}</div>}
@@ -397,12 +404,12 @@ export function OrganizerFinanceClient(){
         <h2>{language==="cs"?"Účetní přehled za měsíc":"Monthly accounting overview"}</h2>
         <p className="form-note">{accounting.notice}</p>
         <div className="form-stack">
-          <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
             autoComplete="one-time-code" value={accountingExportCode}
-            onChange={e=>setAccountingExportCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="button" className="button button-outline" disabled={saving||accountingExportCode.length!==6}
+            onChange={e=>setAccountingExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={saving||needsCode(accountingExportCode)}
             onClick={()=>{setSaving(true);setError("");
-              exportFinanceAccounting(month,currency,accountingExportCode)
+              exportFinanceAccounting(month,currency,qaCode(accountingExportCode))
                 .then(result=>{csvDownload(result.filename,result.csv);setAccountingExportCode("");})
                 .catch(()=>setError(t.error)).finally(()=>setSaving(false));}}>
             {language==="cs"?"Stáhnout účetní podklady (CSV)":"Download accountant's CSV evidence"}
@@ -439,12 +446,12 @@ export function OrganizerFinanceClient(){
           <p className="form-note">{accounting.stripe_statement.notice}</p>
         </>:<p className="form-note">{accounting.stripe_statement.notice}</p>}
         {profile?.stripe_connected&&<div className="form-stack">
-          <label>{t.otp}<input type="text" inputMode="numeric" maxLength={6} pattern="[0-9]{6}"
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" maxLength={6} pattern="[0-9]{6}"
             autoComplete="one-time-code" value={statementCode}
-            onChange={e=>setStatementCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button className="button button-outline" type="button" disabled={saving||statementCode.length!==6}
+            onChange={e=>setStatementCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button className="button button-outline" type="button" disabled={saving||needsCode(statementCode)}
             onClick={()=>{setSaving(true);setError("");
-              refreshFinanceStripeStatement(month,currency,statementCode)
+              refreshFinanceStripeStatement(month,currency,qaCode(statementCode))
                 .then(()=>{setStatementCode("");return load();})
                 .catch(()=>setError(t.error)).finally(()=>setSaving(false));}}>
             {language==="cs"?"Importovat výpis Stripe (čtení bez plateb)":"Import Stripe statement (read-only)"}
@@ -476,9 +483,9 @@ export function OrganizerFinanceClient(){
             <option value="payer">{t.payer}</option>
             <option value="exempt">{t.exempt}</option>
           </select></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={profileCode} onChange={e=>setProfileCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="submit" className="button button-primary" disabled={saving||profileCode.length!==6}>{t.save}</button>
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={profileCode} onChange={e=>setProfileCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="submit" className="button button-primary" disabled={saving||needsCode(profileCode)}>{t.save}</button>
         </form>
       </section>
       <section className="panel">
@@ -517,9 +524,9 @@ export function OrganizerFinanceClient(){
           <label>{x.supplier}<input maxLength={160} value={expenseSupplier} onChange={e=>setExpenseSupplier(e.target.value)}/></label>
           <label>{x.reference}<input maxLength={120} value={expenseReference} onChange={e=>setExpenseReference(e.target.value)}/></label>
           <label>{x.note}<textarea maxLength={400} rows={2} value={expenseNote} onChange={e=>setExpenseNote(e.target.value)}/></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={expenseCode} onChange={e=>setExpenseCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="submit" className="button button-primary" disabled={saving||expenseCode.length!==6}>{x.create}</button>
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={expenseCode} onChange={e=>setExpenseCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="submit" className="button button-primary" disabled={saving||needsCode(expenseCode)}>{x.create}</button>
         </form>
         {expenses.length>0?<div className="tt-finance-table-wrap"><table className="tt-finance-table">
           <thead><tr><th>{x.date}</th><th>{x.category}</th><th>{x.supplier}</th><th>{x.reference}</th><th>{x.amount}</th><th>{x.reverse}</th></tr></thead>
@@ -538,15 +545,15 @@ export function OrganizerFinanceClient(){
           <p>{x.reverse} #{reverseId}</p>
           <label>{x.reason}<input required minLength={4} maxLength={400} value={reverseReason}
             onChange={e=>setReverseReason(e.target.value)}/></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={reverseCode} onChange={e=>setReverseCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="button" className="button button-outline" disabled={saving||reverseCode.length!==6||reverseReason.trim().length<4}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={reverseCode} onChange={e=>setReverseCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={saving||needsCode(reverseCode)||reverseReason.trim().length<4}
             onClick={()=>void reverseExpense()}>{x.undo}</button>
         </div>}
         <div className="tt-finance-expense-export">
-          <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={expenseExportCode} onChange={e=>setExpenseExportCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="button" className="button button-outline" disabled={expenseExportCode.length!==6}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={expenseExportCode} onChange={e=>setExpenseExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={needsCode(expenseExportCode)}
             onClick={()=>void downloadExpenses()}>{x.expenseExport}</button>
         </div>
       </section>
@@ -554,9 +561,9 @@ export function OrganizerFinanceClient(){
         <h2>{t.documents}</h2>
         <p className="form-note">{t.documentWarning}</p>
         <div className="form-stack">
-          <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={documentCode} onChange={e=>setDocumentCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button className="button button-outline" type="button" disabled={saving||documentCode.length!==6}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={documentCode} onChange={e=>setDocumentCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button className="button button-outline" type="button" disabled={saving||needsCode(documentCode)}
             onClick={()=>void generateDocument()}>{t.generateDocument} · {month}</button>
         </div>
         {documents.length>0?<ul>{documents.map(doc=><li key={doc.id}>
@@ -572,9 +579,9 @@ export function OrganizerFinanceClient(){
           {contract.accepted?<p className="state-card" role="status">{t.accepted}</p>:<>
             <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{t.sign}</span></label>
             <p className="form-note">{t.acceptNote}</p>
-            <label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-              autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>
-            <button className="button button-primary" disabled={!agreed||saving||contractCode.length!==6} type="button" onClick={()=>void accept()}>{t.accept}</button>
+            {!QA_RELAXED_AUTH&&<label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+              autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>}
+            <button className="button button-primary" disabled={!agreed||saving||needsCode(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
           </>}
         </>}
       </section>

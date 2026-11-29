@@ -444,6 +444,7 @@ def finance_csv_reference(raw: str | None) -> str:
 def install_finance_api(app, get_db):
     from demo_roles import account_lookup, role_for
     from demo_organizer_teams import valid_owner
+    from demo_qa_access import qa_relaxed_auth
     from demo_accounts import token_hash
     from demo_auth_security import guard_rate, record_rate
     from demo_mfa import (MFAFactor, MFASession, cipher, match_counter,
@@ -464,16 +465,18 @@ def install_finance_api(app, get_db):
         account = account_lookup(db, authorization)
         if role_for(db, account) not in {"organizer", "global_admin"}:
             raise HTTPException(403, "finance_owner_required")
-        # Finance is always MFA-protected, even if APP_ENV is misconfigured.
+        # Only the exact isolated QA project/environment may waive MFA; all
+        # production and other staging environments retain this guard.
         authenticated, session = session_for(db, authorization)
         if authenticated.id != account.id:
             raise HTTPException(401, "invalid_session")
-        factor = db.get(MFAFactor, account.id)
-        if not factor or factor.enabled_at is None:
-            raise HTTPException(403, "mfa_enrollment_required")
-        assertion = db.get(MFASession, session.token_hash)
-        if not assertion or assertion.account_id != account.id or utc(assertion.verified_until) <= datetime.now(timezone.utc):
-            raise HTTPException(403, "mfa_challenge_required")
+        if not qa_relaxed_auth():
+            factor = db.get(MFAFactor, account.id)
+            if not factor or factor.enabled_at is None:
+                raise HTTPException(403, "mfa_enrollment_required")
+            assertion = db.get(MFASession, session.token_hash)
+            if not assertion or assertion.account_id != account.id or utc(assertion.verified_until) <= datetime.now(timezone.utc):
+                raise HTTPException(403, "mfa_challenge_required")
         guard_rate(db, "finance_all", str(account.id), 300, 3600)
         record_rate(db, "finance_all", str(account.id), 3600)
         return account
@@ -481,12 +484,16 @@ def install_finance_api(app, get_db):
     def signed_in(authorization: str | None = Header(default=None),
                   account=Depends(finance_identity),
                   db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            return account
         grant = db.get(FinanceSessionGrant, session_hash(authorization))
         if not grant or grant.account_id != account.id or utc(grant.expires_at) <= datetime.now(timezone.utc):
             raise HTTPException(403, "finance_unlock_required")
         return account
 
     def sensitive_otp(db: Session, account_id: int, code: str) -> None:
+        if qa_relaxed_auth():
+            return
         # A fresh, single-use TOTP for each sensitive operation. Reuse within
         # the same 30-second MFA step is rejected, including across endpoints.
         guard_rate(db, "finance_otp", str(account_id), 8, 900)
@@ -515,6 +522,9 @@ def install_finance_api(app, get_db):
     def finance_status(authorization: str | None = Header(default=None),
                        account=Depends(finance_identity),
                        db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            return {"unlocked": True, "expires_at": None,
+                    "unlock_minutes": 0, "qa_relaxed_auth": True}
         grant = db.get(FinanceSessionGrant, session_hash(authorization))
         unlocked = bool(grant and grant.account_id == account.id and
                         utc(grant.expires_at) > datetime.now(timezone.utc))
@@ -877,7 +887,7 @@ def install_finance_api(app, get_db):
         if profile.stripe_account_id:
             raise HTTPException(409, "stripe_already_connected")
         if (not account.email or "@" not in account.email or
-                db.get(VerifiedEmail, owner) is None):
+                (db.get(VerifiedEmail, owner) is None and not qa_relaxed_auth())):
             raise HTTPException(409, "organizer_email_required")
         try:
             if mode() == "disabled":
@@ -1314,7 +1324,8 @@ def install_finance_api(app, get_db):
             return {"status": "already_accepted", "contract_id": current.id}
         db.add(OrganizerContractAcceptance(owner_account_id=account.id,
             signer_account_id=account.id, contract_id=current.id,
-            contract_sha256=current.sha256, accepted_at=datetime.now(timezone.utc)))
+            contract_sha256=current.sha256, accepted_at=datetime.now(timezone.utc),
+            signature_method="qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"))
         access_audit(db, request, account.id, account.id, "contract_accepted")
         return {"status": "accepted", "contract_id": current.id,
-                "signature_method": "web_mfa_ack"}
+                "signature_method": "qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"}
