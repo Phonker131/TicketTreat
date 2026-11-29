@@ -17,6 +17,11 @@
 - **MFA monthly accountant PDF:** explicit snapshot of known sales, refunds, provider fees and payout states, self-reported expenses and provisional result (unknown when unmatched). Original PDF bytes never change; a new source snapshot creates a new numbered document.
 - Czech drafts for colleague/counsel review only: `PAID_TICKETS_CONSUMER_TERMS_CS_DRAFT.md` and `ORGANIZER_PAYMENT_AGREEMENT_CS_DRAFT.md`. They are **not** automatically published to the live website or made available for signing.
 - Full sandbox and document matrix: `FINANCIAL_DOCUMENT_TEST_READINESS_20261129.md`.
+- Read-only staging launch gate: `scripts/preflight_test_payments.py` checks
+  test-only Stripe flags/credential *presence*, isolated frontend origin,
+  reviewed migration digests and immutable DB triggers, plus the test seller's
+  current provider readiness (with `--check-db --check-provider`). It never
+  processes money, writes to the database or reports a test payment as passed.
 
 ## Operational verification required before live
 
