@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import os
 import re
+import logging
 
 import requests
 
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError,
                                   _check_expected, _SESSION, checkout_form,
                                   verify_connect_webhook)
+
+LOG = logging.getLogger("tickettreat.stripe")
 
 
 def mode() -> str:
@@ -54,7 +57,8 @@ def publishable_key() -> str:
 
 
 def _request(verb: str, path: str, *, account: str | None = None,
-             data: dict | None = None, idempotency_key: str | None = None) -> dict:
+             data: dict | None = None, params: dict | None = None,
+             idempotency_key: str | None = None) -> dict:
     headers = {"Authorization": f"Bearer {_secret()}"}
     if path.startswith("/v2/") or path == "/v1/checkout/sessions":
         headers["Stripe-Version"] = "2026-11-18.endive"
@@ -64,9 +68,36 @@ def _request(verb: str, path: str, *, account: str | None = None,
         headers["Idempotency-Key"] = idempotency_key
     try:
         response = requests.request(verb, "https://api.stripe.com" + path,
-                                    headers=headers, data=data, timeout=12)
+                                    headers=headers, params=params, data=data, timeout=12)
         response.raise_for_status()
         result = response.json()
+    except requests.HTTPError as error:
+        # Never log credentials or Stripe's response body. The status code is
+        # not enough to distinguish invalid API version/parameters from wrong
+        # account ownership. Only standard non-sensitive error classifiers are
+        # retained; never emit the Stripe message, request URL or key.
+        diagnostic_endpoint = ("account_v2" if path.startswith("/v2/core/accounts/")
+                               else "checkout_session" if path == "/v1/checkout/sessions"
+                               else None)
+        if diagnostic_endpoint:
+            failure = {}
+            if error.response is not None:
+                try:
+                    document = error.response.json()
+                    failure = (document.get("error") or {}) if isinstance(document, dict) else {}
+                except (ValueError, AttributeError, TypeError):
+                    pass
+            if not isinstance(failure, dict):
+                failure = {}
+            def safe_classifier(value: object) -> str:
+                return value if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,60}", value) else "unknown"
+            LOG.warning("stripe_api_request_failed endpoint=%s http_status=%s type=%s code=%s param=%s",
+                        diagnostic_endpoint,
+                        error.response.status_code if error.response is not None else "unknown",
+                        safe_classifier(failure.get("type")),
+                        safe_classifier(failure.get("code")),
+                        safe_classifier(failure.get("param")))
+        raise StripeSandboxError("stripe_provider_unavailable") from None
     except (requests.RequestException, ValueError):
         raise StripeSandboxError("stripe_provider_unavailable") from None
     if not isinstance(result, dict):
@@ -82,8 +113,11 @@ def create_merchant_account(*, country: str, entity_type: str,
     Idempotency is keyed to a previously persisted immutable onboarding intent.
     Creating an account does not activate payments or bypass Stripe KYC.
     """
+    # Stripe-managed fee collection and negative-balance liability are not
+    # supported with an Express dashboard. Only provision full-dashboard
+    # merchants, even though they can manage payments through embedded UI.
     if (country != "CZ" or entity_type not in {"individual", "company"} or
-            dashboard not in {"full", "express"} or
+            dashboard != "full" or
             not isinstance(owner_id, int) or owner_id <= 0 or
             not isinstance(email, str) or not 3 <= len(email) <= 255 or "@" not in email or
             not isinstance(name, str) or not 2 <= len(name) <= 255):
@@ -121,16 +155,25 @@ def account_ready(connected_account: str) -> bool:
     if not isinstance(connected_account, str) or not connected_account.startswith("acct_"):
         return False
     try:
-        result = _request("GET", "/v2/core/accounts/" + connected_account)
+        # Accounts v2 omits configuration unless explicitly requested. Arrays
+        # in v2 GET query params use numeric indexes (include[0]), not the
+        # unindexed v1-style include[] syntax, which Stripe rejects with 400
+        # invalid_fields. Without include every merchant appears unready.
+        result = _request("GET", "/v2/core/accounts/" + connected_account,
+                          params={"include[0]": "configuration.merchant"})
     except StripeSandboxError:
         return False
     merchant = (result.get("configuration") or {}).get("merchant") or {}
     capabilities = merchant.get("capabilities") or {}
     card = capabilities.get("card_payments") or {}
     payout = ((capabilities.get("stripe_balance") or {}).get("payouts") or {})
-    return (result.get("id") == connected_account and
-            card.get("status") == "active" and payout.get("status") == "active" and
-            result.get("livemode", mode() == "live") is (mode() == "live"))
+    ready = (result.get("id") == connected_account and
+             card.get("status") == "active" and payout.get("status") == "active" and
+             result.get("livemode", mode() == "live") is (mode() == "live"))
+    if not ready:
+        LOG.warning("stripe_v2_merchant_not_ready card=%s payouts=%s",
+                    card.get("status"), payout.get("status"))
+    return ready
 
 
 def create_session(expected: ExpectedCheckout, *, title: str,
@@ -153,14 +196,32 @@ def create_session(expected: ExpectedCheckout, *, title: str,
 def embedded_session(result: dict, account: str, key: str | None = None) -> dict:
     """Validate secrets even on idempotent retrieval; do not persist bearer tokens."""
     secret = result.get("client_secret")
-    if (not isinstance(secret, str) or len(secret) > 512 or
-            not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret) or
-            not isinstance(result.get("id"), str) or
-            not _SESSION.fullmatch(result["id"]) or
-            not secret.startswith(result["id"] + "_secret_") or
-            result.get("mode") != "payment" or
-            result.get("ui_mode") != "embedded" or
-            result.get("livemode") is not (mode() == "live")):
+    session_id = result.get("id")
+    # Stripe Checkout's secret is an opaque, versioned bearer token. Current
+    # releases can return a longer (JWT-like) suffix with punctuation. Never
+    # assume the suffix is alphanumeric; validate bounded printable ASCII and
+    # that it belongs to exactly the server-created Session ID instead.
+    secret_shape = (isinstance(secret, str) and 32 <= len(secret) <= 1024 and
+                    secret.isascii() and all(33 <= ord(char) <= 126 for char in secret))
+    id_shape = isinstance(session_id, str) and bool(_SESSION.fullmatch(session_id))
+    secret_prefix_matches_id = (isinstance(secret, str) and id_shape and
+                                secret.startswith(session_id + "_secret_"))
+    secret_belongs_to_id = (secret_shape and secret_prefix_matches_id and
+                            len(secret) >= len(session_id) + len("_secret_") + 20)
+    valid_mode = result.get("mode") == "payment"
+    valid_ui_mode = result.get("ui_mode") == "embedded_page"
+    valid_livemode = result.get("livemode") is (mode() == "live")
+    if not (secret_shape and id_shape and secret_belongs_to_id and valid_mode and
+            valid_ui_mode and valid_livemode):
+        # Client secrets and session identifiers are bearer credentials and
+        # must never appear in logs. Keep only boolean rejection classifiers.
+        LOG.warning("stripe_checkout_response_rejected secret_present=%s secret_string=%s "
+                    "secret_len=%s secret_shape=%s id_shape=%s secret_prefix_matches_id=%s "
+                    "mode_ok=%s ui_mode_ok=%s livemode_ok=%s",
+                    "client_secret" in result, isinstance(secret, str),
+                    len(secret) if isinstance(secret, str) else 0,
+                    secret_shape, id_shape, secret_prefix_matches_id,
+                    valid_mode, valid_ui_mode, valid_livemode)
         raise StripeSandboxError("invalid_provider_embedded_checkout")
     return {"id": result["id"], "client_secret": secret,
             "connected_account": account, "publishable_key": key or publishable_key()}
@@ -181,6 +242,14 @@ def retrieve_charge(connected_account: str, charge_id: str) -> dict:
             not charge_id[3:].replace("_", "").isalnum() or len(charge_id) > 120):
         raise StripeSandboxError("invalid_charge_reference")
     return _request("GET", "/v1/charges/" + charge_id, account=connected_account)
+
+
+def retrieve_dispute(connected_account: str, dispute_id: str) -> dict:
+    """Independently check a dispute inside the merchant's Stripe account."""
+    if (not isinstance(connected_account, str) or not connected_account.startswith("acct_") or
+            not isinstance(dispute_id, str) or not re.fullmatch(r"dp_[A-Za-z0-9_]{8,117}", dispute_id)):
+        raise StripeSandboxError("invalid_dispute_reference")
+    return _request("GET", "/v1/disputes/" + dispute_id, account=connected_account)
 
 
 def signed_event(payload: bytes, signature: str) -> dict:

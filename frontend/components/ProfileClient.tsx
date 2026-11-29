@@ -11,6 +11,8 @@ import { getStoredGuestToken, clearWebAuth, getWebToken, restoreWebProfile, setW
 import { getWebProfile, loginWebAccount, logoutWebAccount, signupWebAccount, updateWebProfile, changeWebPassword, logoutAllWebSessions, getWebSessions, requestEmailVerification, confirmAccountEmail, requestPasswordReset, confirmPasswordReset, getMailStatus, linkTelegramToWebsite, startTelegramAccountLink, getTelegramAccountLinkStatus, claimTelegramAccountLink, elevateMFA } from "@/lib/api";
 import type { LanguageCode, TelegramAuthResult, WebProfile } from "@/lib/types";
 
+const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
+
 const COPY: Record<LanguageCode, Record<string, string>> = {
   ru: {
     title:"Мой профиль", login:"Войти",signup:"Регистрация",first:"Имя",last:"Фамилия",
@@ -646,6 +648,10 @@ export function ProfileClient() {
                   {profile.account.role === "participant" ? ui.roleParticipant : profile.account.role === "global_admin" ? (language==="ru"?"Главный администратор":language==="cs"?"Hlavní administrátor":language==="uk"?"Головний адміністратор":"Global administrator") : ui.roleOrganizer}
                 </span>
               </div>
+              {QA_RELAXED_AUTH&&<p className="state-card" role="status">
+                QA / TEST: email and MFA confirmation are optional for sandbox finance tests.
+                Your test account ID is <strong>#{profile.account.id}</strong>. Do not use real customer information here.
+              </p>}
               <div className="profile-facts">
                 <div className="profile-fact"><span>{tr.visits}</span><strong>{profile.guest.visits}</strong></div>
                 <div className="profile-fact"><span>{language==="ru"?"Мои награды":language==="cs"?"Moje odměny":language==="uk"?"Мої нагороди":"My rewards"}</span><Link href="/loyalty" className="button button-outline">→ {language==="ru"?"Паспорт":language==="cs"?"Pas":language==="uk"?"Паспорт":"Passport"}</Link></div>
@@ -682,7 +688,7 @@ export function ProfileClient() {
                   <Link href="/security/mfa" className="button button-outline">{ui.mfaManage}</Link>
                 </form>}
               </section>}
-              {!profile.email_verified && <div className="panel form-stack">
+              {!QA_RELAXED_AUTH&&!profile.email_verified && <div className="panel form-stack">
                 <h3>{ui.verifyEmailTitle}</h3>
                 <p className="form-note">{ui.verifyEmailHelp}</p>
                 <button type="button" className="button button-outline" disabled={busy||mailReady===false}
@@ -723,7 +729,7 @@ export function ProfileClient() {
               </form>
               <GoogleSignIn link />
               <p className="form-note">{ui.googlePasswordHint}</p>
-              <Link href="/security/mfa" className="button button-outline">{ui.twoFactor}</Link>
+              {!QA_RELAXED_AUTH&&<Link href="/security/mfa" className="button button-outline">{ui.twoFactor}</Link>}
               {profile.account.role==="participant"&&<Link href="/organizer/apply" className="button button-outline">{ui.becomeOrganizer}</Link>}
               <Link href="/privacy" className="button button-outline">
                 {language==="ru"?"Мои данные и запрос на удаление":language==="uk"?"Мої дані та запит на видалення":language==="cs"?"Moje údaje a žádost o výmaz":"My data and erasure request"}

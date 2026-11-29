@@ -75,7 +75,7 @@ def _test_secret() -> str:
     if os.getenv("STRIPE_SANDBOX_ENABLED", "").strip().lower() != "true":
         raise StripeSandboxError("stripe_sandbox_disabled")
     secret = os.getenv("STRIPE_TEST_SECRET_KEY", "").strip()
-    if not secret.startswith("sk_test_") or len(secret) < 20:
+    if not secret.startswith(("sk_test_", "rk_test_")) or len(secret) < 20:
         raise StripeSandboxError("stripe_test_credentials_missing")
     return secret
 
@@ -116,7 +116,9 @@ def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str,
         suffix = "".join(alphabet[byte % 26] for byte in
                          hashlib.sha256(bytes.fromhex(expected.attempt_id)).digest()[:8])
         form["integration_identifier"] = "tickettreat_web_" + suffix
-        form["ui_mode"] = "embedded"
+        # Stripe's 2026-03-25+ Checkout API replaced `embedded` with
+        # `embedded_page` (old value is rejected with HTTP 400 on ui_mode).
+        form["ui_mode"] = "embedded_page"
         form["return_url"] = f"{origin}/checkout/{expected.event_id}?checkout=returned"
         form["redirect_on_completion"] = "if_required"
     else:

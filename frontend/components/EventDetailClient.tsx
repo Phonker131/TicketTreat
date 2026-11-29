@@ -14,6 +14,8 @@ import { formatDate, formatPrice } from "@/lib/format";
 import { LANGUAGE_NAMES, t } from "@/lib/i18n";
 import type { TicketTreatEvent } from "@/lib/types";
 
+const QA_STRIPE_TEST=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
+
 export function EventDetailClient({preview=false,initialEvent=null}:{preview?:boolean;initialEvent?:TicketTreatEvent|null}) {
   const params = useParams<{id: string}>();
   const query=useSearchParams();
@@ -178,13 +180,17 @@ export function EventDetailClient({preview=false,initialEvent=null}:{preview?:bo
               <h2>{event.spots_left === 0 ? t(language, "soldOut") : t(language, "join")}</h2>
               <p>{Number(event.price||0)<=0
                 ? (language==="ru"?"Бесплатный QR-билет после подтверждённой регистрации.":language==="cs"?"QR vstupenka zdarma po ověřené registraci.":language==="uk"?"Безкоштовний QR-квиток після підтвердженої реєстрації.":"Free QR ticket after verified registration.")
+                : QA_STRIPE_TEST
+                ? (language==="ru"?"Тест Stripe: перейди к Checkout, чтобы проверить доступность оплаты для этого организатора. Реальные деньги не списываются.":language==="cs"?"Test Stripe: pokračujte k pokladně a zkontrolujte dostupnost plateb tohoto pořadatele. Skutečné peníze se nestrhávají.":language==="uk"?"Тест Stripe: перейдіть до Checkout, щоб перевірити доступність оплати цього організатора. Реальні кошти не списуються.":"Stripe sandbox: continue to Checkout to check this organizer's payment readiness. No real money will be charged.")
                 : (language==="ru"?"Платёж производится напрямую организатору, не через TicketTreat. Уточни у организатора способ оплаты, регистрацию и возврат.":language==="cs"?"Platba probíhá přímo pořadateli, nikoli přes TicketTreat. Podmínky platby, registrace a vrácení peněz sdělí pořadatel.":language==="uk"?"Оплата здійснюється безпосередньо організатору, а не через TicketTreat. Уточни в організатора умови оплати, реєстрації та повернення.":"Payment is arranged directly with the organizer, not through TicketTreat. Ask the organizer about payment, registration and refunds.")}</p>
             </div>
             {Number(event.price||0)>0 ? (
               <Link className="button button-primary" href={`/checkout/${event.id}${inviteQuery?`?${inviteQuery}`:""}`}>
                 {event.spots_left===0
                   ? (language==="ru"?"Проверить мою заявку":language==="cs"?"Zkontrolovat žádost":language==="uk"?"Перевірити заявку":"Check my application")
-                  : (language==="ru"?"Заявка на оплату — 24 часа":language==="cs"?"Rezervovat na 24 hodin":language==="uk"?"Заявка на оплату — 24 години":"Reserve for 24 hours")}
+                  : QA_STRIPE_TEST
+                    ? (language==="ru"?"Перейти к тестовой оплате":language==="cs"?"Pokračovat k testovací platbě":language==="uk"?"Перейти до тестової оплати":"Continue to test payment")
+                    : (language==="ru"?"Заявка на оплату — 24 часа":language==="cs"?"Rezervovat na 24 hodin":language==="uk"?"Заявка на оплату — 24 години":"Reserve for 24 hours")}
               </Link>
             ) : event.spots_left === 0 ? (
               <Link className="button button-sun" href={`/checkout/${event.id}?waitlist=1${attributed}${inviteQuery?`&${inviteQuery}`:""}`}>{t(language, "waitlist")}</Link>

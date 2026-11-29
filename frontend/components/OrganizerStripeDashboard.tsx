@@ -4,6 +4,8 @@ import Script from "next/script";
 import {FormEvent,useEffect,useRef,useState} from "react";
 import {createStripeOrganizerAccount,createStripeOrganizerSession} from "@/lib/api";
 
+const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
+
 type ConnectInstance={create:(name:string)=>HTMLElement};
 declare global {interface Window {StripeConnect?:{
   init:(options:{publishableKey:string;fetchClientSecret:()=>Promise<string>})=>ConnectInstance;
@@ -76,14 +78,13 @@ export function OrganizerStripeDashboard({language}:{language:string}){
 export function OrganizerStripeSetup({language,onConnected}:{language:string;onConnected:()=>void}){
   const cs=language==="cs";
   const [entity,setEntity]=useState<"individual"|"company">("individual");
-  const [dashboard,setDashboard]=useState<"express"|"full">("express");
   const [code,setCode]=useState("");
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setPending(true);setError("");
     try{
-      await createStripeOrganizerAccount({country:"CZ",entity_type:entity,dashboard,mfa_code:code});
+      await createStripeOrganizerAccount({country:"CZ",entity_type:entity,dashboard:"full",mfa_code:QA_RELAXED_AUTH?"000000":code});
       setCode("");onConnected();
     }catch(e){setError(e instanceof Error?e.message:"stripe_setup_unavailable");}
     finally{setPending(false);}
@@ -100,20 +101,14 @@ export function OrganizerStripeSetup({language,onConnected}:{language:string;onC
           <option value="company">{cs?"Společnost / právnická osoba":"Registered company"}</option>
         </select>
       </label>
-      <label>{cs?"Způsob správy":"Dashboard access"}
-        <select value={dashboard} onChange={e=>setDashboard(e.target.value as typeof dashboard)}>
-          <option value="express">{cs?"Jednoduchý účet — vše v TicketTreat":"Simple account — manage from TicketTreat"}</option>
-          <option value="full">{cs?"Plný Stripe účet — i samostatný Dashboard":"Full Stripe account — independent Dashboard too"}</option>
-        </select>
-      </label>
       <p className="form-note">{cs?
-        "Volba typu účtu je po vytvoření nevratná. Obě možnosti podporují správu plateb v TicketTreat; Stripe si může vyžádat další přihlášení pro citlivé úkony.":
-        "Your choice of account type cannot be changed after creation. Both options support payment management inside TicketTreat; Stripe may ask you to authenticate for sensitive actions."}</p>
-      <label>{cs?"Nový šestimístný kód MFA":"Fresh six-digit MFA code"}
+        "Vytvoří se účet s plným přístupem ke Stripe Dashboard, jehož platby a výplaty lze spravovat i přímo v TicketTreat. Stripe vybírá poplatky přímo od pořadatele a nese odpovědnost za záporný zůstatek. Ověření totožnosti u Stripe je povinné.":
+        "A full Stripe Dashboard account will be created. You can still manage its payments and payouts inside TicketTreat. Stripe charges processing fees to the organizer and holds negative-balance liability. Stripe identity verification is required."}</p>
+      {!QA_RELAXED_AUTH&&<label>{cs?"Nový šestimístný kód MFA":"Fresh six-digit MFA code"}
         <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
           required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/>
-      </label>
-      <button className="button button-primary" type="submit" disabled={pending||code.length!==6}>
+      </label>}
+      <button className="button button-primary" type="submit" disabled={pending||(!QA_RELAXED_AUTH&&code.length!==6)}>
         {pending?"…":cs?"Vytvořit zabezpečený platební účet":"Create secure payment account"}</button>
     </form>
     {error&&<p role="alert" className="state-card state-error">{error}</p>}

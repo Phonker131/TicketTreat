@@ -9,7 +9,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import hmac
+import logging
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -19,12 +21,13 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, Date, DateTime,
-                        ForeignKey, Integer, String, Text, UniqueConstraint)
+                        ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, text)
 from sqlalchemy.orm import Session
 
 from db.base import Base
 
 PRAGUE = ZoneInfo("Europe/Prague")
+LOG = logging.getLogger("tickettreat.finance")
 ENTRY_TYPES = {"sale", "refund", "stripe_fee", "payout", "dispute_fee"}
 FINANCE_UNLOCK_MINUTES = 15
 
@@ -124,8 +127,53 @@ class FinanceLedgerEntry(Base):
     )
 
 
+class StripeBalanceEvidence(Base):
+    """Immutable provider facts, distinct from ticket revenue or bank receipts."""
+    __tablename__ = "tt_stripe_balance_evidence"
+    stripe_txn_id = Column(String(120), primary_key=True)
+    owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), nullable=False, index=True)
+    connected_account = Column(String(100), nullable=False)
+    category = Column(String(60), nullable=False)
+    source_reference = Column(String(120), nullable=True)
+    amount_minor = Column(BigInteger, nullable=False)
+    fee_minor = Column(BigInteger, nullable=False)
+    net_minor = Column(BigInteger, nullable=False)
+    currency = Column(String(3), nullable=False)
+    occurred_at = Column(DateTime(timezone=True), nullable=False)
+    recorded_at = Column(DateTime(timezone=True), nullable=False,
+                         default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (CheckConstraint("currency IN ('CZK','EUR')",
+                                     name="ck_stripe_balance_evidence_currency"),
+                      CheckConstraint("net_minor = amount_minor - fee_minor",
+                                     name="ck_stripe_balance_evidence_net"))
+
+
+class StripeReconciliationRun(Base):
+    __tablename__ = "tt_stripe_reconciliation_runs"
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), nullable=False, index=True)
+    connected_account = Column(String(100), nullable=False)
+    period = Column(String(7), nullable=False)
+    currency = Column(String(3), nullable=False)
+    provider_complete = Column(Boolean, nullable=False)
+    transaction_count = Column(Integer, nullable=False)
+    provider_charge_minor = Column(BigInteger, nullable=False)
+    provider_refund_minor = Column(BigInteger, nullable=False)
+    provider_fee_minor = Column(BigInteger, nullable=False)
+    provider_payout_outflow_minor = Column(BigInteger, nullable=False)
+    provider_balance_net_minor = Column(BigInteger, nullable=False)
+    payout_status_complete = Column(Boolean, nullable=False)
+    payout_stripe_paid_minor = Column(BigInteger, nullable=False)
+    payout_in_flight_minor = Column(BigInteger, nullable=False)
+    payout_failed_minor = Column(BigInteger, nullable=False)
+    ledger_sales_minor = Column(BigInteger, nullable=False)
+    ledger_refunds_minor = Column(BigInteger, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False,
+                        default=lambda: datetime.now(timezone.utc))
+
+
 class FinanceDocument(Base):
-    """Metadata of separately archived documents, not an issued tax invoice."""
+    """Immutable document identity; issuing a tax invoice is a separate workflow."""
     __tablename__ = "tt_finance_documents"
     id = Column(BigInteger, primary_key=True, autoincrement=True)
     owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), nullable=False, index=True)
@@ -136,6 +184,26 @@ class FinanceDocument(Base):
     issued_at = Column(DateTime(timezone=True), nullable=False)
     __table_args__ = (UniqueConstraint("owner_account_id", "document_number",
                                       name="uq_finance_document_number"),)
+
+
+class FinanceDocumentPayload(Base):
+    """Immutable private PDF snapshot. The original bytes, not a rerender, are evidence.
+
+    Separate from the listing ORM model so listing never accidentally loads PDFs.
+    PostgreSQL backups must retain this table for the document retention period.
+    """
+    __tablename__ = "tt_finance_document_payloads"
+    document_id = Column(BigInteger, ForeignKey("tt_finance_documents.id"), primary_key=True)
+    owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), nullable=False, index=True)
+    source_key = Column(String(200), nullable=False)
+    snapshot_json = Column(Text, nullable=False)
+    pdf_bytes = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False,
+                        default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (UniqueConstraint("owner_account_id", "source_key",
+                                      name="uq_finance_document_source"),
+                      CheckConstraint("length(pdf_bytes) > 0",
+                                      name="ck_finance_pdf_not_empty"),)
 
 
 EXPENSE_CATEGORIES = {"venue", "staff", "equipment", "marketing", "travel", "services", "other"}
@@ -299,13 +367,28 @@ class StripeMerchantSetup(FinanceMFAProof):
     model_config = ConfigDict(extra="forbid")
     country: Literal["CZ"]
     entity_type: Literal["individual", "company"]
-    dashboard: Literal["express", "full"]
+    dashboard: Literal["full"]
 
 
 class FinanceExportRequest(FinanceMFAProof):
     organization_id: int | None = Field(default=None, gt=0)
     month: str | None = None
     currency: str = "CZK"
+
+
+class StripeStatementRefresh(FinanceMFAProof):
+    month: str = Field(pattern=r"^\d{4}-(?:0[1-9]|1[0-2])$")
+    currency: Literal["CZK", "EUR"] = "CZK"
+
+
+class FinanceAccountingExport(FinanceMFAProof):
+    month: str | None = None
+    currency: Literal["CZK", "EUR"] = "CZK"
+
+
+class GenerateAccountingPacket(FinanceMFAProof):
+    month: str = Field(pattern=r"^\d{4}-(?:0[1-9]|1[0-2])$")
+    currency: Literal["CZK", "EUR"] = "CZK"
 
 
 class CreateExpense(FinanceMFAProof):
@@ -359,8 +442,17 @@ def finance_csv_reference(raw: str | None) -> str:
 
 
 def install_finance_api(app, get_db):
+    @app.on_event("startup")
+    def seed_demo_qa_organizer_on_startup():
+        # Isolated project+environment guard and explicit feature switch are
+        # both enforced by the fixture. No production/staging-wide seeding.
+        from db.session import SessionLocal
+        from demo_qa_organizer import seed_qa_organizer
+        seed_qa_organizer(SessionLocal)
+
     from demo_roles import account_lookup, role_for
     from demo_organizer_teams import valid_owner
+    from demo_qa_access import qa_relaxed_auth
     from demo_accounts import token_hash
     from demo_auth_security import guard_rate, record_rate
     from demo_mfa import (MFAFactor, MFASession, cipher, match_counter,
@@ -381,16 +473,18 @@ def install_finance_api(app, get_db):
         account = account_lookup(db, authorization)
         if role_for(db, account) not in {"organizer", "global_admin"}:
             raise HTTPException(403, "finance_owner_required")
-        # Finance is always MFA-protected, even if APP_ENV is misconfigured.
+        # Only the exact isolated QA project/environment may waive MFA; all
+        # production and other staging environments retain this guard.
         authenticated, session = session_for(db, authorization)
         if authenticated.id != account.id:
             raise HTTPException(401, "invalid_session")
-        factor = db.get(MFAFactor, account.id)
-        if not factor or factor.enabled_at is None:
-            raise HTTPException(403, "mfa_enrollment_required")
-        assertion = db.get(MFASession, session.token_hash)
-        if not assertion or assertion.account_id != account.id or utc(assertion.verified_until) <= datetime.now(timezone.utc):
-            raise HTTPException(403, "mfa_challenge_required")
+        if not qa_relaxed_auth():
+            factor = db.get(MFAFactor, account.id)
+            if not factor or factor.enabled_at is None:
+                raise HTTPException(403, "mfa_enrollment_required")
+            assertion = db.get(MFASession, session.token_hash)
+            if not assertion or assertion.account_id != account.id or utc(assertion.verified_until) <= datetime.now(timezone.utc):
+                raise HTTPException(403, "mfa_challenge_required")
         guard_rate(db, "finance_all", str(account.id), 300, 3600)
         record_rate(db, "finance_all", str(account.id), 3600)
         return account
@@ -398,12 +492,16 @@ def install_finance_api(app, get_db):
     def signed_in(authorization: str | None = Header(default=None),
                   account=Depends(finance_identity),
                   db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            return account
         grant = db.get(FinanceSessionGrant, session_hash(authorization))
         if not grant or grant.account_id != account.id or utc(grant.expires_at) <= datetime.now(timezone.utc):
             raise HTTPException(403, "finance_unlock_required")
         return account
 
     def sensitive_otp(db: Session, account_id: int, code: str) -> None:
+        if qa_relaxed_auth():
+            return
         # A fresh, single-use TOTP for each sensitive operation. Reuse within
         # the same 30-second MFA step is rejected, including across endpoints.
         guard_rate(db, "finance_otp", str(account_id), 8, 900)
@@ -432,6 +530,9 @@ def install_finance_api(app, get_db):
     def finance_status(authorization: str | None = Header(default=None),
                        account=Depends(finance_identity),
                        db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            return {"unlocked": True, "expires_at": None,
+                    "unlock_minutes": 0, "qa_relaxed_auth": True}
         grant = db.get(FinanceSessionGrant, session_hash(authorization))
         unlocked = bool(grant and grant.account_id == account.id and
                         utc(grant.expires_at) > datetime.now(timezone.utc))
@@ -522,6 +623,30 @@ def install_finance_api(app, get_db):
                 "charges_enabled": bool(row and row.charges_enabled),
                 "payouts_enabled": bool(row and row.payouts_enabled)}
 
+    def stripe_statement_dict(row):
+        if row is None:
+            return {"available": False, "notice": "No Stripe statement imported; fees and payouts are not yet verified."}
+        return {"available": True, "month": row.period, "currency": row.currency,
+                "provider_complete": row.provider_complete,
+                "transaction_count": row.transaction_count,
+                "provider_charge_minor": row.provider_charge_minor,
+                "provider_refund_minor": row.provider_refund_minor,
+                "provider_fee_minor": row.provider_fee_minor,
+                "provider_payout_outflow_minor": row.provider_payout_outflow_minor,
+                "provider_balance_net_minor": row.provider_balance_net_minor,
+                "payout_status_complete": row.payout_status_complete,
+                "payout_stripe_paid_minor": row.payout_stripe_paid_minor,
+                "payout_in_flight_minor": row.payout_in_flight_minor,
+                "payout_failed_minor": row.payout_failed_minor,
+                "ledger_sales_minor": row.ledger_sales_minor,
+                "ledger_refunds_minor": row.ledger_refunds_minor,
+                "gross_difference_minor": row.provider_charge_minor-row.ledger_sales_minor,
+                "refund_difference_minor": row.provider_refund_minor-row.ledger_refunds_minor,
+                "imported_at": row.created_at.isoformat(),
+                "notice": "Stripe payout status 'paid' is not independent bank credit proof. "
+                          "Differences can include non-TicketTreat sales or timing differences. "
+                          "Not a VAT invoice or verified tax return."}
+
     def contract_for(db, language):
         if language not in {"cs", "en"}:
             raise HTTPException(422, "invalid_contract_language")
@@ -552,10 +677,178 @@ def install_finance_api(app, get_db):
         access_audit(db, request, account.id, owner, "summary_viewed")
         return result
 
+    @app.get("/demo/manage/finance/accounting")
+    def finance_accounting(request: Request, month: str | None = None,
+                           currency: Literal["CZK", "EUR"] = "CZK",
+                           account=Depends(signed_in), db: Session = Depends(get_db)):
+        """Monthly operational result, NEVER an automatic tax deduction or return."""
+        owner = authorized_owner(db, account, None)
+        period, _, _ = month_bounds(month)
+        ledger = rows(db, owner, period, currency)
+        if len(ledger) > 10000:
+            raise HTTPException(409, "finance_month_requires_reconciliation")
+        expenses = expense_rows(db, owner, period, currency)
+        provider = totals(ledger)
+        recorded_costs = sum(int(e.amount_minor) for e in expenses)
+        statement = db.query(StripeReconciliationRun).filter(
+            StripeReconciliationRun.owner_account_id == owner,
+            StripeReconciliationRun.period == period,
+            StripeReconciliationRun.currency == currency,
+        ).order_by(StripeReconciliationRun.created_at.desc(),
+                   StripeReconciliationRun.id.desc()).first()
+        matched = bool(statement and statement.provider_complete and
+                       statement.provider_charge_minor == provider["gross_sales_minor"] and
+                       statement.provider_refund_minor == provider["refunds_minor"])
+        # Never label gross - manually typed expenses as profit if actual
+        # processor fees have not been reconciled. Only a complete matched
+        # provider statement can supply its fee sum for a provisional result.
+        verified_fees = statement.provider_fee_minor if matched else None
+        access_audit(db, request, account.id, owner, "accounting_viewed")
+        return {"month": period, "currency": currency,
+                "gross_sales_minor": provider["gross_sales_minor"],
+                "refunds_minor": provider["refunds_minor"],
+                "verified_ledger_fees_minor": provider["stripe_fees_minor"],
+                "self_reported_expenses_minor": recorded_costs,
+                "result_before_tax_minor": (provider["gross_sales_minor"] -
+                    provider["refunds_minor"]-verified_fees-recorded_costs)
+                    if verified_fees is not None else None,
+                "sales_refunds_match_provider": matched,
+                "verified_tax_minor": provider["verified_tax_minor"],
+                "tax_is_complete": provider["tax_is_complete"],
+                "stripe_statement": stripe_statement_dict(statement),
+                "notice": "Operational overview only. Costs are self-reported, payment fees may be "
+                          "unreconciled, VAT/income tax cannot be estimated as verified, "
+                          "bank payouts do not represent profit."}
+
+    @app.get("/demo/manage/finance/stripe-statement")
+    def finance_stripe_statement(request: Request, month: str | None = None,
+                                 currency: Literal["CZK", "EUR"] = "CZK",
+                                 account=Depends(signed_in), db: Session = Depends(get_db)):
+        owner = authorized_owner(db, account, None)
+        period, _, _ = month_bounds(month)
+        row = db.query(StripeReconciliationRun).filter(
+            StripeReconciliationRun.owner_account_id == owner,
+            StripeReconciliationRun.period == period,
+            StripeReconciliationRun.currency == currency,
+        ).order_by(StripeReconciliationRun.created_at.desc(),
+                   StripeReconciliationRun.id.desc()).first()
+        access_audit(db, request, account.id, owner, "stripe_statement_view")
+        return stripe_statement_dict(row)
+
+    @app.post("/demo/manage/finance/accounting/export")
+    def finance_accounting_export(payload: FinanceAccountingExport, request: Request,
+                                  account=Depends(signed_in), db: Session = Depends(get_db)):
+        """Separately tagged sources in one accountant-ready, non-tax CSV."""
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_accounting_export", str(owner), 12, 3600)
+        record_rate(db, "finance_accounting_export", str(owner), 3600)
+        sensitive_otp(db, owner, payload.mfa_code)
+        period, begin, end = month_bounds(payload.month)
+        ledger = rows(db, owner, period, payload.currency)
+        expenses = expense_rows(db, owner, period, payload.currency)
+        evidence = db.query(StripeBalanceEvidence).filter(
+            StripeBalanceEvidence.owner_account_id == owner,
+            StripeBalanceEvidence.currency == payload.currency,
+            StripeBalanceEvidence.occurred_at >= begin,
+            StripeBalanceEvidence.occurred_at < end,
+        ).order_by(StripeBalanceEvidence.occurred_at,
+                   StripeBalanceEvidence.stripe_txn_id).limit(10001).all()
+        if len(ledger) > 10000 or len(evidence) > 10000:
+            raise HTTPException(409, "finance_month_requires_reconciliation")
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(("origin", "date", "event_id", "kind", "amount_minor",
+                         "fee_minor", "currency", "tax_verified_minor",
+                         "reference", "verification"))
+        for entry in ledger:
+            writer.writerow(("verified_webhook", entry.occurred_at.isoformat(), entry.event_id,
+                entry.category, entry.amount_minor, "", entry.currency,
+                entry.verified_tax_minor if entry.verified_tax_minor is not None else "",
+                finance_csv_reference(entry.order_reference), "stripe_event"))
+        for entry in expenses:
+            writer.writerow(("organizer_self_report", entry.expense_date.isoformat(), entry.event_id,
+                entry.category, -entry.amount_minor, "", entry.currency, "",
+                finance_csv_reference(entry.reference), "not_tax_verified"))
+        for entry in evidence:
+            writer.writerow(("stripe_balance_statement", entry.occurred_at.isoformat(), "",
+                finance_csv_reference(entry.category), entry.amount_minor,
+                entry.fee_minor, entry.currency, "",
+                finance_csv_reference(entry.stripe_txn_id), "provider_read_only"))
+        access_audit(db, request, account.id, owner, "accounting_csv_export")
+        return {"filename": f"tickettreat-accounting-{owner}-{period}-{payload.currency}.csv",
+                "csv": output.getvalue(), "tax_document": False,
+                "notice": "Origins overlap. Do not total mixed source rows or treat as VAT invoices."}
+
+    @app.post("/demo/manage/finance/stripe-statement/refresh")
+    def finance_refresh_stripe_statement(payload: StripeStatementRefresh, request: Request,
+                                         account=Depends(signed_in), db: Session = Depends(get_db)):
+        """MFA-approved seller-scoped Stripe read; never alters money or tax fields."""
+        from demo_stripe_reconciliation import (fetch_balance_statement,
+            fetch_payout_statement, payout_totals, statement_totals)
+        from demo_stripe_sandbox import StripeSandboxError
+        owner = authorized_owner(db, account, None)
+        profile = db.get(OrganizerFinanceProfile, owner)
+        if not profile or not profile.verified_at or not profile.stripe_account_id:
+            raise HTTPException(409, "stripe_seller_not_verified")
+        period, begin, end = month_bounds(payload.month)
+        guard_rate(db, "finance_stripe_statement", str(owner), 3, 3600)
+        record_rate(db, "finance_stripe_statement", str(owner), 3600)
+        sensitive_otp(db, owner, payload.mfa_code)
+        try:
+            evidence, complete = fetch_balance_statement(profile.stripe_account_id, begin, end)
+            payouts, payout_complete = fetch_payout_statement(profile.stripe_account_id, begin, end)
+        except StripeSandboxError:
+            raise HTTPException(503, "stripe_statement_unavailable") from None
+        # Serialize evidence insertion for this seller. Idempotent SQLite unit
+        # tests don't exercise this PostgreSQL concurrency guarantee.
+        if db.get_bind().dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                       {"lock_id": 9_100_000_000 + owner})
+        # Existing evidence is immutable; mismatched owner/account/amount is a
+        # security incident, never an opportunity to overwrite the old record.
+        for value in evidence:
+            existing = db.get(StripeBalanceEvidence, value["stripe_txn_id"])
+            fields = ("category", "source_reference", "amount_minor", "fee_minor",
+                      "net_minor", "currency", "occurred_at")
+            if existing:
+                if (existing.owner_account_id != owner or
+                        existing.connected_account != profile.stripe_account_id or
+                        any((getattr(existing, field).replace(tzinfo=timezone.utc)
+                             if field == "occurred_at" and getattr(existing, field).tzinfo is None
+                             else getattr(existing, field)) != value[field] for field in fields)):
+                    LOG.error("stripe_statement_evidence_conflict owner=%s", owner)
+                    raise HTTPException(409, "stripe_statement_evidence_conflict")
+            else:
+                db.add(StripeBalanceEvidence(owner_account_id=owner,
+                    connected_account=profile.stripe_account_id, **value))
+        ledger = rows(db, owner, period, payload.currency)
+        if len(ledger) > 10000:
+            raise HTTPException(409, "finance_month_requires_reconciliation")
+        provider = statement_totals(evidence, payload.currency)
+        recorded = totals(ledger)
+        run = StripeReconciliationRun(
+            owner_account_id=owner, connected_account=profile.stripe_account_id,
+            period=period, currency=payload.currency, provider_complete=complete,
+            ledger_sales_minor=recorded["gross_sales_minor"],
+            ledger_refunds_minor=recorded["refunds_minor"], **provider,
+            **(payout_totals(payouts, payload.currency) |
+               {"payout_status_complete": payout_complete}))
+        db.add(run)
+        access_audit(db, request, account.id, owner, "stripe_statement_import")
+        return stripe_statement_dict(run)
+
     @app.get("/demo/manage/finance/profile")
     def finance_profile(request: Request, account=Depends(signed_in), db: Session = Depends(get_db)):
         owner = authorized_owner(db, account, None)
-        result = profile_dict(db.get(OrganizerFinanceProfile, owner))
+        profile = db.get(OrganizerFinanceProfile, owner)
+        result = profile_dict(profile)
+        # Distinguish Stripe's live merchant verification from the separate
+        # TicketTreat billing-document review. Only the isolated QA sandbox
+        # performs an on-demand provider read, without storing or faking KYC.
+        result["stripe_provider_ready"] = None
+        if qa_relaxed_auth() and profile and profile.stripe_account_id:
+            from demo_stripe_provider import account_ready
+            result["stripe_provider_ready"] = account_ready(profile.stripe_account_id)
         access_audit(db, request, account.id, owner, "profile_viewed")
         return result
 
@@ -610,7 +903,7 @@ def install_finance_api(app, get_db):
         if profile.stripe_account_id:
             raise HTTPException(409, "stripe_already_connected")
         if (not account.email or "@" not in account.email or
-                db.get(VerifiedEmail, owner) is None):
+                (db.get(VerifiedEmail, owner) is None and not qa_relaxed_auth())):
             raise HTTPException(409, "organizer_email_required")
         try:
             if mode() == "disabled":
@@ -808,9 +1101,89 @@ def install_finance_api(app, get_db):
         result = {"documents": [{"id": item.id, "kind": item.kind,
                                 "document_number": item.document_number,
                                 "issued_at": item.issued_at.isoformat()} for item in documents],
-                "notice": "Document creation/download requires verified issuer settings and separate legal review."}
+                "notice": "Immutable payment confirmations and internal accounting PDFs. "
+                          "None is a VAT invoice or tax deduction receipt."}
         access_audit(db, request, account.id, owner, "documents_viewed")
         return result
+
+    @app.get("/demo/manage/finance/documents/{document_id}/download")
+    def finance_document_pdf(document_id: int, request: Request,
+                             account=Depends(signed_in), db: Session = Depends(get_db)):
+        from demo_finance_documents import verified_document_bytes
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_document_download", str(owner), 60, 3600)
+        record_rate(db, "finance_document_download", str(owner), 3600)
+        document = db.query(FinanceDocument).filter(
+            FinanceDocument.id == document_id,
+            FinanceDocument.owner_account_id == owner).first()
+        if document is None:
+            raise HTTPException(404, "finance_document_not_found")
+        try:
+            body = verified_document_bytes(db, document)
+        except ValueError:
+            LOG.error("finance_document_integrity_failure id=%s", document_id)
+            raise HTTPException(409, "finance_document_integrity_failure") from None
+        access_audit(db, request, account.id, owner, "document_downloaded")
+        return Response(content=body, media_type="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{document.document_number}.pdf"',
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/demo/manage/finance/documents/accounting-packet", status_code=201)
+    def generate_accounting_packet(payload: GenerateAccountingPacket, request: Request,
+                                   account=Depends(signed_in), db: Session = Depends(get_db)):
+        """MFA creates an immutable internal PDF snapshot, never a tax invoice."""
+        from demo_finance_documents import seller_identity, store_document
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_document_generate", str(owner), 6, 3600)
+        record_rate(db, "finance_document_generate", str(owner), 3600)
+        sensitive_otp(db, owner, payload.mfa_code)
+        period, _, _ = month_bounds(payload.month)
+        ledger = rows(db, owner, period, payload.currency)
+        if len(ledger) > 10000:
+            raise HTTPException(409, "finance_month_requires_reconciliation")
+        expenses = expense_rows(db, owner, period, payload.currency)
+        financial = totals(ledger)
+        statement = db.query(StripeReconciliationRun).filter(
+            StripeReconciliationRun.owner_account_id == owner,
+            StripeReconciliationRun.period == period,
+            StripeReconciliationRun.currency == payload.currency,
+        ).order_by(StripeReconciliationRun.created_at.desc(),
+                   StripeReconciliationRun.id.desc()).first()
+        matched = bool(statement and statement.provider_complete and
+                       statement.provider_charge_minor == financial["gross_sales_minor"] and
+                       statement.provider_refund_minor == financial["refunds_minor"])
+        fees = statement.provider_fee_minor if matched else None
+        costs = sum(int(item.amount_minor) for item in expenses)
+        snapshot = {"seller": seller_identity(db, owner, require_verified=False) or {},
+                    "month": period, "currency": payload.currency,
+                    "totals": {"sales": financial["gross_sales_minor"],
+                               "refunds": financial["refunds_minor"],
+                               "expenses": costs, "provider_fees": fees,
+                               "matched": matched,
+                               "verified_vat": financial["verified_tax_minor"],
+                               "stripe_paid_payout": statement.payout_stripe_paid_minor if statement and statement.payout_status_complete else None,
+                               "stripe_in_flight_payout": statement.payout_in_flight_minor if statement and statement.payout_status_complete else None,
+                               "stripe_failed_payout": statement.payout_failed_minor if statement and statement.payout_status_complete else None,
+                               "provisional_result": (
+                                   financial["gross_sales_minor"]-financial["refunds_minor"]-fees-costs
+                                   if fees is not None else None)},
+                    "expenses": [{"date": row.expense_date.isoformat(),
+                                  "category": row.category, "reference": row.reference,
+                                  "amount_minor": row.amount_minor} for row in expenses],
+                    "ledger_source_keys": [row.source_key for row in ledger],
+                    "stripe_statement_run_id": statement.id if statement else None,
+                    "test_mode": False}
+        digest = hashlib.sha256(json.dumps(
+            snapshot, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        document = store_document(db, owner=owner, kind="accounting_report",
+                                  source_key=f"monthly:{period}:{payload.currency}:{digest}",
+                                  snapshot=snapshot)
+        access_audit(db, request, account.id, owner, "accounting_pdf_created")
+        return {"document": {"id": document.id, "kind": document.kind,
+                              "document_number": document.document_number,
+                              "issued_at": document.issued_at.isoformat()},
+                "tax_document": False, "matched": matched,
+                "notice": "Internal accountant packet only; tax invoice issuance is disabled."}
 
     @app.get("/demo/manage/finance/events")
     def finance_events(request: Request, account=Depends(signed_in), db: Session = Depends(get_db)):
@@ -967,7 +1340,8 @@ def install_finance_api(app, get_db):
             return {"status": "already_accepted", "contract_id": current.id}
         db.add(OrganizerContractAcceptance(owner_account_id=account.id,
             signer_account_id=account.id, contract_id=current.id,
-            contract_sha256=current.sha256, accepted_at=datetime.now(timezone.utc)))
+            contract_sha256=current.sha256, accepted_at=datetime.now(timezone.utc),
+            signature_method="qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"))
         access_audit(db, request, account.id, account.id, "contract_accepted")
         return {"status": "accepted", "contract_id": current.id,
-                "signature_method": "web_mfa_ack"}
+                "signature_method": "qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"}

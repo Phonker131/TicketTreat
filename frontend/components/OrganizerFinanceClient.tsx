@@ -5,27 +5,71 @@ import {FormEvent,useCallback,useEffect,useState} from "react";
 import {AppHeader} from "@/components/AppHeader";
 import {OrganizerStripeDashboard,OrganizerStripeSetup} from "@/components/OrganizerStripeDashboard";
 import {useLanguage} from "@/components/LanguageProvider";
+import {financeProfileInputError} from "@/lib/finance-validation";
+import {userFacingError} from "@/lib/user-facing-errors";
 import {
   acceptFinanceContract,getFinanceContract,getFinanceDocuments,getFinanceEntries,
   getFinanceExport,getFinanceProfile,getFinanceSummary,getFinanceUnlockStatus,
   unlockFinances,updateFinanceProfile,getFinanceExpenses,getFinanceExpenseEvents,
   createFinanceExpense,reverseFinanceExpense,exportFinanceExpenses,
-  refreshStripeOrganizerCapabilities,
+  refreshStripeOrganizerCapabilities,getFinanceAccounting,refreshFinanceStripeStatement,
+  exportFinanceAccounting,
+  generateFinanceAccountingPacket,downloadFinanceDocument,
   type FinanceContract,type FinanceEntry,type FinanceProfile,type FinanceSummary,
-  type FinanceExpense,type FinanceExpenseInput,
+  type FinanceExpense,type FinanceExpenseInput,type FinanceAccounting,
 } from "@/lib/api";
 import type {LanguageCode} from "@/lib/types";
+
+// Compiled only into the isolated Railway QA web build. The API independently
+// checks the exact QA project/environment before accepting this test mode.
+const QA_RELAXED_AUTH=process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true";
+const qaCode=(code:string)=>QA_RELAXED_AUTH?"000000":code;
+const needsCode=(code:string)=>!QA_RELAXED_AUTH&&code.length!==6;
+const QA_STRIPE_COPY:Record<LanguageCode,{ready:string;blocked:string;local:string;edit:string;close:string;test:string}>={
+  en:{ready:"Stripe verification complete: this organizer can accept test card payments and payouts.",
+    blocked:"Stripe payment capabilities are not active for this organizer. A different organizer's verified Stripe account does not apply here.",
+    local:"TicketTreat's billing-document review is separate from Stripe identity verification and does not block QA sandbox payments.",
+    edit:"Edit billing details (not required again for the Stripe test)",close:"Hide billing details",test:"Open the 10 CZK Stripe test event"},
+  cs:{ready:"Ověření Stripe dokončeno: tento pořadatel může přijímat testovací platby kartou a výplaty.",
+    blocked:"Platební možnosti Stripe nejsou pro tohoto pořadatele aktivní. Ověření jiného pořadatele zde neplatí.",
+    local:"Interní kontrola fakturačních údajů TicketTreat je oddělená od ověření totožnosti Stripe a neblokuje platby v QA sandboxu.",
+    edit:"Upravit fakturační údaje (pro test Stripe je nemusíte zadávat znovu)",close:"Skrýt fakturační údaje",test:"Otevřít testovací akci Stripe za 10 CZK"},
+  ru:{ready:"Проверка Stripe пройдена: этому организатору доступны тестовые платежи картами и выплаты.",
+    blocked:"Приём платежей Stripe пока не активен для этого организатора. Верификация другого организатора сюда не переносится.",
+    local:"Локальная проверка бухгалтерских реквизитов TicketTreat не связана с проверкой личности Stripe и не блокирует тестовые платежи QA.",
+    edit:"Изменить реквизиты (повторно вводить для теста Stripe не нужно)",close:"Скрыть реквизиты",test:"Открыть тестовое событие Stripe за 10 CZK"},
+  uk:{ready:"Перевірку Stripe пройдено: цьому організатору доступні тестові оплати картками та виплати.",
+    blocked:"Прийом платежів Stripe ще не активний для цього організатора. Перевірка іншого організатора тут не діє.",
+    local:"Локальна перевірка бухгалтерських реквізитів TicketTreat окрема від перевірки особи Stripe та не блокує тестові платежі QA.",
+    edit:"Змінити реквізити (повторно вводити для тесту Stripe не потрібно)",close:"Сховати реквізити",test:"Відкрити тестову подію Stripe за 10 CZK"},
+};
+
+const PROFILE_INPUT_ERRORS:Record<LanguageCode,Record<"name"|"ico"|"dic",string>>={
+  en:{name:"Enter a legal name with at least two characters.",
+    ico:"IČO must contain eight digits and pass the Czech checksum. Check the number before saving.",
+    dic:"DIČ must contain 3–32 letters or digits without spaces, or be left empty."},
+  cs:{name:"Vyplňte právní název alespoň se dvěma znaky.",
+    ico:"IČO musí mít osm číslic a platnou kontrolní číslici. Zkontrolujte číslo.",
+    dic:"DIČ musí obsahovat 3–32 písmen nebo číslic bez mezer, nebo zůstat prázdné."},
+  ru:{name:"Укажи юридическое название минимум из двух символов.",
+    ico:"IČO должен состоять из 8 цифр и проходить проверку контрольной суммы. Проверь номер.",
+    dic:"DIČ должен содержать 3–32 буквы или цифры без пробелов. Либо оставь поле пустым."},
+  uk:{name:"Укажи юридичну назву щонайменше з двох символів.",
+    ico:"IČO має містити 8 цифр і проходити перевірку контрольної суми. Перевір номер.",
+    dic:"DIČ має містити 3–32 літери або цифри без пробілів, або залиш поле порожнім."},
+};
 
 const WORDS:Record<LanguageCode,Record<string,string>>={
   cs:{
     title:"Finance a elektronické smlouvy",intro:"Přehled ověřených platebních záznamů pořadatele. Rezervace nejsou prodeje ani daňové doklady.",
     back:"Správa akcí",reload:"Obnovit",export:"Stáhnout účetní CSV",loading:"Načítání financí…",
     month:"Měsíc",currency:"Měna",gross:"Tržby (brutto)",refunds:"Vráceno zákazníkům",
-    fees:"Poplatky platební brány",net:"Po poplatcích, před daní",tax:"Ověřená DPH z transakcí",
+    fees:"Poplatky v interní evidenci",net:"Podle interní evidence, před daní",tax:"Ověřená DPH z transakcí",
     netTax:"Po ověřené DPH (ne po dani z příjmu)",payouts:"Vyplaceno na účet",
     platform:"Provize TicketTreat",missingTax:"Dosud neověřeno",noSales:"Zatím žádné ověřené transakce. Registrace nejsou započítány jako prodej.",
     entries:"Účetní pohyby",when:"Čas",kind:"Typ",ref:"Reference",amount:"Částka",byEvent:"Podle akce",
-    documents:"Dokumentový archiv",noDocuments:"Zatím žádné ověřené dokumenty. Daňové doklady nelze vydávat před nastavením plateb a ověřením vystavitele.",
+    documents:"Dokumentový archiv",noDocuments:"Zatím žádné finanční dokumenty. Daňové doklady se bez ověření nevystavují.",
+    generateDocument:"Vytvořit měsíční PDF pro účetní",downloadDocument:"Stáhnout PDF",documentWarning:"Interní přehled a potvrzení plateb nejsou daňové doklady.",
     contract:"Smlouva s pořadatelem",pending:"Smlouva se připravuje a čeká na právní schválení. Zatím ji nelze elektronicky uzavřít.",
     accepted:"Přijetí této verze je zaznamenáno.",sign:"Souhlasím s touto verzí smlouvy a potvrzuji oprávnění jednat za pořadatele.",
     accept:"Elektronicky přijmout",acceptNote:"Prokazatelné potvrzení přes přihlášený účet s MFA, nikoli kvalifikovaný elektronický podpis.",
@@ -44,11 +88,12 @@ const WORDS:Record<LanguageCode,Record<string,string>>={
     title:"Finances and electronic agreements",intro:"Verified financial evidence for your organization. Reservations are not sales or tax documents.",
     back:"Event management",reload:"Refresh",export:"Download accounting CSV",loading:"Loading finances…",
     month:"Month",currency:"Currency",gross:"Gross sales",refunds:"Customer refunds",
-    fees:"Payment processing fees",net:"After fees, before tax",tax:"Verified transaction VAT",
+    fees:"Fees posted to ledger",net:"Ledger result before tax",tax:"Verified transaction VAT",
     netTax:"After verified VAT (not income tax)",payouts:"Transferred to bank",
     platform:"TicketTreat commission",missingTax:"Not verified yet",noSales:"No verified payments yet. Event registrations are not counted as revenue.",
     entries:"Accounting movements",when:"Time",kind:"Type",ref:"Reference",amount:"Amount",byEvent:"By event",
-    documents:"Document archive",noDocuments:"No verified documents. Tax invoices cannot be issued before payment and seller verification are enabled.",
+    documents:"Document archive",noDocuments:"No financial documents yet. Tax invoice issuance requires a separately verified workflow.",
+    generateDocument:"Create monthly accountant PDF",downloadDocument:"Download PDF",documentWarning:"Internal reports and payment confirmations are not tax invoices.",
     contract:"Organizer service agreement",pending:"The agreement is being prepared and awaits legal approval. Electronic acceptance is not enabled yet.",
     accepted:"Acceptance of this exact version is recorded.",sign:"I accept this version and confirm my authority to bind the organizer.",
     accept:"Accept electronically",acceptNote:"Auditable acknowledgement from an MFA-protected account, not a qualified electronic signature.",
@@ -71,7 +116,8 @@ const WORDS:Record<LanguageCode,Record<string,string>>={
     netTax:"За вычетом подтверждённого НДС (без налога на прибыль)",payouts:"Переведено на счёт",
     platform:"Комиссия TicketTreat",missingTax:"Пока не подтверждено",noSales:"Подтверждённых оплат пока нет. Регистрации не считаются выручкой.",
     entries:"Движение средств",when:"Время",kind:"Операция",ref:"Основание",amount:"Сумма",byEvent:"По мероприятиям",
-    documents:"Архив документов",noDocuments:"Подтверждённых документов пока нет. Выдача налоговых документов включится только после проверки продавца и оплаты.",
+    documents:"Архив документов",noDocuments:"Финансовых документов пока нет. Налоговые документы требуют отдельной проверки.",
+    generateDocument:"Сформировать PDF за месяц",downloadDocument:"Скачать PDF",documentWarning:"Внутренний отчёт и подтверждение платежа не являются налоговой фактурой.",
     contract:"Договор с организатором",pending:"Договор готовится и ожидает юридического согласования. Электронное принятие пока недоступно.",
     accepted:"Принятие этой версии договора записано.",sign:"Принимаю эту версию договора и подтверждаю полномочия действовать от имени организатора.",
     accept:"Принять электронно",acceptNote:"Подтверждение из аккаунта с 2FA и журналом действий, не квалифицированная электронная подпись.",
@@ -94,7 +140,8 @@ const WORDS:Record<LanguageCode,Record<string,string>>={
     netTax:"Після підтвердженого ПДВ (без податку на прибуток)",payouts:"Переказано на рахунок",
     platform:"Комісія TicketTreat",missingTax:"Поки не підтверджено",noSales:"Підтверджених оплат поки немає. Реєстрації не вважаються доходом.",
     entries:"Рух коштів",when:"Час",kind:"Операція",ref:"Підстава",amount:"Сума",byEvent:"За подіями",
-    documents:"Архів документів",noDocuments:"Підтверджених документів поки немає. Податкові документи можна видавати лише після перевірки продавця.",
+    documents:"Архів документів",noDocuments:"Фінансових документів поки немає. Податкові документи вимагають окремої перевірки.",
+    generateDocument:"Створити місячний PDF",downloadDocument:"Завантажити PDF",documentWarning:"Внутрішній звіт і підтвердження оплати не є податковими документами.",
     contract:"Договір організатора",pending:"Договір готується та очікує юридичного схвалення. Електронне прийняття недоступне.",
     accepted:"Прийняття цієї версії записано.",sign:"Приймаю цю версію та підтверджую право діяти від імені організатора.",
     accept:"Прийняти електронно",acceptNote:"Підтвердження з облікового запису з 2FA, а не кваліфікований електронний підпис.",
@@ -146,6 +193,12 @@ function csvDownload(filename:string,data:string){
   document.body.appendChild(anchor);anchor.click();anchor.remove();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function pdfDownload(filename:string,file:Blob){
+  const url=URL.createObjectURL(file);
+  const anchor=document.createElement("a");anchor.href=url;anchor.download=filename;
+  document.body.appendChild(anchor);anchor.click();anchor.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function expenseMinor(raw:string):number|null{
   const clean=raw.trim().replace(",",".");
   if(!/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$/.test(clean))return null;
@@ -160,14 +213,19 @@ export function OrganizerFinanceClient(){
   const [month,setMonth]=useState(pragueMonth);
   const [currency,setCurrency]=useState<"CZK"|"EUR">("CZK");
   const [summary,setSummary]=useState<FinanceSummary|null>(null);
+  const [accounting,setAccounting]=useState<FinanceAccounting|null>(null);
+  const [statementCode,setStatementCode]=useState("");
+  const [accountingExportCode,setAccountingExportCode]=useState("");
   const [entries,setEntries]=useState<FinanceEntry[]>([]);
   const [documents,setDocuments]=useState<{id:number;kind:string;document_number:string;issued_at:string}[]>([]);
+  const [documentCode,setDocumentCode]=useState("");
   const [expenses,setExpenses]=useState<FinanceExpense[]>([]);
   const [expenseTotal,setExpenseTotal]=useState(0);
   const [expenseCategories,setExpenseCategories]=useState<Record<string,number>>({});
   const [expenseEvents,setExpenseEvents]=useState<{id:number;title:string;starts_at:string|null}[]>([]);
   const [contract,setContract]=useState<FinanceContract|null>(null);
   const [profile,setProfile]=useState<FinanceProfile|null>(null);
+  const [showBillingForm,setShowBillingForm]=useState(!QA_RELAXED_AUTH);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
   const [unlocked,setUnlocked]=useState(false);
   const [unlockExpiresAt,setUnlockExpiresAt]=useState<string|null>(null);
@@ -194,12 +252,13 @@ export function OrganizerFinanceClient(){
   const load=useCallback(async()=>{
     setLoading(true);setError("");
     try{
-      const [financial,rows,docs,agreement,details,manual,eventChoices]=await Promise.all([
+      const [financial,rows,docs,agreement,details,manual,eventChoices,accountingResult]=await Promise.all([
         getFinanceSummary(month,currency),getFinanceEntries(month,currency),
         getFinanceDocuments(),getFinanceContract(language==="cs"?"cs":"en"),getFinanceProfile(),
-        getFinanceExpenses(month,currency),getFinanceExpenseEvents(),
+        getFinanceExpenses(month,currency),getFinanceExpenseEvents(),getFinanceAccounting(month,currency),
       ]);
       setSummary(financial);setEntries(rows.entries);setDocuments(docs.documents);
+      setAccounting(accountingResult);
       setExpenses(manual.entries);setExpenseTotal(manual.summary.manual_expenses_minor);
       setExpenseCategories(manual.summary.by_category);
       setExpenseEvents(eventChoices.events);
@@ -212,6 +271,7 @@ export function OrganizerFinanceClient(){
         setUnlocked(false);setUnlockExpiresAt(null);setSummary(null);setEntries([]);
         setDocuments([]);setExpenses([]);setExpenseTotal(0);setExpenseCategories({});setExpenseEvents([]);
         setContract(null);setProfile(null);
+        setAccounting(null);
       }else{setError(t.error);}
     }
     finally{setLoading(false);}
@@ -242,34 +302,37 @@ export function OrganizerFinanceClient(){
   async function unlock(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setSaving(true);setError("");
     try{
-      const result=await unlockFinances(unlockCode);
+      const result=await unlockFinances(qaCode(unlockCode));
       setUnlockCode("");setUnlockExpiresAt(result.expires_at);setUnlocked(true);
     }catch{setError(t.error);}
     finally{setSaving(false);}
   }
 
   async function saveProfile(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();setSaving(true);setError("");setNotice("");
+    event.preventDefault();setError("");setNotice("");
+    const invalid=financeProfileInputError(name,ico,dic);
+    if(invalid){setError(PROFILE_INPUT_ERRORS[language][invalid]);return;}
+    setSaving(true);
     try{
       const updated=await updateFinanceProfile({legal_name:name.trim(),ico:ico.trim(),
-        dic:dic.trim()||null,vat_status:vat,mfa_code:profileCode});
+        dic:dic.trim().toUpperCase()||null,vat_status:vat,mfa_code:qaCode(profileCode)});
       setProfileCode("");
       setProfile(updated);setNotice(t.saved);
-    }catch{setError(t.error);}
+    }catch(error){setError(userFacingError(error,language));}
     finally{setSaving(false);}
   }
   async function accept(){
-    if(!agreed||!contract?.contract||contractCode.length!==6)return;
+    if(!agreed||!contract?.contract||needsCode(contractCode))return;
     setSaving(true);setError("");setNotice("");
-    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,contractCode);
+    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,qaCode(contractCode));
       setContractCode("");setAgreed(false);await load();}
     catch{setError(t.error);}
     finally{setSaving(false);}
   }
   async function download(){
     setError("");
-    if(exportCode.length!==6)return;
-    try{const result=await getFinanceExport(month,currency,exportCode);
+    if(needsCode(exportCode))return;
+    try{const result=await getFinanceExport(month,currency,qaCode(exportCode));
       setExportCode("");csvDownload(result.filename,result.csv);}
     catch{setError(t.error);}
   }
@@ -282,7 +345,7 @@ export function OrganizerFinanceClient(){
       await createFinanceExpense({expense_date:expenseDate,category:expenseCategory,
         amount_minor:amountMinor,currency,event_id:expenseEventId?Number(expenseEventId):null,
         supplier:expenseSupplier.trim()||null,reference:expenseReference.trim()||null,
-        note:expenseNote.trim()||null,mfa_code:expenseCode});
+        note:expenseNote.trim()||null,mfa_code:qaCode(expenseCode)});
       setExpenseCode("");setExpenseAmount("");setExpenseSupplier("");
       setExpenseReference("");setExpenseNote("");setNotice(x.success);
       await load();
@@ -290,22 +353,35 @@ export function OrganizerFinanceClient(){
     finally{setSaving(false);}
   }
   async function reverseExpense(){
-    if(reverseId===null||reverseCode.length!==6||reverseReason.trim().length<4)return;
+    if(reverseId===null||needsCode(reverseCode)||reverseReason.trim().length<4)return;
     setSaving(true);setError("");setNotice("");
     try{
-      await reverseFinanceExpense(reverseId,reverseReason.trim(),reverseCode);
+      await reverseFinanceExpense(reverseId,reverseReason.trim(),qaCode(reverseCode));
       setReverseId(null);setReverseReason("");setReverseCode("");
       setNotice(x.reversed);await load();
     }catch{setError(t.error);}
     finally{setSaving(false);}
   }
   async function downloadExpenses(){
-    if(expenseExportCode.length!==6)return;
+    if(needsCode(expenseExportCode))return;
     setError("");
     try{
-      const result=await exportFinanceExpenses(month,currency,expenseExportCode);
+      const result=await exportFinanceExpenses(month,currency,qaCode(expenseExportCode));
       setExpenseExportCode("");csvDownload(result.filename,result.csv);
     }catch{setError(t.error);}
+  }
+  async function generateDocument(){
+    if(needsCode(documentCode))return;
+    setSaving(true);setError("");setNotice("");
+    try{
+      await generateFinanceAccountingPacket(month,currency,qaCode(documentCode));
+      setDocumentCode("");await load();
+    }catch{setError(t.error);}finally{setSaving(false);}
+  }
+  async function downloadDocument(id:number,number:string){
+    setError("");
+    try{const pdf=await downloadFinanceDocument(id);pdfDownload(`${number}.pdf`,pdf);}
+    catch{setError(t.error);}
   }
   const s=summary?.summary;
   const metrics=s?[
@@ -325,24 +401,32 @@ export function OrganizerFinanceClient(){
       <div><h1>{t.title}</h1><p className="form-note">{t.intro}</p></div>
       {unlocked&&<button className="button button-outline" type="button" onClick={()=>void load()} disabled={loading}>{t.reload}</button>}
     </div>
-    {error&&<div className="state-card state-error" role="alert">{error} <Link href="/security/mfa">MFA →</Link></div>}
+    {error&&<div className="state-card state-error" role="alert">{error} {!QA_RELAXED_AUTH&&<Link href="/security/mfa">MFA →</Link>}</div>}
+    {QA_RELAXED_AUTH&&<p className="state-card" role="status">QA / TEST — email and 2FA checks are relaxed for sandbox testing only. Password login is still required. Stripe sandbox checkout can be tested before local legal approval, but Stripe account verification and payout readiness remain required. No live payments or legally approved contracts.</p>}
     {notice&&<div className="state-card" role="status">{notice}</div>}
     {loading&&!summary&&<div className="state-card">{t.loading}</div>}
     {!loading&&!unlocked&&<form className="panel form-stack tt-finance-unlock" onSubmit={e=>void unlock(e)}>
       <h2>{t.unlockTitle}</h2><p className="form-note">{t.unlockText}</p>
-      <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-        autoComplete="one-time-code" value={unlockCode} onChange={e=>setUnlockCode(e.target.value.replace(/\D/g,""))}/></label>
-      <button type="submit" className="button button-primary" disabled={saving||unlockCode.length!==6}>{t.unlock}</button>
-      <Link href="/security/mfa">MFA →</Link>
+      {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+        autoComplete="one-time-code" value={unlockCode} onChange={e=>setUnlockCode(e.target.value.replace(/\D/g,""))}/></label>}
+      <button type="submit" className="button button-primary" disabled={saving||needsCode(unlockCode)}>{t.unlock}</button>
+      {!QA_RELAXED_AUTH&&<Link href="/security/mfa">MFA →</Link>}
     </form>}
     {unlocked&&summary&&<div className="tt-finance-sections">
       {profile?.stripe_connected&&<OrganizerStripeDashboard language={language}/>}
       {profile?.stripe_connected&&<div className="panel form-stack">
-        <p className="form-note">{language==="cs"?
+        {QA_RELAXED_AUTH?<>
+          <p role="status"><strong>{profile.stripe_provider_ready?QA_STRIPE_COPY[language].ready:QA_STRIPE_COPY[language].blocked}</strong></p>
+          <p className="form-note">{QA_STRIPE_COPY[language].local}</p>
+          <Link href="/events/2?lang=en" className="button button-outline">{QA_STRIPE_COPY[language].test}</Link>
+        </>:<p className="form-note">{language==="cs"?
           "Po dokončení ověření u Stripe aktualizujte stav plateb. Smlouva a ověření fakturačních údajů musí být také dokončeny.":
-          "After Stripe verifies your account, refresh payment status. Organizer agreement and local billing verification must also be completed."}</p>
+          "After Stripe verifies your account, refresh payment status. Organizer agreement and local billing verification must also be completed."}</p>}
         <button type="button" className="button button-outline" disabled={saving} onClick={()=>{
-          setSaving(true);setError("");refreshStripeOrganizerCapabilities().then(()=>load())
+          setSaving(true);setError("");refreshStripeOrganizerCapabilities().then(result=>{
+            if(QA_RELAXED_AUTH)setNotice(result.stripe_ready?QA_STRIPE_COPY[language].ready:QA_STRIPE_COPY[language].blocked);
+            return load();
+          })
             .catch(()=>setError(t.error)).finally(()=>setSaving(false));
         }}>{language==="cs"?"Aktualizovat stav Stripe":"Refresh Stripe readiness"}</button>
       </div>}
@@ -353,15 +437,73 @@ export function OrganizerFinanceClient(){
         <label>{t.currency}<select value={currency} onChange={e=>setCurrency(e.target.value as "CZK"|"EUR")}>
           <option value="CZK">CZK</option><option value="EUR">EUR</option>
         </select></label>
-        <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-          autoComplete="one-time-code" value={exportCode} onChange={e=>setExportCode(e.target.value.replace(/\D/g,""))}/></label>
-        <button type="button" className="button button-primary" disabled={loading||exportCode.length!==6} onClick={()=>void download()}>{t.export}</button>
+        {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+          autoComplete="one-time-code" value={exportCode} onChange={e=>setExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+        <button type="button" className="button button-primary" disabled={loading||needsCode(exportCode)} onClick={()=>void download()}>{t.export}</button>
       </div>
-      <p className="form-note">{t.otpNote}</p>
+      {!QA_RELAXED_AUTH&&<p className="form-note">{t.otpNote}</p>}
       <div className="tt-finance-grid">{metrics.map(([label,value])=>
         <div className="stat-card" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {s?.entry_count===0&&<div className="state-card">{t.noSales}</div>}
       <p className="form-note">{t.legal}</p>
+      {accounting&&<section className="panel form-stack">
+        <h2>{language==="cs"?"Účetní přehled za měsíc":"Monthly accounting overview"}</h2>
+        <p className="form-note">{accounting.notice}</p>
+        <div className="form-stack">
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={accountingExportCode}
+            onChange={e=>setAccountingExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={saving||needsCode(accountingExportCode)}
+            onClick={()=>{setSaving(true);setError("");
+              exportFinanceAccounting(month,currency,qaCode(accountingExportCode))
+                .then(result=>{csvDownload(result.filename,result.csv);setAccountingExportCode("");})
+                .catch(()=>setError(t.error)).finally(()=>setSaving(false));}}>
+            {language==="cs"?"Stáhnout účetní podklady (CSV)":"Download accountant's CSV evidence"}
+          </button>
+        </div>
+        <div className="tt-finance-grid">
+          <div className="stat-card"><span>{language==="cs"?"Vlastní zapsané výdaje":"Self-reported expenses"}</span>
+            <strong>{money(accounting.self_reported_expenses_minor,currency,language,t.missingTax)}</strong></div>
+          <div className="stat-card"><span>{language==="cs"?"Provozní výsledek před daní (orientační)":"Operating result before tax (provisional)"}</span>
+            <strong>{money(accounting.result_before_tax_minor,currency,language,t.missingTax)}</strong></div>
+        </div>
+        <h3>{language==="cs"?"Kontrolní výpis Stripe":"Stripe reconciliation statement"}</h3>
+        {accounting.stripe_statement.available?<>
+          <p className="form-note">{accounting.stripe_statement.provider_complete?
+            (language==="cs"?"Načten celý vybraný interval":"Selected interval fully fetched"):
+            (language==="cs"?"Částečný výpis – překročen limit stránek":"Partial statement – page limit reached")}</p>
+          <div className="tt-finance-grid">
+            <div className="stat-card"><span>{language==="cs"?"Poplatky podle Stripe":"Stripe-reported fees"}</span>
+              <strong>{money(accounting.stripe_statement.provider_fee_minor??0,currency,language,t.missingTax)}</strong></div>
+            <div className="stat-card"><span>{language==="cs"?"Odchozí výplaty (nikoliv doručení do banky)":"Payout outflows (not bank arrival)"}</span>
+              <strong>{money(accounting.stripe_statement.provider_payout_outflow_minor??0,currency,language,t.missingTax)}</strong></div>
+            <div className="stat-card"><span>{language==="cs"?"Výplaty označené Stripe jako paid":"Payouts marked paid by Stripe"}</span>
+              <strong>{accounting.stripe_statement.payout_status_complete?
+                money(accounting.stripe_statement.payout_stripe_paid_minor??0,currency,language,t.missingTax):t.missingTax}</strong></div>
+            <div className="stat-card"><span>{language==="cs"?"Výplaty na cestě":"Payouts in transit"}</span>
+              <strong>{accounting.stripe_statement.payout_status_complete?
+                money(accounting.stripe_statement.payout_in_flight_minor??0,currency,language,t.missingTax):t.missingTax}</strong></div>
+            <div className="stat-card"><span>{language==="cs"?"Neúspěšné / zrušené výplaty":"Failed or canceled payouts"}</span>
+              <strong>{accounting.stripe_statement.payout_status_complete?
+                money(accounting.stripe_statement.payout_failed_minor??0,currency,language,t.missingTax):t.missingTax}</strong></div>
+            <div className="stat-card"><span>{language==="cs"?"Rozdíl prodejů vůči interní evidenci":"Charge vs ledger difference"}</span>
+              <strong>{money(accounting.stripe_statement.gross_difference_minor??0,currency,language,t.missingTax)}</strong></div>
+          </div>
+          <p className="form-note">{accounting.stripe_statement.notice}</p>
+        </>:<p className="form-note">{accounting.stripe_statement.notice}</p>}
+        {profile?.stripe_connected&&<div className="form-stack">
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" maxLength={6} pattern="[0-9]{6}"
+            autoComplete="one-time-code" value={statementCode}
+            onChange={e=>setStatementCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button className="button button-outline" type="button" disabled={saving||needsCode(statementCode)}
+            onClick={()=>{setSaving(true);setError("");
+              refreshFinanceStripeStatement(month,currency,qaCode(statementCode))
+                .then(()=>{setStatementCode("");return load();})
+                .catch(()=>setError(t.error)).finally(()=>setSaving(false));}}>
+            {language==="cs"?"Importovat výpis Stripe (čtení bez plateb)":"Import Stripe statement (read-only)"}
+          </button>
+        </div>}
+      </section>}
       {(summary?.by_event?.length||0)>0&&<section className="panel">
         <h2>{t.byEvent}</h2>
         <div className="tt-finance-table-wrap"><table className="tt-finance-table">
@@ -377,8 +519,11 @@ export function OrganizerFinanceClient(){
       </section>}
       <section className="panel">
         <h2>{t.profile}</h2>
-        <p className="form-note">{profile?.verified?t.ready:t.unverified} · {t.stripe}: {profile?.stripe_connected?t.connected:t.disconnected}</p>
-        <form className="form-stack tt-finance-profile" onSubmit={e=>void saveProfile(e)}>
+        <p className="form-note">{QA_RELAXED_AUTH?QA_STRIPE_COPY[language].local:
+          `${profile?.verified?t.ready:t.unverified} · ${t.stripe}: ${profile?.stripe_connected?t.connected:t.disconnected}`}</p>
+        {QA_RELAXED_AUTH&&profile?.legal_name&&profile?.ico&&<button type="button" className="button button-outline"
+          onClick={()=>setShowBillingForm(open=>!open)}>{showBillingForm?QA_STRIPE_COPY[language].close:QA_STRIPE_COPY[language].edit}</button>}
+        {(!QA_RELAXED_AUTH||!profile?.legal_name||!profile?.ico||showBillingForm)&&<form className="form-stack tt-finance-profile" onSubmit={e=>void saveProfile(e)}>
           <label>{t.name}<input required minLength={2} maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label>
           <label>{t.ico}<input required type="text" inputMode="numeric" pattern="[0-9]{8}" maxLength={8} value={ico} onChange={e=>setIco(e.target.value)}/></label>
           <label>{t.dic}<input type="text" maxLength={32} value={dic} onChange={e=>setDic(e.target.value)}/></label>
@@ -387,10 +532,10 @@ export function OrganizerFinanceClient(){
             <option value="payer">{t.payer}</option>
             <option value="exempt">{t.exempt}</option>
           </select></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={profileCode} onChange={e=>setProfileCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="submit" className="button button-primary" disabled={saving||profileCode.length!==6}>{t.save}</button>
-        </form>
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={profileCode} onChange={e=>setProfileCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="submit" className="button button-primary" disabled={saving||needsCode(profileCode)}>{t.save}</button>
+        </form>}
       </section>
       <section className="panel">
         <h2>{t.entries}</h2>
@@ -428,9 +573,9 @@ export function OrganizerFinanceClient(){
           <label>{x.supplier}<input maxLength={160} value={expenseSupplier} onChange={e=>setExpenseSupplier(e.target.value)}/></label>
           <label>{x.reference}<input maxLength={120} value={expenseReference} onChange={e=>setExpenseReference(e.target.value)}/></label>
           <label>{x.note}<textarea maxLength={400} rows={2} value={expenseNote} onChange={e=>setExpenseNote(e.target.value)}/></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={expenseCode} onChange={e=>setExpenseCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="submit" className="button button-primary" disabled={saving||expenseCode.length!==6}>{x.create}</button>
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={expenseCode} onChange={e=>setExpenseCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="submit" className="button button-primary" disabled={saving||needsCode(expenseCode)}>{x.create}</button>
         </form>
         {expenses.length>0?<div className="tt-finance-table-wrap"><table className="tt-finance-table">
           <thead><tr><th>{x.date}</th><th>{x.category}</th><th>{x.supplier}</th><th>{x.reference}</th><th>{x.amount}</th><th>{x.reverse}</th></tr></thead>
@@ -449,22 +594,30 @@ export function OrganizerFinanceClient(){
           <p>{x.reverse} #{reverseId}</p>
           <label>{x.reason}<input required minLength={4} maxLength={400} value={reverseReason}
             onChange={e=>setReverseReason(e.target.value)}/></label>
-          <label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={reverseCode} onChange={e=>setReverseCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="button" className="button button-outline" disabled={saving||reverseCode.length!==6||reverseReason.trim().length<4}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={reverseCode} onChange={e=>setReverseCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={saving||needsCode(reverseCode)||reverseReason.trim().length<4}
             onClick={()=>void reverseExpense()}>{x.undo}</button>
         </div>}
         <div className="tt-finance-expense-export">
-          <label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            autoComplete="one-time-code" value={expenseExportCode} onChange={e=>setExpenseExportCode(e.target.value.replace(/\D/g,""))}/></label>
-          <button type="button" className="button button-outline" disabled={expenseExportCode.length!==6}
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={expenseExportCode} onChange={e=>setExpenseExportCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button type="button" className="button button-outline" disabled={needsCode(expenseExportCode)}
             onClick={()=>void downloadExpenses()}>{x.expenseExport}</button>
         </div>
       </section>
       <section className="panel">
         <h2>{t.documents}</h2>
+        <p className="form-note">{t.documentWarning}</p>
+        <div className="form-stack">
+          {!QA_RELAXED_AUTH&&<label>{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+            autoComplete="one-time-code" value={documentCode} onChange={e=>setDocumentCode(e.target.value.replace(/\D/g,""))}/></label>}
+          <button className="button button-outline" type="button" disabled={saving||needsCode(documentCode)}
+            onClick={()=>void generateDocument()}>{t.generateDocument} · {month}</button>
+        </div>
         {documents.length>0?<ul>{documents.map(doc=><li key={doc.id}>
-          {doc.document_number} · {doc.kind} · {new Date(doc.issued_at).toLocaleDateString(language)}
+          {doc.document_number} · {doc.kind} · {new Date(doc.issued_at).toLocaleDateString(language)}{" "}
+          <button type="button" className="button button-outline" onClick={()=>void downloadDocument(doc.id,doc.document_number)}>{t.downloadDocument}</button>
         </li>)}</ul>:<p className="form-note">{t.noDocuments}</p>}
       </section>
       <section className="panel">
@@ -475,9 +628,9 @@ export function OrganizerFinanceClient(){
           {contract.accepted?<p className="state-card" role="status">{t.accepted}</p>:<>
             <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{t.sign}</span></label>
             <p className="form-note">{t.acceptNote}</p>
-            <label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-              autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>
-            <button className="button button-primary" disabled={!agreed||saving||contractCode.length!==6} type="button" onClick={()=>void accept()}>{t.accept}</button>
+            {!QA_RELAXED_AUTH&&<label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+              autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>}
+            <button className="button button-primary" disabled={!agreed||saving||needsCode(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
           </>}
         </>}
       </section>

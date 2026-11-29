@@ -41,7 +41,8 @@ def install_principal_api(app,get_db,main):
             from demo_mfa import session_for
             from demo_account_recovery import email_is_verified
             account,_=session_for(db,authorization)
-            if not email_is_verified(db,account.id):
+            from demo_qa_access import qa_relaxed_auth
+            if not email_is_verified(db,account.id) and not qa_relaxed_auth():
                 # A Telegram-only account uses the same verified Telegram
                 # identity in the browser via OIDC; no email is required for
                 # participant tickets. Never bypass MFA/role guards.

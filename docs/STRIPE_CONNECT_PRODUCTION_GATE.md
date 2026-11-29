@@ -67,6 +67,16 @@ review and isolated PostgreSQL staging/migration verification.
     server checks the live v2 merchant card-payment and payout statuses and
     updates cached readiness flags. This deliberately does **not** self-approve
     local legal identity (`verified_at`).
+11. Signed dispute webhook handling independently retrieves each dispute and
+    charge under the merchant's Stripe account, suspends admission and queues
+    manual review. Disputes never count as imaginary refunds or reissue tickets.
+12. The finance area now shows a **monthly provisional accounting overview**:
+    immutable Stripe sales/refunds, explicitly self-reported costs (and their
+    reversals), and a read-only merchant-scoped Stripe balance transaction and
+    payout-status statement. CSV evidence separates sources to prevent double
+    booking. A result before tax is withheld unless a complete balance statement
+    matches ledger sales/refunds. VAT is never fabricated. Historical statement
+    runs and provider facts are append-only in PostgreSQL.
 
 ## Safe server configuration
 
@@ -131,10 +141,21 @@ server-side; only `pk_*` and one-time Account Session secrets reach the browser.
       expired hold, edited price, cancelled event, revoked sessions and bans.
 - [ ] Configure signed test/live Connect webhooks and independent provider
       monitoring/alerts for late paid, misrouted, unmatched and disputed charges.
-- [ ] Implement **dispute** handlers and scheduled reconciliation of Stripe
-      balance transactions, fees, refunds and actual organizer payouts. Current
-      code does **not** calculate fees, reconcile payouts or auto-resolve
-      chargebacks. No guessed VAT or tax invoices are issued.
+- [x] Implement conservative Stripe dispute handling and bounded on-demand
+      read-only reconciliation for fees, balance movements and payout statuses,
+      with seller MFA, tenant isolation, immutable evidence and partial-page
+      warnings. Does **not** automatically issue payouts or restore disputed QR.
+- [ ] Add scheduled job (with retries, cursor recovery, alerting and PostgreSQL
+      leader election) to run reconciliation automatically; current on-demand
+      refresh requires a fresh MFA. The provider payout `paid` status is not
+      independent evidence that the bank has credited the funds.
+- [ ] Resolve source-level matching for sellers with non-TicketTreat Stripe
+      sales, currency conversions, month-end differences and disputed fees;
+      verify final payout statements and create an accountant-approved posting
+      policy for Stripe fees and settled payouts. No guessed VAT invoices.
+- [ ] Implement reviewed document issuance, PDF archive/storage and retention
+      after the seller's actual tax identity, VAT registration and issuer
+      authority have been verified by Czech legal/accounting counsel.
 - [ ] Finish support and operations runbooks for refund/manual exceptions,
       finance MFA/tenant access checks, customer support, seller cancellation,
       owner code review, and a staged release/rollback procedure.
@@ -148,11 +169,12 @@ duplicate webhook → full refund → revoked QR, plus late payment and fraudule
 metadata. SQLite does *not* validate PostgreSQL row locking. No live Stripe
 charges, purchases or bank transfers were performed.
 
-**Current sandbox caveat (29 Nov):** Frontend TypeScript and a production Next.js
-build completed with an explicit backend URL. Python unit/integration tests could
-not be executed in this workspace because the interpreter lacks `requests` and
-`SQLAlchemy`; all touched Python modules compiled with `py_compile`. The newly
-added embedded Checkout / Accounts v2 flows have not been exercised against
+**Current sandbox caveat (29 Nov):** Offline Python unit suites and a Next.js
+production build with an explicit placeholder backend URL completed in the
+workspace. The new read-only provider-statement and payout APIs are covered by
+mocked unit tests but have **not** been exercised against authenticated seller
+Stripe data. No PostgreSQL staging migration has been tested. The new embedded
+Checkout / Accounts v2 flows have not been exercised against
 real test Stripe accounts. Do not turn on either live switch on that basis.
 
 Official docs: [Direct charges](https://docs.stripe.com/connect/direct-charges),
