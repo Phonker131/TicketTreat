@@ -33,7 +33,7 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
 
     def test_on_site_payment_form_is_direct_charge_without_platform_fee(self):
         form = checkout_form(PLAN, "Concert", "https://tickettreat.eu", embedded=True)
-        self.assertEqual(form["ui_mode"], "embedded")
+        self.assertEqual(form["ui_mode"], "embedded_page")
         self.assertEqual(form["return_url"], "https://tickettreat.eu/checkout/3?checkout=returned")
         self.assertEqual(form["redirect_on_completion"], "if_required")
         self.assertRegex(form["integration_identifier"],r"^tickettreat_web_[a-z]{8}$")
@@ -44,14 +44,15 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
         self.assertNotIn("payment_intent_data[application_fee_amount]", form)
 
     def test_browser_receives_only_scoped_client_token_and_public_key(self):
-        result = {"id": SESSION, "ui_mode": "embedded", "mode": "payment", "livemode": False,
+        result = {"id": SESSION, "ui_mode": "embedded_page", "mode": "payment", "livemode": False,
                   "client_secret": SESSION + "_secret_" + "s" * 24}
         with patch.dict(os.environ, {"APP_ENV": "staging", "STRIPE_CHECKOUT_MODE": "test",
                                      "STRIPE_SANDBOX_ENABLED": "true"}):
             authorized = embedded_session(result, ACCOUNT, KEY)
             self.assertEqual(authorized["connected_account"], ACCOUNT)
             self.assertEqual(authorized["publishable_key"], KEY)
-            for fake in (result | {"ui_mode": "hosted"},
+            for fake in (result | {"ui_mode": "hosted_page"},
+                         result | {"ui_mode": "embedded"},
                          result | {"client_secret": "pi_secret_untrusted"},
                          result | {"livemode": True}):
                 with self.assertRaises(StripeSandboxError):
