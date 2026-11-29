@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_minor_units,
                                   validate_paid_session, verified_refund_delta)
-from demo_stripe_provider import account_ready, create_session, mode, retrieve_charge, retrieve_session, signed_event
+from demo_stripe_provider import (account_ready, create_session, embedded_session,
+                                  mode, retrieve_charge, retrieve_session, signed_event)
 from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt,
                                    active_hold_count, aware, expire_event_holds, public_status, utcnow)
 
@@ -215,9 +216,15 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 expires_at=now + timedelta(minutes=HOLD_MINUTES),
             )
             db.add(row)
-        elif row.status == "open" and row.checkout_url:
+        elif row.status == "open" and row.session_id:
             if aware(row.expires_at) > utcnow():
-                return {"status": "open", "url": row.checkout_url,
+                try:
+                    session = retrieve_session(_expected(row))
+                    reused = embedded_session(session, row.connected_account)
+                except StripeSandboxError:
+                    raise HTTPException(503, "stripe_checkout_not_available") from None
+                return {"status": "open", **{key: reused[key] for key in
+                        ("client_secret", "connected_account", "publishable_key")},
                         "expires_at": aware(row.expires_at).isoformat()}
         db.commit()
 
@@ -239,10 +246,12 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             raise HTTPException(409, "checkout_session_conflict")
         if row.status in {"creating", "open"}:
             row.session_id = result["id"]
-            row.checkout_url = result["url"]
+            # Never persist the Checkout client_secret. It can be retrieved
+            # from Stripe only for this authenticated buyer's existing hold.
             row.status = "open"
             db.commit()
-        return {"status": row.status, "url": result["url"],
+        return {"status": row.status,
+                **{key: result[key] for key in ("client_secret", "connected_account", "publishable_key")},
                 "expires_at": aware(row.expires_at).isoformat()}
 
     @app.post("/demo/stripe/connect/webhook", status_code=200)

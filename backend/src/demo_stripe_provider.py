@@ -6,7 +6,7 @@ live checkout requires an additional explicit operational launch switch.
 from __future__ import annotations
 
 import os
-from urllib.parse import urlparse
+import re
 
 import requests
 
@@ -37,14 +37,27 @@ def _secret() -> str:
         raise StripeSandboxError("stripe_checkout_disabled")
     env = "STRIPE_TEST_SECRET_KEY" if value == "test" else "STRIPE_LIVE_SECRET_KEY"
     key = os.getenv(env, "").strip()
-    if not key.startswith("sk_" + value + "_") or len(key) < 24:
+    if not key.startswith(("sk_" + value + "_", "rk_" + value + "_")) or len(key) < 24:
         raise StripeSandboxError("stripe_credentials_missing")
     return key
+
+
+def publishable_key() -> str:
+    current = mode()
+    if current == "disabled":
+        raise StripeSandboxError("stripe_checkout_disabled")
+    name = "STRIPE_TEST_PUBLISHABLE_KEY" if current == "test" else "STRIPE_LIVE_PUBLISHABLE_KEY"
+    value = os.getenv(name, "").strip()
+    if not value.startswith("pk_" + current + "_") or not 24 <= len(value) <= 240:
+        raise StripeSandboxError("stripe_publishable_key_missing")
+    return value
 
 
 def _request(verb: str, path: str, *, account: str | None = None,
              data: dict | None = None, idempotency_key: str | None = None) -> dict:
     headers = {"Authorization": f"Bearer {_secret()}"}
+    if path.startswith("/v2/"):
+        headers["Stripe-Version"] = "2026-11-18.endive"
     if account:
         headers["Stripe-Account"] = account
     if idempotency_key:
@@ -61,28 +74,70 @@ def _request(verb: str, path: str, *, account: str | None = None,
     return result
 
 
+def create_merchant_account(*, country: str, entity_type: str,
+                            email: str, name: str, owner_id: int,
+                            dashboard: str) -> str:
+    """New Accounts v2 merchant, Stripe-managed fees and negative balances.
+
+    Idempotency is keyed to a previously persisted immutable onboarding intent.
+    Creating an account does not activate payments or bypass Stripe KYC.
+    """
+    if (country != "CZ" or entity_type not in {"individual", "company"} or
+            dashboard not in {"full", "express"} or
+            not isinstance(owner_id, int) or owner_id <= 0 or
+            not isinstance(email, str) or not 3 <= len(email) <= 255 or "@" not in email or
+            not isinstance(name, str) or not 2 <= len(name) <= 255):
+        raise StripeSandboxError("invalid_merchant_provisioning")
+    payload = {
+        "contact_email": email, "display_name": name,
+        "dashboard": dashboard, "identity": {"country": country, "entity_type": entity_type},
+        "configuration": {"merchant": {"capabilities": {"card_payments": {"requested": True}}}},
+        "defaults": {"currency": "czk", "responsibilities": {
+            "fees_collector": "stripe", "losses_collector": "stripe"}},
+    }
+    headers = {"Authorization": f"Bearer {_secret()}",
+               "Stripe-Version": "2026-11-18.endive",
+               "Idempotency-Key": f"tt-merchant-cz-owner-{owner_id}-v1"}
+    try:
+        response = requests.post("https://api.stripe.com/v2/core/accounts",
+                                 json=payload, headers=headers, timeout=15)
+        response.raise_for_status()
+        account = response.json()
+    except (requests.RequestException, ValueError):
+        raise StripeSandboxError("stripe_account_provision_unavailable") from None
+    account_id = account.get("id") if isinstance(account, dict) else None
+    if (not isinstance(account_id, str) or
+            not re.fullmatch(r"acct_[A-Za-z0-9]{8,64}", account_id)):
+        raise StripeSandboxError("invalid_provisioned_account")
+    return account_id
+
+
 def account_ready(connected_account: str) -> bool:
     """Check *current provider* KYC/charges/payouts; DB flags are not proof.
 
-    Current integration supports Stripe Accounts v1. V2 accounts require
-    a separately reviewed V2 readiness adapter; unknown shapes fail closed.
+    Accounts v2 merchant capability status is authoritative for direct charges.
+    Unknown shapes and unavailable Stripe connections always fail closed.
     """
     if not isinstance(connected_account, str) or not connected_account.startswith("acct_"):
         return False
-    result = _request("GET", "/v1/accounts/" + connected_account)
+    try:
+        result = _request("GET", "/v2/core/accounts/" + connected_account)
+    except StripeSandboxError:
+        return False
+    merchant = (result.get("configuration") or {}).get("merchant") or {}
+    capabilities = merchant.get("capabilities") or {}
+    card = capabilities.get("card_payments") or {}
+    payout = ((capabilities.get("stripe_balance") or {}).get("payouts") or {})
     return (result.get("id") == connected_account and
-            result.get("object") == "account" and
-            result.get("charges_enabled") is True and
-            result.get("payouts_enabled") is True and
-            result.get("details_submitted") is True and
-            result.get("livemode") is (mode() == "live") and
-            not (result.get("requirements") or {}).get("currently_due"))
+            card.get("status") == "active" and payout.get("status") == "active" and
+            result.get("livemode", mode() == "live") is (mode() == "live"))
 
 
 def create_session(expected: ExpectedCheckout, *, title: str,
                    web_origin: str, expires_at: int) -> dict:
     _check_expected(expected)
-    form = checkout_form(expected, title, web_origin, expires_at=expires_at)
+    key = publishable_key()
+    form = checkout_form(expected, title, web_origin, expires_at=expires_at, embedded=True)
     result = _request("POST", "/v1/checkout/sessions", account=expected.connected_account,
                       data=form, idempotency_key="tt-checkout-v1-" + expected.attempt_id)
     kind = "cs_live_" if mode() == "live" else "cs_test_"
@@ -92,11 +147,23 @@ def create_session(expected: ExpectedCheckout, *, title: str,
             result.get("livemode") is not (mode() == "live") or
             result.get("mode") != "payment"):
         raise StripeSandboxError("invalid_provider_response")
-    url = urlparse(str(result.get("url", "")))
-    if (url.scheme != "https" or url.hostname != "checkout.stripe.com" or
-            url.username or url.password or url.fragment):
-        raise StripeSandboxError("invalid_provider_checkout_url")
-    return {"id": result["id"], "url": result["url"]}
+    return embedded_session(result, expected.connected_account, key)
+
+
+def embedded_session(result: dict, account: str, key: str | None = None) -> dict:
+    """Validate secrets even on idempotent retrieval; do not persist bearer tokens."""
+    secret = result.get("client_secret")
+    if (not isinstance(secret, str) or len(secret) > 512 or
+            not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret) or
+            not isinstance(result.get("id"), str) or
+            not _SESSION.fullmatch(result["id"]) or
+            not secret.startswith(result["id"] + "_secret_") or
+            result.get("mode") != "payment" or
+            result.get("ui_mode") != "embedded" or
+            result.get("livemode") is not (mode() == "live")):
+        raise StripeSandboxError("invalid_provider_embedded_checkout")
+    return {"id": result["id"], "client_secret": secret,
+            "connected_account": account, "publishable_key": key or publishable_key()}
 
 
 def retrieve_session(expected: ExpectedCheckout) -> dict:

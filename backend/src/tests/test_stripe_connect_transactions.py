@@ -32,37 +32,41 @@ class StripeConnectTransactions(unittest.TestCase):
                     mode()
 
     def test_provider_account_must_be_verified_and_capable(self):
-        ready = {"id": ACCOUNT, "object": "account", "livemode": False,
-                 "charges_enabled": True, "payouts_enabled": True,
-                 "details_submitted": True, "requirements": {"currently_due": []}}
+        ready = {"id": ACCOUNT, "livemode": False, "configuration": {"merchant":
+            {"capabilities": {"card_payments": {"status": "active"},
+                              "stripe_balance": {"payouts": {"status": "active"}}}}}}
         with patch.dict(os.environ, {"STRIPE_CHECKOUT_MODE": "test",
                                      "STRIPE_SANDBOX_ENABLED": "true", "APP_ENV": "staging"}), \
              patch("demo_stripe_provider._request", return_value=ready) as get:
             self.assertTrue(account_ready(ACCOUNT))
-            get.assert_called_once_with("GET", "/v1/accounts/" + ACCOUNT)
-            for property, value in (("charges_enabled", False), ("payouts_enabled", False),
-                                    ("details_submitted", False), ("id", "acct_wrong"),
-                                    ("livemode", True)):
-                with self.subTest(property=property):
-                    get.return_value = ready | {property: value}
-                    self.assertFalse(account_ready(ACCOUNT))
-            get.return_value = ready | {"requirements": {"currently_due": ["individual.verification.document"]}}
+            get.assert_called_once_with("GET", "/v2/core/accounts/" + ACCOUNT)
+            for bad in (ready | {"id": "acct_wrong"}, ready | {"livemode": True},
+                        {"id": ACCOUNT, "configuration": {}},
+                        {"id": ACCOUNT, "configuration": {"merchant": {"capabilities":
+                            {"card_payments": {"status": "pending"}}}}}):
+                get.return_value = bad
+                self.assertFalse(account_ready(ACCOUNT))
+            get.return_value = {"id": ACCOUNT, "configuration": {}}
             self.assertFalse(account_ready(ACCOUNT))
 
     def test_sessions_derive_amount_seller_origin_and_idempotency(self):
         with patch.dict(os.environ, {"STRIPE_CHECKOUT_MODE": "test",
                                      "STRIPE_SANDBOX_ENABLED": "true", "APP_ENV": "staging"}), \
              patch("demo_stripe_provider._request", return_value={
-                 "id": SESSION, "url": "https://checkout.stripe.com/c/pay/valid",
-                 "mode": "payment", "livemode": False}) as submit:
+                 "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
+                 "ui_mode": "embedded", "mode": "payment", "livemode": False}) as submit, \
+             patch("demo_stripe_provider.publishable_key", return_value="pk_test_" + "k" * 28):
             result = create_session(PLAN, title="Festival", web_origin="https://tickettreat.eu",
                                     expires_at=4102444800)
             self.assertEqual(result["id"], SESSION)
+            self.assertEqual(result["connected_account"], ACCOUNT)
             args = submit.call_args
             self.assertEqual(args.kwargs["account"], ACCOUNT)
             self.assertEqual(args.kwargs["idempotency_key"], "tt-checkout-v1-" + ATTEMPT)
             self.assertEqual(args.kwargs["data"]["expires_at"], "4102444800")
             self.assertEqual(args.kwargs["data"]["line_items[0][price_data][unit_amount]"], "12990")
+            self.assertEqual(args.kwargs["data"]["ui_mode"], "embedded")
+            self.assertNotIn("payment_method_types[0]", args.kwargs["data"])
             self.assertFalse(any("application_fee" in key for key in args.kwargs["data"]))
 
     def test_refund_amounts_must_be_verified_and_cumulative(self):

@@ -113,7 +113,9 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.switches = patch.multiple("demo_stripe_api", mode=lambda: "test",
                   account_ready=lambda account: account == CONNECTED,
                   create_session=lambda *args, **kwargs: {
-                      "id": SESSION, "url": "https://checkout.stripe.com/c/pay/ci"})
+                      "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
+                      "connected_account": CONNECTED,
+                      "publishable_key": "pk_test_" + "k" * 30})
         self.switches.start()
 
     def tearDown(self):
@@ -136,8 +138,13 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
     def test_checkout_confirm_duplicate_refund_exact_once(self):
         created = self.client.post("/demo/me/events/41/stripe-checkout",json={"language":"en"})
         self.assertEqual(created.status_code,201,created.text)
-        self.assertEqual(created.json()["url"], "https://checkout.stripe.com/c/pay/ci")
-        again = self.client.post("/demo/me/events/41/stripe-checkout",json={})
+        self.assertEqual(created.json()["connected_account"], CONNECTED)
+        self.assertIn("_secret_", created.json()["client_secret"])
+        with patch("demo_stripe_api.retrieve_session",return_value={
+              "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
+              "ui_mode":"embedded", "mode":"payment", "livemode":False}), \
+             patch("demo_stripe_provider.publishable_key",return_value="pk_test_" + "k" * 30):
+            again = self.client.post("/demo/me/events/41/stripe-checkout",json={})
         self.assertEqual(again.status_code,201,again.text)
         with self.sessions() as db:
             attempts = db.query(StripeCheckoutAttempt).all()

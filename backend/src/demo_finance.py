@@ -45,6 +45,24 @@ class OrganizerFinanceProfile(Base):
         name="ck_finance_vat_status"),)
 
 
+class StripeAccountProvision(Base):
+    """Immutable merchant identity snapshot for safe external idempotent retries."""
+    __tablename__ = "tt_stripe_account_provisions"
+    owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), primary_key=True)
+    country = Column(String(2), nullable=False)
+    dashboard = Column(String(20), nullable=False)
+    entity_type = Column(String(20), nullable=False)
+    contact_email = Column(String(255), nullable=False)
+    display_name = Column(String(255), nullable=False)
+    account_id = Column(String(100), nullable=True, unique=True)
+    created_at = Column(DateTime(timezone=True), nullable=False,
+                        default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (CheckConstraint("country = 'CZ'", name="ck_stripe_provision_country"),
+                      CheckConstraint("dashboard IN ('full','express')", name="ck_stripe_provision_dashboard"),
+                      CheckConstraint("entity_type IN ('individual','company')",
+                                      name="ck_stripe_provision_entity_type"))
+
+
 class OrganizerFinanceAudit(Base):
     __tablename__ = "tt_finance_profile_audit"
     id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -275,6 +293,13 @@ class UpdateFinanceProfile(BaseModel):
 class FinanceMFAProof(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class StripeMerchantSetup(FinanceMFAProof):
+    model_config = ConfigDict(extra="forbid")
+    country: Literal["CZ"]
+    entity_type: Literal["individual", "company"]
+    dashboard: Literal["express", "full"]
 
 
 class FinanceExportRequest(FinanceMFAProof):
@@ -559,6 +584,146 @@ def install_finance_api(app, get_db):
                   "notice": "Paid exceptions require provider reconciliation; never manually mark them as refunded."}
         access_audit(db, request, account.id, owner, "stripe_review_viewed")
         return result
+
+    @app.post("/demo/manage/finance/stripe-connect", status_code=201)
+    def stripe_connect_account(payload: StripeMerchantSetup, request: Request,
+                               account=Depends(signed_in), db: Session = Depends(get_db)):
+        """Seller-initiated Connect onboarding; KYC stays entirely with Stripe.
+
+        Persist the exact request snapshot before contacting Stripe so retries
+        after timeouts/crashes cannot create accounts with mismatched identities.
+        This initial flow is deliberately restricted to Czech organizers.
+        """
+        from demo_stripe_provider import create_merchant_account, mode
+        from demo_stripe_sandbox import StripeSandboxError
+
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_connect_provision", str(owner), 6, 3600)
+        record_rate(db, "finance_connect_provision", str(owner), 3600)
+        if os.getenv("STRIPE_EMBEDDED_FINANCE_ENABLED", "false").lower() != "true":
+            raise HTTPException(409, "stripe_finance_not_enabled")
+        profile = db.query(OrganizerFinanceProfile).filter(
+            OrganizerFinanceProfile.owner_account_id == owner).with_for_update().first()
+        if profile is None or not profile.legal_name or not profile.ico:
+            raise HTTPException(409, "finance_profile_required")
+        if profile.stripe_account_id:
+            raise HTTPException(409, "stripe_already_connected")
+        if not account.email or "@" not in account.email:
+            raise HTTPException(409, "organizer_email_required")
+        try:
+            if mode() == "disabled":
+                raise StripeSandboxError("stripe_checkout_disabled")
+        except StripeSandboxError:
+            raise HTTPException(503, "stripe_finance_unavailable") from None
+        intent = db.get(StripeAccountProvision, owner)
+        if intent is None:
+            sensitive_otp(db, account.id, payload.mfa_code)
+            intent = StripeAccountProvision(
+                owner_account_id=owner, country=payload.country,
+                entity_type=payload.entity_type, dashboard=payload.dashboard,
+                contact_email=account.email.strip().lower(),
+                display_name=profile.legal_name.strip())
+            db.add(intent)
+            db.commit()
+        elif (intent.country != payload.country or intent.entity_type != payload.entity_type or
+              intent.dashboard != payload.dashboard):
+            raise HTTPException(409, "stripe_provision_identity_immutable")
+        else:
+            # Retrying a previous provider call is still a sensitive action.
+            sensitive_otp(db, account.id, payload.mfa_code)
+            db.commit()
+        try:
+            provisioned = intent.account_id or create_merchant_account(
+                country=intent.country, entity_type=intent.entity_type,
+                email=intent.contact_email, name=intent.display_name, owner_id=owner,
+                dashboard=intent.dashboard)
+        except StripeSandboxError:
+            raise HTTPException(503, "stripe_account_setup_retry_later") from None
+        # Re-lock the owner after Stripe returns; first writer wins, retries
+        # must attach the same provider account and never replace ownership.
+        profile = db.query(OrganizerFinanceProfile).filter(
+            OrganizerFinanceProfile.owner_account_id == owner).with_for_update().first()
+        if profile.stripe_account_id and profile.stripe_account_id != provisioned:
+            raise HTTPException(409, "stripe_account_race_detected")
+        profile.stripe_account_id = provisioned
+        intent.account_id = provisioned
+        access_audit(db, request, account.id, owner, "stripe_account_requested")
+        return {"connected": True, "onboarding_required": True}
+
+    @app.post("/demo/manage/finance/stripe-embedded-session")
+    def stripe_embedded_session(request: Request,
+                                account=Depends(signed_in), db: Session = Depends(get_db)):
+        """Create short-lived, seller-scoped Connect component access.
+
+        The connected account ID comes ONLY from this authenticated owner's
+        finance profile. The browser never supplies a target Stripe account.
+        Stripe handles refunds/disputes through its own embedded components;
+        this endpoint never gives the browser a platform API key.
+        """
+        import os
+        from demo_stripe_provider import _request, mode, publishable_key
+        from demo_stripe_sandbox import StripeSandboxError, _ACCOUNT
+
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_connect_session", str(owner), 30, 3600)
+        record_rate(db, "finance_connect_session", str(owner), 3600)
+        if os.getenv("STRIPE_EMBEDDED_FINANCE_ENABLED", "false").lower() != "true":
+            raise HTTPException(409, "stripe_finance_not_enabled")
+        profile = db.get(OrganizerFinanceProfile, owner)
+        connected_account = profile.stripe_account_id if profile else None
+        if not connected_account or not _ACCOUNT.fullmatch(connected_account):
+            raise HTTPException(409, "stripe_organizer_not_connected")
+        try:
+            if mode() == "disabled":
+                raise StripeSandboxError("stripe_checkout_disabled")
+            # Account Sessions work with v1 and v2 connected account IDs.
+            result = _request("POST", "/v1/account_sessions", data={
+                "account": connected_account,
+                "components[account_onboarding][enabled]": "true",
+                "components[notification_banner][enabled]": "true",
+                "components[account_management][enabled]": "true",
+                "components[payments][enabled]": "true",
+                "components[payments][features][refund_management]": "true",
+                "components[payments][features][dispute_management]": "true",
+                "components[payouts][enabled]": "true",
+                "components[disputes_list][enabled]": "true",
+                "components[balance_report][enabled]": "true",
+                "components[payout_reconciliation_report][enabled]": "true",
+            })
+            secret = result.get("client_secret")
+            if (not isinstance(secret, str) or not 20 < len(secret) < 512 or
+                    result.get("account") != connected_account):
+                raise StripeSandboxError("invalid_connect_session")
+            public_key = publishable_key()
+        except StripeSandboxError:
+            raise HTTPException(503, "stripe_finance_unavailable") from None
+        access_audit(db, request, account.id, owner, "stripe_embedded_session_created")
+        return {"client_secret": secret, "publishable_key": public_key}
+
+    @app.post("/demo/manage/finance/stripe-refresh")
+    def stripe_refresh_capabilities(request: Request,
+                                    account=Depends(signed_in), db: Session = Depends(get_db)):
+        """Revalidate seller merchant capability against Stripe, never the browser."""
+        from demo_stripe_provider import account_ready, mode
+        from demo_stripe_sandbox import StripeSandboxError
+
+        owner = authorized_owner(db, account, None)
+        guard_rate(db, "finance_stripe_refresh", str(owner), 12, 3600)
+        record_rate(db, "finance_stripe_refresh", str(owner), 3600)
+        row = db.query(OrganizerFinanceProfile).filter(
+            OrganizerFinanceProfile.owner_account_id == owner).with_for_update().first()
+        if not row or not row.stripe_account_id:
+            raise HTTPException(409, "stripe_organizer_not_connected")
+        try:
+            if mode() == "disabled":
+                raise StripeSandboxError("stripe_checkout_disabled")
+            ready = account_ready(row.stripe_account_id)
+        except StripeSandboxError:
+            raise HTTPException(503, "stripe_finance_unavailable") from None
+        row.charges_enabled = ready
+        row.payouts_enabled = ready
+        access_audit(db, request, account.id, owner, "stripe_capabilities_refreshed")
+        return {"stripe_ready": ready, "legal_details_verified": bool(row.verified_at)}
 
     @app.put("/demo/manage/finance/profile")
     def update_finance_profile(payload: UpdateFinanceProfile, request: Request,

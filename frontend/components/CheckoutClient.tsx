@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -12,6 +13,12 @@ import {userFacingError} from "@/lib/user-facing-errors";
 import { getStoredGuestToken, restoreGuest, storeGuest,setWebAuth } from "@/lib/session";
 import type { TicketTreatEvent, DemoGuest, } from "@/lib/types";
 import type {StripeCheckoutStatus} from "@/lib/api";
+
+type StripeEmbedded = {mount:(element:HTMLElement)=>void;destroy:()=>void};
+type StripeBrowser = (key:string,options:{stripeAccount:string})=>{
+  initEmbeddedCheckout:(options:{clientSecret:string;onComplete:()=>void})=>Promise<StripeEmbedded>;
+};
+declare global { interface Window {Stripe?:StripeBrowser} }
 
 const CHECKOUT_TEXT={"en":{"reserved":"A place has been reserved for you. Confirm it before the deadline.","codeSent":"If eligible, a sign-up code has been sent.","confirmed":"Email verified. You can now get your free ticket.","declined":"Offer declined.","declineConfirm":"Decline the available place?","quickIntro":"No password needed: enter your name and email, then confirm a one-time code.","accept":"I have reviewed the ","and":"and ","getCode":"Send sign-up code","oneTime":"One-time 8-digit code","verify":"Verify and continue","paymentUnavailable":"Paid ticket sales are not available yet. Please check back later.","quickTitle":"Quick signup","alreadyBot":"You are already registered through the Telegram bot. See your bot registration in My tickets."},"cs":{"reserved":"Místo je pro vás rezervováno. Potvrďte ho před uplynutím lhůty.","codeSent":"Pokud je účet způsobilý, byl odeslán registrační kód.","confirmed":"E-mail byl ověřen. Nyní můžete získat vstupenku zdarma.","declined":"Nabídka byla odmítnuta.","declineConfirm":"Odmítnout nabídnuté místo?","quickIntro":"Bez hesla: vyplňte jméno a e-mail a potvrďte jednorázový kód.","accept":"Seznámil/a jsem se s ","and":"a ","getCode":"Odeslat registrační kód","oneTime":"Jednorázový osmimístný kód","verify":"Ověřit e-mail a pokračovat","paymentUnavailable":"Prodej placených vstupenek zatím není dostupný. Zkuste to později.","quickTitle":"Rychlá registrace","alreadyBot":"Už jste zaregistrováni přes Telegram bota. Registraci najdete v sekci Moje vstupenky."},"ru":{"reserved":"Место зарезервировано для тебя. Подтверди его до указанного срока.","codeSent":"Если аккаунт подходит для регистрации, код отправлен.","confirmed":"Email подтверждён. Теперь можно получить бесплатный билет.","declined":"Предложение отклонено.","declineConfirm":"Отказаться от предложенного места?","quickIntro":"Без пароля: укажи имя, email и подтверди одноразовый код. Билет станет доступен после проверки почты.","accept":"Я ознакомился с ","and":"и ","getCode":"Получить код на email","oneTime":"Одноразовый код (8 цифр)","verify":"Подтвердить email","paymentUnavailable":"Продажа платных билетов пока недоступна. Попробуй позже.","quickTitle":"Быстрая регистрация","alreadyBot":"Ты уже записан на этот ивент через Telegram-бота. Запись видна в разделе «Мои билеты»."},"uk":{"reserved":"Місце зарезервовано для тебе. Підтвердь його до кінця терміну.","codeSent":"Якщо акаунт підходить для реєстрації, код надіслано.","confirmed":"Email підтверджено. Тепер можна отримати безкоштовний квиток.","declined":"Пропозицію відхилено.","declineConfirm":"Відмовитися від запропонованого місця?","quickIntro":"Без пароля: введи ім’я, email і підтвердь одноразовий код. Квиток стане доступним після перевірки пошти.","accept":"Я ознайомився з ","and":"та ","getCode":"Отримати код на email","oneTime":"Одноразовий код (8 цифр)","verify":"Підтвердити email","paymentUnavailable":"Продаж платних квитків поки недоступний. Спробуй пізніше.","quickTitle":"Швидка реєстрація","alreadyBot":"Ти вже зареєстрований через Telegram-бота. Запис доступний у розділі «Мої квитки»."}};
 
@@ -290,6 +297,9 @@ function PaidCheckout({event,guest,language,source,invite}:{
   const [state,setState]=useState<StripeCheckoutStatus|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [stripeReady,setStripeReady]=useState(false);
+  const [embedded,setEmbedded]=useState<{client_secret:string;publishable_key:string;connected_account:string}|null>(null);
+  const checkoutRoot=useRef<HTMLDivElement|null>(null);
   const refresh=()=>getStripeCheckoutStatus(event.id).then(setState).catch(e=>setError(userFacingError(e,language)));
   useEffect(()=>{
     if(!guest)return;
@@ -300,19 +310,37 @@ function PaidCheckout({event,guest,language,source,invite}:{
     return()=>window.clearInterval(poll);
   },[event.id,guest?.id]);
   const label=(en:string,ru:string,cs:string,uk:string)=>language==="ru"?ru:language==="cs"?cs:language==="uk"?uk:en;
+  useEffect(()=>{
+    if(!embedded||!stripeReady||!checkoutRoot.current||!window.Stripe)return;
+    let cancelled=false;let instance:StripeEmbedded|null=null;
+    try{
+      const stripe=window.Stripe(embedded.publishable_key,{stripeAccount:embedded.connected_account});
+      void stripe.initEmbeddedCheckout({clientSecret:embedded.client_secret,onComplete:()=>{
+        setEmbedded(null);void refresh();
+      }}).then(checkout=>{
+        if(cancelled){checkout.destroy();return;}
+        instance=checkout;
+        if(checkoutRoot.current)checkout.mount(checkoutRoot.current);
+      }).catch(()=>{if(!cancelled)setError(label("Payment form could not be loaded.","Не удалось загрузить форму оплаты.","Platební formulář se nepodařilo načíst.","Не вдалося завантажити оплату."));});
+    }catch{setError(label("Payment form could not be loaded.","Не удалось загрузить форму оплаты.","Platební formulář se nepodařilo načíst.","Не вдалося завантажити оплату."));}
+    return()=>{cancelled=true;instance?.destroy();};
+  // A new session replaces the mounted form; never reuse it for another account.
+  },[embedded,stripeReady]);
   async function startStripe(){
     setBusy(true);setError("");
     try{
       const result=await createStripeCheckout(event.id,language,source,invite);
-      const destination=new URL(result.url);
-      if(destination.protocol!=="https:"||destination.hostname!=="checkout.stripe.com"){
-        throw new Error("invalid_checkout_destination");
-      }
-      window.location.assign(result.url);
+      if(!/^pk_(test|live)_[A-Za-z0-9]+$/.test(result.publishable_key)||
+         !/^acct_[A-Za-z0-9]+$/.test(result.connected_account)||
+         !result.client_secret.startsWith("cs_"))throw new Error("invalid_checkout_session");
+      setEmbedded({client_secret:result.client_secret,
+        publishable_key:result.publishable_key,connected_account:result.connected_account});
     }catch(e){setError(userFacingError(e,language));void refresh()}
     finally{setBusy(false)}
   }
   return <section className="panel form-stack">
+    <Script src="https://js.stripe.com/v3/" strategy="afterInteractive" onReady={()=>setStripeReady(true)}
+      onError={()=>setError(label("Payment service is unavailable.","Сервис оплаты недоступен.","Platební služba není dostupná.","Сервіс оплати недоступний."))}/>
     <h2>{label("Pay securely with Stripe","Безопасная оплата через Stripe","Bezpečná platba přes Stripe","Безпечна оплата через Stripe")}</h2>
     <p>{label("Your payment goes directly to the organizer through Stripe Connect. TicketTreat charges no platform commission. Your QR ticket becomes valid only after Stripe confirms payment.",
     "Деньги поступают напрямую организатору через Stripe Connect. Комиссия TicketTreat — 0%. QR-билет активируется только после подтверждения оплаты Stripe.",
@@ -329,12 +357,14 @@ function PaidCheckout({event,guest,language,source,invite}:{
         <p><Link href="/tickets">{label("My tickets","Мои билеты","Moje vstupenky","Мої квитки")}</Link></p>
       </div>}
       {state?.status==="needs_review"&&<div role="alert" className="state-card state-error">{label("Payment received, but ticket needs manual review. Contact support; do not pay again.","Платёж получен, но билет требует проверки. Напиши в поддержку, повторно не плати.","Platba dorazila, ale vstupenka čeká na kontrolu. Kontaktuj podporu; neplať znovu.","Платіж отримано, але квиток перевіряється. Звернись у підтримку; не плати повторно.")}</div>}
-      {(state?.status==="creating"||state?.status==="open")&&<p role="status">{label("Checkout is in progress. Return here after paying; only a verified Stripe confirmation activates the ticket.","Оплата в процессе. Вернись после платежа — билет появится после подтверждения Stripe.","Platba probíhá. Vrať se sem; vstupenka se aktivuje až po ověření od Stripe.","Платіж триває. Повернись після оплати — квиток з’явиться після підтвердження Stripe.")}</p>}
+      {(state?.status==="creating"||state?.status==="open")&&<p role="status">{label("Checkout is in progress. Only a verified Stripe confirmation activates the ticket.","Оплата в процессе. Билет появится после подтверждения Stripe.","Platba probíhá. Vstupenka se aktivuje až po ověření od Stripe.","Платіж триває. Квиток з’явиться після підтвердження Stripe.")}</p>}
+      {embedded&&<div className="tt-stripe-embedded"><div ref={checkoutRoot} aria-label={label("Secure payment form","Безопасная форма оплаты","Zabezpečený platební formulář","Безпечна форма оплати")}/>
+        <button type="button" className="button button-outline" onClick={()=>setEmbedded(null)}>{label("Hide payment form","Скрыть форму оплаты","Skrýt platební formulář","Приховати оплату")}</button></div>}
       {state&&state.status!=="paid"&&state.status!=="needs_review"&&<>
         {!state.available&&<p role="status">{label("Online payment for this event is not enabled yet.","Онлайн-оплата этого события пока не подключена.","Online platba pro tuto akci ještě není dostupná.","Онлайн-оплата цієї події поки недоступна.")}</p>}
-        <button type="button" className="button button-primary" disabled={busy||!state.available||event.is_cancelled||event.spots_left===0} onClick={()=>void startStripe()}>
-          {busy?label("Preparing…","Подготовка…","Připravuji…","Підготовка…"):label("Proceed to Stripe Checkout","Перейти к оплате Stripe","Přejít na platbu Stripe","Перейти до оплати Stripe")}
-        </button>
+        {!embedded&&<button type="button" className="button button-primary" disabled={busy||!stripeReady||!state.available||event.is_cancelled||event.spots_left===0} onClick={()=>void startStripe()}>
+          {busy?label("Preparing…","Подготовка…","Připravuji…","Підготовка…"):label("Pay here securely","Оплатить здесь","Zaplatit zde bezpečně","Оплатити тут")}
+        </button>}
       </>}
     </>}
     <p className="tt-legal-at-collection"><Link href="/terms">{language==="ru"?"Условия использования":language==="cs"?"Obchodní podmínky":language==="uk"?"Умови користування":"Terms of Service"}</Link> · <Link href="/privacy-policy">{language==="ru"?"Политика конфиденциальности":language==="cs"?"Zásady ochrany osobních údajů":language==="uk"?"Політика конфіденційності":"Privacy Policy"}</Link></p>

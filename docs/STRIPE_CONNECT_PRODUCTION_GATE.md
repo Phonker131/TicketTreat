@@ -1,6 +1,7 @@
 # TicketTreat — Stripe Connect production gate (29 Nov 2026)
 
-**Status: code implemented for review; payments OFF. NOT RELEASED OR LIVE-READY.**
+**Status: embedded payment and organizer Connect dashboard code implemented for review;
+payments OFF. NOT RELEASED OR LIVE-READY.**
 This document supersedes the remaining-work list in
 `STRIPE_CONNECT_SANDBOX_ROLLOUT.md`. The new changes depend on finance/legal
 foundation PR #215 and sandbox PR #243. Do not merge/deploy before code-owner
@@ -15,11 +16,15 @@ review and isolated PostgreSQL staging/migration verification.
 - Organizer legal/tax details and a published, accepted seller contract are
   launch prerequisites. Server verifies provider account charge/payout state;
   a stored Stripe ID alone is never considered sufficient.
-- Owners must still choose **full independent Dashboard** vs **Express** seller
-  onboarding, fee payer and negative balance/dispute liability. Some Express
-  direct-charge arrangements remain in public preview; do not assume they are
-  generally available. No connected organizers were listed in the current
-  linked **live** platform account during the investigation.
+- Organizers now select either **simple Express** (manage payments in TicketTreat)
+  or **Full Stripe Dashboard** (independent Stripe access is also available) when
+  requesting a new account. Both use Accounts v2 merchant configuration,
+  Stripe-managed processing fees and negative balance liability, direct charges,
+  and zero TicketTreat application fee. The Stripe API release dated 18 Nov 2026
+  documents Express with Stripe-managed fees and negative balance liability on
+  the current general API; verify actual account eligibility with Stripe before
+  activation. The choice is irreversible for a given account. Stripe still
+  requires identity verification, bank details and sometimes its own user login.
 
 ## Implemented in this branch
 
@@ -31,8 +36,10 @@ review and isolated PostgreSQL staging/migration verification.
    capacity, booking cutoff, organizer finance verification, accepted published
    contract and real Stripe account readiness. Browser retries reuse one
    idempotent attempt. Clients cannot set amount, merchant or redirect URL.
-3. Direct seller-owned hosted Checkout; no `application_fee_amount` or platform
-   custody. Only signed Connect webhooks plus a separately retrieved *paid*
+3. Direct seller-owned **embedded Checkout on TicketTreat**; no `application_fee_amount`
+   or platform custody. Each guest receives only a short-lived Stripe Checkout
+   client secret and the seller-scoped publishable key; neither is persisted
+   in the checkout attempts table. Only signed Connect webhooks plus a separately retrieved *paid*
    Checkout Session may produce one QR ticket and one immutable ledger sale.
 4. Signed and independently verified `charge.refunded` events record cumulative
    refund **deltas**. A full refund invalidates the ticket; a partial refund
@@ -43,8 +50,23 @@ review and isolated PostgreSQL staging/migration verification.
 6. Unpaid paid-event QR issuance through old free signup or automatic waitlist
    promotion has been disabled. Canceling a Stripe-paid ticket without the
    verified refund workflow is rejected.
-7. Frontend shows direct-to-organizer Stripe Checkout only for enabled sellers,
-   checks for webhook fulfilment after return, and refuses untrusted redirects.
+7. Frontend shows an on-site, PCI-scoped Stripe payment form only for enabled sellers;
+   after completion it waits for verified webhook fulfilment. External Stripe JS
+   is loaded from Stripe and granted specific CSP report-only origins.
+8. MFA-unlocked finance owners can create scoped Connect Account Sessions and
+   manage refunds, payments, disputes, reports, payouts, bank details and Stripe
+   verification inside TicketTreat with Stripe's embedded UI. This grants **no**
+   finance access to non-owner teammates or global administrators.
+9. A new seller can initiate a Czech (`CZ`) Stripe merchant account from within
+   TicketTreat using Accounts v2 with a saved immutable provisioning intent and
+   Stripe idempotency. They select individual/company and Express/Full, supply
+   a fresh MFA code, and complete KYC via Stripe's embedded onboarding.
+   Self-serve onboarding is initially **CZ only**; other countries require an
+   explicit expansion of tax identity and regional requirements.
+10. The seller can request an MFA-protected provider capability refresh; the
+    server checks the live v2 merchant card-payment and payout statuses and
+    updates cached readiness flags. This deliberately does **not** self-approve
+    local legal identity (`verified_at`).
 
 ## Safe server configuration
 
@@ -53,12 +75,15 @@ APP_ENV=staging
 STRIPE_CHECKOUT_MODE=disabled
 STRIPE_SANDBOX_ENABLED=false
 STRIPE_TEST_SECRET_KEY=
+STRIPE_TEST_PUBLISHABLE_KEY=
 STRIPE_CONNECT_TEST_WEBHOOK_SECRET=
 STRIPE_PUBLIC_WEB_ORIGIN=https://tickettreat.eu
+STRIPE_EMBEDDED_FINANCE_ENABLED=false
 
 # Separate production controls; never switch on before independent approval.
 STRIPE_LIVE_CHECKOUT_APPROVED=NO
 STRIPE_LIVE_SECRET_KEY=
+STRIPE_LIVE_PUBLISHABLE_KEY=
 STRIPE_CONNECT_LIVE_WEBHOOK_SECRET=
 ```
 
@@ -71,12 +96,28 @@ credentials and signed Connect webhook. Never publish secrets in frontend,
 GitHub, screenshots or chat. Production mode stays disabled until all checks
 below pass.
 
+To exercise seller onboarding and embedded management, separately set
+`STRIPE_EMBEDDED_FINANCE_ENABLED=true` in a nonproduction environment, with
+matching restricted API permissions for Accounts v2 creation, Account Sessions
+and Checkout. A successfully created Connect account remains **unverified** in
+TicketTreat until its legal information, Stripe capabilities, and the current
+published organizer contract acceptance are all validated. Platform keys stay
+server-side; only `pk_*` and one-time Account Session secrets reach the browser.
+
 ## Mandatory checks before live payments
 
-- [ ] Decide seller Dashboard type, fee payer, disputes/loss liability, and
-      verify the named merchant and bank payout recipient.
-- [ ] Implement **organizer self-onboarding** with verified Connect ownership
-      (currently account IDs are provisioned only through a manual process).
+- [x] Implement seller-owned choice of Express/Full, Stripe-billed fees, Stripe
+      negative balance liability and direct seller-owned charges in code;
+      verify this pricing/liability model and seller country availability in
+      Stripe before any live accounts are created.
+- [x] Implement authenticated **self-onboarding** foundation (CZ) and embedded
+      account management without exposing payout credentials to TicketTreat.
+- [x] Implement a provider-verified manual Accounts v2 capability refresh;
+      no browser-provided readiness or `verified_at` is accepted.
+- [ ] Add recurring Connect capability-status webhooks or a scheduled refresh
+      to quickly suspend sellers whose eligibility is subsequently revoked.
+- [ ] Verify the named merchant and bank payout recipient; expand non-CZ seller
+      country verification rules before offering signup outside Czechia.
 - [ ] Counsel review seller contract, refunds, Czech/EU consumer rights, tax
       documents, chargeback rules and data retention; publish contract and
       collect actual organizer sign-offs.
@@ -105,6 +146,15 @@ duplicate webhook → full refund → revoked QR, plus late payment and fraudule
 metadata. SQLite does *not* validate PostgreSQL row locking. No live Stripe
 charges, purchases or bank transfers were performed.
 
+**Current sandbox caveat (29 Nov):** Frontend TypeScript and a production Next.js
+build completed with an explicit backend URL. Python unit/integration tests could
+not be executed in this workspace because the interpreter lacks `requests` and
+`SQLAlchemy`; all touched Python modules compiled with `py_compile`. The newly
+added embedded Checkout / Accounts v2 flows have not been exercised against
+real test Stripe accounts. Do not turn on either live switch on that basis.
+
 Official docs: [Direct charges](https://docs.stripe.com/connect/direct-charges),
 [Checkout fulfilment](https://docs.stripe.com/checkout/fulfillment),
-[Connect integration recommendations](https://docs.stripe.com/connect/integration-recommendations).
+[Connect integration recommendations](https://docs.stripe.com/connect/integration-recommendations),
+[Embedded components](https://docs.stripe.com/connect/supported-embedded-components),
+[18 Nov 2026 Express v2 changes](https://docs.stripe.com/changelog/endive/2026-11-18/express-accounts-v2-stripe-owned-pricing-negative-balance-liability).

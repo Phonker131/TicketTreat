@@ -90,14 +90,13 @@ def _trusted_origin(raw: str) -> str:
 
 
 def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str,
-                  *, expires_at: int | None = None) -> dict[str, str]:
+                  *, expires_at: int | None = None, embedded: bool = False) -> dict[str, str]:
     _check_expected(expected)
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 180:
         raise StripeSandboxError("invalid_checkout_title")
     origin = _trusted_origin(web_origin)
     form = {
         "mode": "payment",
-        "payment_method_types[0]": "card",
         "client_reference_id": expected.attempt_id,
         "line_items[0][price_data][currency]": expected.currency.lower(),
         "line_items[0][price_data][unit_amount]": str(expected.amount_minor),
@@ -107,10 +106,15 @@ def checkout_form(expected: ExpectedCheckout, title: str, web_origin: str,
         "metadata[tt_event]": str(expected.event_id),
         "metadata[tt_owner]": str(expected.owner_id),
         "metadata[tt_guest]": str(expected.guest_id),
-        "success_url": f"{origin}/tickets?checkout=pending",
-        "cancel_url": f"{origin}/checkout/{expected.event_id}?checkout=cancelled",
         # Deliberately NO application_fee_amount: TicketTreat commission is 0.
     }
+    if embedded:
+        form["ui_mode"] = "embedded"
+        form["return_url"] = f"{origin}/checkout/{expected.event_id}?checkout=returned"
+        form["redirect_on_completion"] = "if_required"
+    else:
+        form["success_url"] = f"{origin}/tickets?checkout=pending"
+        form["cancel_url"] = f"{origin}/checkout/{expected.event_id}?checkout=cancelled"
     if expires_at is not None:
         if type(expires_at) is not int or expires_at < int(time.time()) + 60:
             raise StripeSandboxError("invalid_session_expiry")
