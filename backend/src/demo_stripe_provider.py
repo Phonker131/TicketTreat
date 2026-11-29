@@ -196,14 +196,23 @@ def create_session(expected: ExpectedCheckout, *, title: str,
 def embedded_session(result: dict, account: str, key: str | None = None) -> dict:
     """Validate secrets even on idempotent retrieval; do not persist bearer tokens."""
     secret = result.get("client_secret")
-    if (not isinstance(secret, str) or len(secret) > 512 or
-            not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret) or
-            not isinstance(result.get("id"), str) or
-            not _SESSION.fullmatch(result["id"]) or
-            not secret.startswith(result["id"] + "_secret_") or
-            result.get("mode") != "payment" or
-            result.get("ui_mode") != "embedded_page" or
-            result.get("livemode") is not (mode() == "live")):
+    session_id = result.get("id")
+    secret_shape = (isinstance(secret, str) and len(secret) <= 512 and
+                    bool(re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9_]+_secret_[A-Za-z0-9]+", secret)))
+    id_shape = isinstance(session_id, str) and bool(_SESSION.fullmatch(session_id))
+    secret_belongs_to_id = (secret_shape and id_shape and
+                            secret.startswith(session_id + "_secret_"))
+    valid_mode = result.get("mode") == "payment"
+    valid_ui_mode = result.get("ui_mode") == "embedded_page"
+    valid_livemode = result.get("livemode") is (mode() == "live")
+    if not (secret_shape and id_shape and secret_belongs_to_id and valid_mode and
+            valid_ui_mode and valid_livemode):
+        # Client secrets and session identifiers are bearer credentials and
+        # must never appear in logs. Keep only boolean rejection classifiers.
+        LOG.warning("stripe_checkout_response_rejected secret_shape=%s id_shape=%s "
+                    "secret_matches_id=%s mode_ok=%s ui_mode_ok=%s livemode_ok=%s",
+                    secret_shape, id_shape, secret_belongs_to_id, valid_mode,
+                    valid_ui_mode, valid_livemode)
         raise StripeSandboxError("invalid_provider_embedded_checkout")
     return {"id": result["id"], "client_secret": secret,
             "connected_account": account, "publishable_key": key or publishable_key()}
