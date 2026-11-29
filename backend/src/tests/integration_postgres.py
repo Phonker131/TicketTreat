@@ -81,6 +81,18 @@ class PostgresStartupTest(unittest.TestCase):
             if before_key is None:os.environ.pop("BOT_API_KEY",None)
             else:os.environ["BOT_API_KEY"]=before_key
 
+    def test_isolated_public_api_denies_legacy_users_with_401(self):
+        from fastapi.testclient import TestClient
+        before=main.DEMO_ISOLATED_API
+        main.DEMO_ISOLATED_API=True
+        try:
+            with TestClient(main.app) as client:
+                response=client.get("/users")
+                self.assertEqual(response.status_code,401,response.text)
+                self.assertEqual(response.json()["detail"],"demo_api_restricted")
+        finally:
+            main.DEMO_ISOLATED_API=before
+
     def test_production_rejects_demo_guest_and_shared_admin(self):
         from fastapi.testclient import TestClient
         with TestClient(main.app) as client:
