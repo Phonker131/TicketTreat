@@ -100,6 +100,11 @@ export function OrganizerProfileEditor(){
   return <div className="app-shell"><AppHeader/><main className="page organizer-editor">
     <Link href="/admin" className="back-link">{tr.back}</Link>
     <h1>{tr.title}</h1><p className="form-note">{tr.intro}</p>
+    <section className="panel form-stack" aria-label="Account security" style={{marginBottom:20}}>
+      <h2>{language==="cs"?"Zabezpečení účtu pořadatele":language==="en"?"Organizer account security":language==="ru"?"Безопасность аккаунта организатора":"Безпека акаунта організатора"}</h2>
+      <p className="form-note">{language==="cs"?"Pro připojení dalšího ověřovacího telefonu otevřete správu 2FA. Jde o zabezpečení vašeho účtu, nikoli veřejného profilu organizace.":language==="en"?"To connect another authenticator phone, open your 2FA settings. This protects your account, not the organization's public profile.":language==="ru"?"Чтобы подключить второй аутентификатор, открой настройки 2FA своего аккаунта. Это не настройки публичной страницы организации.":"Щоб підключити другий автентифікатор, відкрийте налаштування 2FA акаунта, а не публічної сторінки."}</p>
+      <Link href="/security/mfa#authenticator-devices" className="button button-outline">{language==="cs"?"Spravovat zařízení 2FA":language==="en"?"Manage 2FA devices":language==="ru"?"Управлять устройствами 2FA":"Керувати пристроями 2FA"}</Link>
+    </section>
     {loading?<div className="state-card">{tr.loading}</div>:<>
       <p className={"status "+(profile.published?"status-success":"")}>{profile.published?tr.published:tr.unpublished}</p>
       {error&&<div className="state-card state-error" role="alert">{error}</div>}

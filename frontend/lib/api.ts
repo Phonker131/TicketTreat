@@ -707,7 +707,7 @@ export function withdrawPrivacyRequest(): Promise<{status:string}> {
   return request("/demo/auth/privacy-request",{method:"DELETE"});
 }
 
-export type MFAStatus = {enabled:boolean;elevated:boolean;needs_setup:boolean;team_access?:boolean};
+export type MFAStatus = {enabled:boolean;elevated:boolean;needs_setup:boolean;team_access?:boolean;organizer_devices_available?:boolean};
 export type MFAStart = {secret:string;otpauth_url:string};
 export function getMFAStatus():Promise<MFAStatus> {
   return request("/demo/auth/mfa/status");
@@ -720,6 +720,23 @@ export function confirmMFA(code:string):Promise<MFAStatus> {
 }
 export function elevateMFA(code:string):Promise<MFAStatus> {
   return request("/demo/auth/mfa/elevate",{method:"POST",body:JSON.stringify({code})});
+}
+export type MFADeviceList = {
+  devices:{id:string;label:string;created_at:string}[];
+  maximum:number;
+};
+export type MFADeviceEnrollment = MFAStart & {device_id:number};
+export function getMFADevices():Promise<MFADeviceList>{
+  return request("/demo/auth/mfa/devices");
+}
+export function startMFADevice(label:string,password:string,existingCode:string):Promise<MFADeviceEnrollment>{
+  return request("/demo/auth/mfa/devices/start",{method:"POST",body:JSON.stringify({label,current_password:password,existing_code:existingCode})});
+}
+export function confirmMFADevice(deviceId:number,code:string):Promise<MFADeviceList>{
+  return request("/demo/auth/mfa/devices/confirm",{method:"POST",body:JSON.stringify({device_id:deviceId,code})});
+}
+export function removeMFADevice(device:string,password:string,otherCode:string):Promise<MFADeviceList>{
+  return request("/demo/auth/mfa/devices/remove",{method:"POST",body:JSON.stringify({device,current_password:password,other_device_code:otherCode})});
 }
 
 export type PendingErasure = {request_id:number;account_id:number;email:string;created_at:string;response_due_at:string;overdue:boolean};
