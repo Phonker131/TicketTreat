@@ -231,7 +231,9 @@ def install_mfa(app, get_db):
         factor=db.get(MFAFactor,account.id)
         assertion=db.get(MFASession,session.token_hash)
         from demo_organizer_teams import member_owners
-        return {"enabled":bool(factor and factor.enabled_at),
+        from demo_roles import role_for
+        return {"organizer_devices_available": role_for(db, account) == "organizer",
+                "enabled":bool(factor and factor.enabled_at),
                 "elevated":bool(assertion and assertion.account_id==account.id and utc(assertion.verified_until)>datetime.now(timezone.utc)),
                 "needs_setup":not bool(factor and factor.enabled_at),
                 # This signed-in endpoint deliberately works before enrollment.
