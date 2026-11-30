@@ -6,6 +6,7 @@ addresses, or credentials into operational alert emails.
 from __future__ import annotations
 
 import os
+import re
 from sqlalchemy.orm import Session
 
 
@@ -44,7 +45,9 @@ def enqueue_admin_email_alert(db: Session, *, kind: str, notification_id: int,
         return 0
     recipients = verified_admin_emails(db)
     for account_id, recipient in recipients:
-        queue_email(db, kind=kind, recipient=recipient, notice_id=notification_id,
+        # Outbox.notice_id is FK-backed to *event notices* in production.
+        # Organizer and support identifiers must be carried in event_key.
+        queue_email(db, kind=kind, recipient=recipient,
             event_key=f"admin-email:{kind}:{notification_id}:{occurrence}:{account_id}",
             language="en")
     return len(recipients)
@@ -52,9 +55,17 @@ def enqueue_admin_email_alert(db: Session, *, kind: str, notification_id: int,
 
 def render_admin_email_alert(row, db: Session) -> dict | None:
     """Recheck permissions and source status at delivery, then render safe copy."""
-    if row.kind not in ADMIN_EMAIL_KINDS or row.notice_id is None:
+    if row.kind not in ADMIN_EMAIL_KINDS or row.notice_id is not None:
         return None
-    if row.recipient not in {email for _, email in verified_admin_emails(db)}:
+    # Strictly bind the queued event to the original recipient admin account.
+    match = re.fullmatch(
+        rf"admin-email:{re.escape(row.kind)}:([1-9][0-9]*):([0-9]*):([1-9][0-9]*)",
+        row.event_key or "",
+    )
+    if match is None:
+        return None
+    notification_id, _, account_id = match.groups()
+    if dict(verified_admin_emails(db)).get(int(account_id)) != row.recipient:
         return None
 
     from demo_email import COPY, card, email_shell
@@ -66,7 +77,7 @@ def render_admin_email_alert(row, db: Session) -> dict | None:
         base = "https://tickettreat.eu"
     details = ""
     if row.kind == "admin_organizer":
-        application = db.get(OrganizerApplication, row.notice_id)
+        application = db.get(OrganizerApplication, int(notification_id))
         if application is None or application.status != "pending":
             return None
         subject = "TicketTreat: new organizer application"
@@ -75,7 +86,7 @@ def render_admin_email_alert(row, db: Session) -> dict | None:
         details = card("Account ID", f"#{application.account_id}")
         link, button = f"{base}/admin/organizers", "Review applications"
     else:
-        message = db.get(SupportMessage, row.notice_id)
+        message = db.get(SupportMessage, int(notification_id))
         ticket = db.get(SupportTicket, message.ticket_id) if message else None
         if (message is None or ticket is None or message.author_role != "customer"
                 or ticket.account_id != message.author_account_id):
