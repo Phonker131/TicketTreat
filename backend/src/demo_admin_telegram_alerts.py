@@ -41,7 +41,7 @@ def linked_global_admins(db: Session, telegram_id: int | None = None) -> list[tu
 
 def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
                         notification_id: int, occurrence: str = "") -> int:
-    """Queue one alert per linked global admin in the caller's DB transaction.
+    """Queue Telegram alerts and eligible action-needed email alerts atomically.
 
     For support, notification_id is the customer message ID. For an organizer
     application, it is the applicant ID and occurrence identifies a new/reopened
@@ -50,28 +50,33 @@ def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
     if kind not in KINDS or object_id <= 0 or notification_id <= 0:
         raise ValueError("invalid_admin_alert")
     from demo_telegram_notifications import configured, _insert_rows
-    if not configured():
-        LOG.warning("Admin Telegram alerts disabled: bot token not configured")
-        return 0
-    admins = linked_global_admins(db)
-    if not admins:
-        LOG.warning("Admin Telegram alert has no verified Telegram-linked global-admin recipients")
-        return 0
+    from demo_admin_email_alerts import enqueue_admin_email_alert
     now = datetime.now(timezone.utc)
     nonce = f":{occurrence}" if occurrence else ""
-    rows = [{
-        "event_key": f"tg:{kind}:{notification_id}{nonce}:{tg_id}",
-        "kind": kind,
-        "telegram_id": tg_id,
-        "event_id": 0,  # Admin alerts never belong to a public event.
-        "notice_id": notification_id,
-        "language": "en",
-        "state": "pending",
-        "attempts": 0,
-        "next_attempt_at": now,
-    } for _account_id, tg_id in admins]
-    _insert_rows(db, rows)
-    return len(rows)
+    telegram_count = 0
+    if configured():
+        admins = linked_global_admins(db)
+        if admins:
+            rows = [{
+                "event_key": f"tg:{kind}:{notification_id}{nonce}:{tg_id}",
+                "kind": kind,
+                "telegram_id": tg_id,
+                "event_id": 0,  # Admin alerts never belong to a public event.
+                "notice_id": notification_id,
+                "language": "en",
+                "state": "pending",
+                "attempts": 0,
+                "next_attempt_at": now,
+            } for _account_id, tg_id in admins]
+            _insert_rows(db, rows)
+            telegram_count = len(rows)
+    # Email and Telegram are independent; one channel may be unavailable.
+    email_count = (enqueue_admin_email_alert(db, kind=kind,
+        notification_id=notification_id, occurrence=occurrence)
+        if kind in {"admin_organizer", "admin_support_new", "admin_support_reply"} else 0)
+    if not telegram_count and not email_count:
+        LOG.warning("Admin alert has no configured, verified global-admin recipients")
+    return telegram_count + email_count
 
 
 def render_admin_alert(db: Session, row) -> tuple[str, dict] | None:
