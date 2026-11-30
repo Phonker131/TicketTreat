@@ -70,6 +70,7 @@ class AdminEmailAlertTests(unittest.TestCase):
         self.assertEqual({row.event_key for row in rows},
                          {"admin-email:admin_organizer:1:12345:2",
                           "admin-email:admin_organizer:1:12345:3"})
+        self.assertTrue(all(row.notice_id is None for row in rows))
         self.assertTrue(all(row.state == "pending" for row in rows))
         payload = render_email(rows[0], self.db)
         self.assertEqual(payload["to"], [rows[0].recipient])
