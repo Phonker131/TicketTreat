@@ -49,6 +49,11 @@ class ReservationTests(unittest.TestCase):
         invite_patch=patch("demo_event_access.require_invite")
         invite_patch.start()
         self.addCleanup(invite_patch.stop)
+        # This isolated legacy payment fixture has neither collaboration nor
+        # ownership tables. The real guard is covered with PostgreSQL fixtures.
+        collaboration_patch=patch("demo_event_collaborations.has_active_collaboration", return_value=False)
+        collaboration_patch.start()
+        self.addCleanup(collaboration_patch.stop)
         engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
         for table in (TestEvent.__table__,TestGuest.__table__,TestTicket.__table__,PaidReservation.__table__):
             table.create(engine)
