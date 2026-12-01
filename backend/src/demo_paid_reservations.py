@@ -77,6 +77,9 @@ def _lock_event(db,main,event_id):
 
 def apply(db,main,event_id,guest,language="en",source="direct",invite_token=None):
     event=_lock_event(db,main,event_id)
+    from demo_event_collaborations import has_active_collaboration
+    if has_active_collaboration(db,event_id):
+        raise HTTPException(409,"collaboration_payments_not_enabled")
     from demo_publication import require_published
     from demo_pilot_ops import booking_cutoff_reached
     if main.price_decimal(event.price)<=0:raise HTTPException(409,"paid_reservation_not_required")

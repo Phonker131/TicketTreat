@@ -125,6 +125,20 @@ def profile_for_event(db: Session, event_id: int) -> dict | None:
     return public_summary(profile) if profile and is_public(db, profile) else None
 
 
+def profiles_for_event(db: Session, event_id: int) -> list[dict]:
+    """Owner first, accepted independent co-organizers next. Public profiles only."""
+    from demo_event_collaborations import active_partner_ids
+
+    owner = db.get(EventOwnership, event_id)
+    account_ids = ([owner.owner_account_id] if owner is not None else []) + active_partner_ids(db, event_id)
+    profiles = []
+    for account_id in dict.fromkeys(account_ids):
+        row = db.get(OrganizerPublicProfile, account_id)
+        if row is not None and is_public(db, row):
+            profiles.append(public_summary(row))
+    return profiles
+
+
 def install_organizer_public_profiles(app, get_db, main):
     def editor(
         authorization: str | None = Header(default=None),
@@ -255,9 +269,15 @@ def install_organizer_public_profiles(app, get_db, main):
         ).first()
         if row is None or not is_public(db, row):
             raise HTTPException(404, "organizer_not_found")
+        from demo_event_collaborations import EventCollaboration
+        from sqlalchemy import or_
+        owned_ids = db.query(EventOwnership.event_id).filter(
+            EventOwnership.owner_account_id == row.account_id)
+        shared_ids = db.query(EventCollaboration.event_id).filter(
+            EventCollaboration.organization_account_id == row.account_id,
+            EventCollaboration.status == "active")
         owned = (db.query(main.Event)
-                 .join(EventOwnership, EventOwnership.event_id == main.Event.id)
-                 .filter(EventOwnership.owner_account_id == row.account_id)
+                 .filter(or_(main.Event.id.in_(owned_ids), main.Event.id.in_(shared_ids)))
                  .order_by(main.Event.starts_at.desc()).limit(250).all())
         from demo_event_access import public_only
         published = public_only(db, [event for event in owned

@@ -113,7 +113,9 @@ export function EventCard({
         </div>
 
         <h2>{event.title}</h2>
-        {event.organizer_profile&&<Link href={`/organizers/${event.organizer_profile.slug}`} className="tt-event-organizer-link">{event.organizer_profile.display_name} ↗</Link>}
+        <div className="tt-event-organizer-list">{(event.organizer_profiles?.length?event.organizer_profiles:(event.organizer_profile?[event.organizer_profile]:[])).map((profile,index)=><span key={profile.slug}>
+          {index>0&&<span className="tt-organizer-separator"> · </span>}<Link href={`/organizers/${profile.slug}`} className="tt-event-organizer-link">{profile.display_name} ↗</Link>
+        </span>)}</div>
 
         <p className="event-card-location">
           {event.location || "—"}

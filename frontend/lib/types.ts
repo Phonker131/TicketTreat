@@ -17,6 +17,8 @@ export type TicketTreatEvent = {
   title: string;
   organizer: string | null;
   organizer_profile?: OrganizerPublicSummary|null;
+  /** Accepted co-organizers only; first is the event owner if published. */
+  organizer_profiles?: OrganizerPublicSummary[];
   location: string | null;
   country_code: string | null;
   city: string | null;
@@ -131,6 +133,7 @@ export type ManageIdentity = {
   account_id: number;
   email: string;
   role: "participant" | "organizer" | "global_admin";
+  base_role?: "participant" | "organizer" | "global_admin";
 };
 export type ManageEvent = TicketTreatEvent & {owner_account_id: number | null;payment_instructions?:string;invite_url?:string|null};
 export type OrganizerIdentity = {account_id: number;name: string;email: string};
