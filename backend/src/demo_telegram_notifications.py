@@ -407,6 +407,15 @@ def _deliver_one(db: Session, main) -> bool:
                 row.state = "sent"
         elif event is None:
             row.state = "skipped"
+        elif row.kind == "event_collab":
+            from demo_event_collaborations import render_invitation_telegram
+            result = render_invitation_telegram(db, row, event)
+            if result is None:
+                row.state = "skipped"
+            else:
+                message, keyboard = result
+                _send_message(int(row.telegram_id), message, keyboard)
+                row.state = "sent"
         elif row.kind == "checkin_staff":
             from demo_pilot_ops import staff_notification_context
             from demo_telegram import DemoTelegramIdentity
