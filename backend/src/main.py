@@ -54,7 +54,7 @@ from demo_telegram import DemoTelegramIdentity, install_telegram_auth, verified_
 from demo_geography import DemoAccountPlace, DemoEventPlace, place_dict
 from demo_roles import WebAccountRole, OrganizerApplication, GlobalAdminDelegation, EventGalleryImage, EventOwnership, EventModerationLog, AccountAdminAudit, install_demo_roles, install_account_moderation
 from demo_account_bans import AccountBanAction
-from demo_organizer_profiles import OrganizerPublicProfile, install_organizer_public_profiles, profile_for_event
+from demo_organizer_profiles import OrganizerPublicProfile, install_organizer_public_profiles, profile_for_event, profiles_for_event
 from demo_email import EmailOutbox, EventNotice, queue_email, queue_event_reminder, ticket_language, install_email_worker, enabled as email_enabled, configured as email_configured
 from demo_event_alerts import track_event
 from demo_broadcast import BroadcastCampaign, BroadcastTelegramOutbox, install_broadcast_api, install_broadcast_worker
@@ -63,6 +63,7 @@ from demo_telegram_notifications import TelegramNotificationOutbox, install_noti
 from demo_organizer_telegram import (OrganizerTelegramSettings, OrganizerActivity,
                                      queue_organizer_activity, install_organizer_telegram_api)
 from demo_organizer_teams import OrganizerTeamMember, OrganizerTeamAudit, install_organizer_teams_api
+from demo_event_collaborations import EventCollaboration, EventCollaborationAudit, install_event_collaborations_api
 from demo_privacy import PrivacyRequest, install_privacy_routes, install_privacy_maintenance_worker
 from demo_mfa import MFAFactor, MFASession, install_mfa
 from demo_legacy import LegacyTicketClaim
@@ -1044,6 +1045,7 @@ def event_to_dict(
         from demo_roles import details_dict
         data.update(details_dict(db, event.id))
         data["organizer_profile"] = profile_for_event(db, event.id)
+        data["organizer_profiles"] = profiles_for_event(db, event.id)
     else:
         data.update({"country_code": None, "city": None, "venue_url": None, "tags": []})
 
@@ -3058,6 +3060,10 @@ def demo_checkout(
     require_invite(db,event_id,x_event_invite)
 
     free_event = price_decimal(event.price) <= 0
+    if not free_event:
+        from demo_event_collaborations import has_active_collaboration
+        if has_active_collaboration(db, event_id):
+            raise HTTPException(status_code=409, detail="collaboration_payments_not_enabled")
     # Preserve explicit campaign attribution inside a signed Telegram Mini App.
     # With no tracked link, record Telegram itself as the signup channel.
     # Source tags are user-supplied labels, not authenticated ad-click evidence.
@@ -3559,6 +3565,7 @@ def demo_email_status(
 install_demo_roles(app, get_db, __import__("sys").modules[__name__])
 install_organizer_teams_api(app, get_db)
 install_organizer_public_profiles(app, get_db, __import__("sys").modules[__name__])
+install_event_collaborations_api(app, get_db, __import__("sys").modules[__name__])
 
 install_account_moderation(app, get_db)
 install_email_account_security(app, get_db)

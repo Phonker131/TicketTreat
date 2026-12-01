@@ -339,6 +339,32 @@ function accountHeaders(token: string): HeadersInit {
 export function getManageMe(token: string): Promise<import("@/lib/types").ManageIdentity> {
   return request("/demo/manage/me", {headers:accountHeaders(token)});
 }
+export type CollaborationRow={
+  event_id:number;organization_account_id:number;organizer_slug:string|null;
+  organizer_name:string;owner_organizer_name?:string;event_title?:string;
+  status:"invited"|"active"|"declined"|"revoked";
+  invited_at:string;expires_at:string|null;
+};
+export type CollaborationInbox={incoming:CollaborationRow[];outgoing:CollaborationRow[]};
+export function getCollaborationInbox(token:string):Promise<CollaborationInbox>{
+  return request("/demo/manage/collaborations",{headers:accountHeaders(token)});
+}
+export function inviteCoorganizer(token:string,eventId:number,organizerSlug:string):Promise<CollaborationRow>{
+  return request(`/demo/manage/events/${eventId}/collaborations`,{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({organizer_slug:organizerSlug})});
+}
+export function acceptCollaboration(token:string,eventId:number):Promise<{status:string}>{
+  return request(`/demo/manage/collaborations/${eventId}/accept`,{
+    method:"POST",headers:accountHeaders(token)});
+}
+export function declineCollaboration(token:string,eventId:number):Promise<{status:string}>{
+  return request(`/demo/manage/collaborations/${eventId}/decline`,{
+    method:"POST",headers:accountHeaders(token)});
+}
+export function removeCollaboration(token:string,eventId:number,organizationId:number):Promise<{status:string}>{
+  return request(`/demo/manage/events/${eventId}/collaborations/${organizationId}`,{
+    method:"DELETE",headers:accountHeaders(token)});
+}
 export function getManageEvents(token: string): Promise<import("@/lib/types").ManageEvent[]> {
   return request("/demo/manage/events", {headers:accountHeaders(token)});
 }
