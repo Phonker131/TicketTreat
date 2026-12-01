@@ -365,6 +365,32 @@ export function removeCollaboration(token:string,eventId:number,organizationId:n
   return request(`/demo/manage/events/${eventId}/collaborations/${organizationId}`,{
     method:"DELETE",headers:accountHeaders(token)});
 }
+/** Financial negotiation sandbox; no real checkout/transfer routes are exposed. */
+export type CollaborationSplitShare={organization_account_id:number;organizer_name?:string;basis_points:number;approved?:boolean};
+export type CollaborationSplitProposal={id:number;event_id:number;version:number;
+  status:"pending"|"approved"|"rejected";membership_current:boolean;
+  shares:CollaborationSplitShare[];proposed_at:string;approved_at:string|null};
+export type CollaborationSplitState={test_only:true;payment_enabled:false;
+  default_shares:CollaborationSplitShare[];proposal:CollaborationSplitProposal|null};
+const splitPath=(eventId:number)=>`/demo/manage/events/${eventId}/collaboration-split`;
+export function getCollaborationSplit(token:string,eventId:number):Promise<CollaborationSplitState>{
+  return request(splitPath(eventId),{headers:accountHeaders(token)});
+}
+export function proposeCollaborationSplit(token:string,eventId:number,shares?:CollaborationSplitShare[]):Promise<CollaborationSplitProposal>{
+  const isDefault=shares===undefined;
+  return request(splitPath(eventId)+(isDefault?"/default":""),{
+    method:"POST",headers:accountHeaders(token),...(isDefault?{}:{body:JSON.stringify({shares})})});
+}
+export function decideCollaborationSplit(token:string,eventId:number,approve:boolean):Promise<CollaborationSplitProposal>{
+  return request(splitPath(eventId)+(approve?"/approve":"/reject"),{
+    method:"POST",headers:accountHeaders(token)});
+}
+export function previewCollaborationSplit(token:string,eventId:number,amountMinor:number):Promise<{
+  test_only:true;payment_enabled:false;split_version_id:number;amount_minor:number;
+  allocations:{organization_account_id:number;amount_minor:number}[]}>{
+  return request(splitPath(eventId)+"/preview",{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({amount_minor:amountMinor})});
+}
 export function getManageEvents(token: string): Promise<import("@/lib/types").ManageEvent[]> {
   return request("/demo/manage/events", {headers:accountHeaders(token)});
 }

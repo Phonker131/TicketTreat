@@ -64,6 +64,8 @@ from demo_organizer_telegram import (OrganizerTelegramSettings, OrganizerActivit
                                      queue_organizer_activity, install_organizer_telegram_api)
 from demo_organizer_teams import OrganizerTeamMember, OrganizerTeamAudit, install_organizer_teams_api
 from demo_event_collaborations import EventCollaboration, EventCollaborationAudit, install_event_collaborations_api
+from demo_collaboration_finance import (EventSplitVersion, EventSplitShare, EventSplitApproval,
+                                         EventSplitAudit, install_collaboration_finance_test_api)
 from demo_privacy import PrivacyRequest, install_privacy_routes, install_privacy_maintenance_worker
 from demo_mfa import MFAFactor, MFASession, install_mfa
 from demo_legacy import LegacyTicketClaim
@@ -3566,6 +3568,7 @@ install_demo_roles(app, get_db, __import__("sys").modules[__name__])
 install_organizer_teams_api(app, get_db)
 install_organizer_public_profiles(app, get_db, __import__("sys").modules[__name__])
 install_event_collaborations_api(app, get_db, __import__("sys").modules[__name__])
+install_collaboration_finance_test_api(app, get_db, __import__("sys").modules[__name__])
 
 install_account_moderation(app, get_db)
 install_email_account_security(app, get_db)

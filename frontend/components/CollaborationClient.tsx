@@ -14,12 +14,12 @@ import type {ManageIdentity,ManageEvent,OrganizerPublicSummary} from "@/lib/type
 const COPY={
   en:{title:"Event collaborations",intro:"Invite another verified organizer to appear as a co-organizer on the same event. They must accept the invitation before the event appears on both profiles.",
     back:"Dashboard",incoming:"Invitations and shared events",outgoing:"Invited co-organizers",invite:"Invite organizer",
-    event:"Choose event",organization:"Choose organizer",send:"Send invitation",accept:"Accept",decline:"Decline",leave:"Leave collaboration",revoke:"Remove",pending:"Awaiting acceptance",active:"Active",empty:"Nothing here yet.",
+    event:"Choose event",organization:"Choose organizer",send:"Send invitation",accept:"Accept",decline:"Decline",leave:"Leave collaboration",revoke:"Remove",pending:"Awaiting acceptance",active:"Active",empty:"Nothing here yet.",split:"Split terms (test)",
     note:"Each organization keeps its own identity and team. Co-organizers cannot access your guest lists, payment details or admin rights. Paid bookings for shared events are disabled until both organizations approve a payment arrangement.",
     sent:"Invitation sent. The other organizer can accept in this dashboard.",changed:"Collaboration updated.",expired:"Expires",login:"Sign in to your organizer account.",confirm:"Remove this collaboration?"},
   cs:{title:"Společné pořádání akcí",intro:"Pozvěte dalšího ověřeného pořadatele, aby byl uveden u stejné akce. Akce se objeví na obou profilech až po přijetí pozvánky.",
     back:"Administrace",incoming:"Pozvánky a společné akce",outgoing:"Pozvaní spolupořadatelé",invite:"Pozvat pořadatele",
-    event:"Vybrat akci",organization:"Vybrat pořadatele",send:"Odeslat pozvánku",accept:"Přijmout",decline:"Odmítnout",leave:"Odejít ze spolupráce",revoke:"Odebrat",pending:"Čeká na přijetí",active:"Aktivní",empty:"Zatím nic.",
+    event:"Vybrat akci",organization:"Vybrat pořadatele",send:"Odeslat pozvánku",accept:"Přijmout",decline:"Odmítnout",leave:"Odejít ze spolupráce",revoke:"Odebrat",pending:"Čeká na přijetí",active:"Aktivní",empty:"Zatím nic.",split:"Rozdělení plateb (test)",
     note:"Každá organizace má vlastní identitu a tým. Spolupořadatel nemá přístup k seznamům hostů, platbám ani administrátorským právům. Placené rezervace pro společné akce jsou pozastavené do schválení platebních podmínek oběma organizacemi.",
     sent:"Pozvánka byla odeslána. Druhý pořadatel ji může přijmout na této stránce.",changed:"Spolupráce byla aktualizována.",expired:"Platí do",login:"Přihlaste se do účtu pořadatele.",confirm:"Odebrat tuto spolupráci?"},
 };
@@ -104,6 +104,7 @@ export function CollaborationClient(){
               <button type="button" className="button button-outline" disabled={busy} onClick={()=>void act(t=>declineCollaboration(t,row.event_id))}>{w.decline}</button>
             </>:<>
               <Link className="button button-outline" href={`/events/${row.event_id}`}>{w.event}</Link>
+              <Link className="button button-outline" href={`/admin/collaborations/${row.event_id}/split`}>{w.split}</Link>
               <button type="button" className="button button-outline" disabled={busy} onClick={()=>{if(window.confirm(w.confirm))void act(t=>removeCollaboration(t,row.event_id,row.organization_account_id));}}>{w.leave}</button>
             </>}
           </div>
@@ -114,6 +115,7 @@ export function CollaborationClient(){
         {inbox.outgoing.map(row=><div key={`${row.event_id}:${row.organization_account_id}`} className="tt-collab-row">
           <div><strong>{row.organizer_slug?<Link href={`/organizers/${row.organizer_slug}`}>{row.organizer_name}</Link>:row.organizer_name}</strong>
             <p>{row.event_title} · {row.status==="active"?w.active:w.pending}</p></div>
+          {row.status==="active"&&<Link className="button button-outline" href={`/admin/collaborations/${row.event_id}/split`}>{w.split}</Link>}
           <button type="button" className="button button-outline" disabled={busy} onClick={()=>{if(window.confirm(w.confirm))void act(t=>removeCollaboration(t,row.event_id,row.organization_account_id));}}>{w.revoke}</button>
         </div>)}
       </section>
