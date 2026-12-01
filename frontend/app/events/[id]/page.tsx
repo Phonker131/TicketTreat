@@ -52,7 +52,8 @@ function structuredEvent(event:TicketTreatEvent):Record<string,unknown>|null {
     url,
     location:eventPlace(event),
     ...(event.description?{description:event.description}:{}),
-    ...(event.organizer_profile?{organizer:{"@type":"Organization",name:event.organizer_profile.display_name,
+    ...(event.organizer_profiles?.length?{organizer:event.organizer_profiles.map(p=>({"@type":"Organization",name:p.display_name,url:`${origin}/organizers/${p.slug}`}))}
+      :event.organizer_profile?{organizer:{"@type":"Organization",name:event.organizer_profile.display_name,
       url:`${origin}/organizers/${event.organizer_profile.slug}`}}
       :event.organizer?{organizer:{"@type":"Organization",name:event.organizer}}:{}),
   };

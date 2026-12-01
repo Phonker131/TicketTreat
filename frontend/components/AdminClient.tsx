@@ -238,6 +238,7 @@ export function AdminClient() {
       <li><Link href="/admin/team"><DashIcon name="accounts"/>{language==="cs"?"Tým pořadatele":language==="ru"?"Команда организатора":language==="uk"?"Команда організатора":"Organizer team"}</Link></li>
       <li><Link href="/admin/promotions"><DashIcon name="campaigns"/>{language==="cs"?"Kampaně":"Campaigns"}</Link></li>
       {identity.base_role!=="participant"&&<li><Link href="/admin/organizer-profile"><DashIcon name="profile"/>{x.profile}</Link></li>}
+      {identity.base_role!=="participant"&&<li><Link href="/admin/collaborations"><DashIcon name="events"/>{language==="cs"?"Společné akce":"Collaborations"}</Link></li>}
       {identity.role==="global_admin"&&<>
         <li><Link href="/admin/accounts"><DashIcon name="accounts"/>{x.accounts}</Link></li>
         <li><Link href="/admin/categories"><DashIcon name="events"/>{language==="cs"?"Kategorie akcí":"Event categories"}</Link></li>

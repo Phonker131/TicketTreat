@@ -853,6 +853,10 @@ input:focus, textarea:focus, select:focus {
 
 /* Website account and organizer CSV */
 .admin-event-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tt-event-organizer-list { display:inline-flex; flex-wrap:wrap; align-items:baseline; gap:2px; min-width:0; }
+.tt-organizer-separator { opacity:.65; margin:0 4px; }
+.tt-collab-row { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:16px 0; border-top:1px solid var(--border, #b5aea2); }
+.tt-collab-row p { margin:5px 0; }
 .auth-container { max-width: 650px; margin: 0 auto; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0; }
 .auth-tabs button { border-radius: 12px; padding: 13px; background: white; border: 1px solid rgba(30,10,40,.15); font: inherit; font-weight: 800; color: var(--tickettreat-night); }

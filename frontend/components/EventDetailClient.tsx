@@ -238,7 +238,12 @@ export function EventDetailClient({preview=false,initialEvent=null}:{preview?:bo
         <section className="detail-grid">
           <div className="detail-item"><span>{t(language, "startsAt")}</span><strong>{formatDate(event.starts_at, language)}</strong></div>
           <div className="detail-item"><span>{t(language, "location")}</span><strong>{event.location || "-"}</strong></div>
-          <div className="detail-item"><span>{t(language, "organizer")}</span><strong>{event.organizer_profile ? <Link href={`/organizers/${event.organizer_profile.slug}`} className="tt-organizer-link">{event.organizer_profile.display_name}</Link> : (event.organizer === "Crowdly" ? "TicketTreat" : (event.organizer || "TicketTreat"))}</strong></div>
+          <div className="detail-item"><span>{(event.organizer_profiles?.length||0)>1?(language==="cs"?"Pořadatelé":"Organizers"):t(language,"organizer")}</span>
+            <strong className="tt-event-organizer-list">{(event.organizer_profiles?.length?event.organizer_profiles:(event.organizer_profile?[event.organizer_profile]:[])).length ?
+              (event.organizer_profiles?.length?event.organizer_profiles:[event.organizer_profile!]).map((profile,index)=><span key={profile.slug}>
+                {index>0&&<span className="tt-organizer-separator"> · </span>}<Link href={`/organizers/${profile.slug}`} className="tt-organizer-link">{profile.display_name}</Link>
+              </span>) : (event.organizer === "Crowdly" ? "TicketTreat" : (event.organizer || "TicketTreat"))}</strong>
+          </div>
           <div className="detail-item"><span>{t(language, "languages")}</span><strong>{langs}</strong></div>
         </section>
         {!event.is_cancelled&&!preview&&event.organizer&&event.organizer!=="Crowdly"&&<RewardsPlate organizer={event.organizer} slug={event.organizer_profile?.slug} title={event.organizer_profile?.display_name} language={language}/>}
