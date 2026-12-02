@@ -32,6 +32,13 @@
 .auth-container .tt-auth-provider-button:disabled{
   cursor:not-allowed;opacity:.48;transform:none;box-shadow:none;
 }
+.auth-container .tt-facebook-beta-tag{
+  display:inline-block;max-width:100px;
+  padding:3px 5px;border-radius:5px;
+  background:#fff3e5;color:#8c4500;
+  font-size:9px;font-weight:700;line-height:1.25;
+  letter-spacing:.015em;text-align:center;
+}
 .auth-container .tt-auth-method-divider{
   display:flex;align-items:center;justify-content:center;
   gap:13px;min-width:0;padding:2px 0 6px;
@@ -82,4 +89,23 @@
   width:100%;
   min-width:0;
   box-sizing:border-box;
+}
+
+/* One icon stays centered while Facebook is gated off. When enabled, the
+   two public providers (Google and Facebook) remain side by side. */
+.auth-container .tt-auth-social-row:has(> .tt-auth-provider:only-child){
+  grid-template-columns:minmax(0,1fr);
+}
+.auth-container .tt-auth-social-row > .tt-auth-provider:only-child{justify-self:center}
+/* The Facebook beta label is wider than its icon. Give each provider an
+   identical icon-width grid footprint so the two buttons stay centered. */
+.auth-container .tt-auth-social-row > .tt-auth-provider:not(.tt-auth-provider--expanded){width:58px}
+@media(max-width:420px){
+  .auth-container .tt-auth-social-row > .tt-auth-provider:not(.tt-auth-provider--expanded){width:54px}
+}
+.auth-container .tt-auth-provider--expanded > .tt-auth-provider-facebook{
+  grid-column:2;grid-row:1;justify-self:start;
+}
+.auth-container .tt-auth-provider--expanded > .tt-facebook-beta-tag{
+  grid-column:2;grid-row:2;justify-self:start;
 }
