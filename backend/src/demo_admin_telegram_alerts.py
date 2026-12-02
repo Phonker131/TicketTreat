@@ -54,7 +54,7 @@ def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
     now = datetime.now(timezone.utc)
     nonce = f":{occurrence}" if occurrence else ""
     telegram_count = 0
-    if configured():
+    if configured() and kind != "admin_privacy":
         admins = linked_global_admins(db)
         if admins:
             rows = [{
@@ -73,7 +73,7 @@ def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
     # Email and Telegram are independent; one channel may be unavailable.
     email_count = (enqueue_admin_email_alert(db, kind=kind,
         notification_id=notification_id, occurrence=occurrence)
-        if kind in {"admin_organizer", "admin_support_new", "admin_support_reply"} else 0)
+        if kind in {"admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy"} else 0)
     if not telegram_count and not email_count:
         LOG.warning("Admin alert has no configured, verified global-admin recipients")
     return telegram_count + email_count
@@ -105,17 +105,9 @@ def render_admin_alert(db: Session, row) -> tuple[str, dict] | None:
     if not website.startswith("https://"):
         website = "https://tickettreat.eu"
 
+    # Suppress any legacy privacy Telegram messages still in the outbox.
     if row.kind == "admin_privacy":
-        from demo_privacy import PrivacyRequest, privacy_request_age, response_due_at, PRIVACY_REMINDER_DAYS
-        item = db.get(PrivacyRequest, row.notice_id)
-        now = datetime.now(timezone.utc)
-        if item is None or item.status != "pending" or privacy_request_age(item.created_at, now) < PRIVACY_REMINDER_DAYS:
-            return None
-        overdue = response_due_at(item.created_at) < now
-        heading = "⚠️ GDPR erasure request overdue" if overdue else "⏳ GDPR erasure request needs review"
-        text = f"<b>{heading}</b>\nRequest #{item.id} · {privacy_request_age(item.created_at, now)} days waiting"
-        link = f"{website}/admin/privacy"
-        return text, {"inline_keyboard": [[{"text": "Review privacy requests", "url": link}]]}
+        return None
 
     if row.kind == "admin_organizer":
         application = db.get(OrganizerApplication, row.notice_id)

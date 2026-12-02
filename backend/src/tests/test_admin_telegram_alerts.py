@@ -130,17 +130,12 @@ class GlobalAdminTelegramAlertTests(unittest.TestCase):
             SimpleNamespace(kind="admin_support_new",notice_id=200,
                             event_id=10,telegram_id=1002,language="en")))
 
-    def test_privacy_alert_has_no_personal_data_and_stops_after_resolution(self):
+    def test_privacy_telegram_alert_is_suppressed_even_for_pending_requests(self):
         created=datetime.now(timezone.utc)-timedelta(days=21)
         self.db.add(PrivacyRequest(id=91,account_id=1,status="pending",
                                    request_type="erasure",created_at=created,updated_at=created))
         self.db.flush()
-        text,markup=render_admin_alert(self.db,self.row("admin_privacy",91))
-        self.assertIn("#91",text)
-        self.assertIn("21 days",text)
-        self.assertNotIn("user1@",text)
-        self.assertEqual(markup["inline_keyboard"][0][0]["url"],
-                         "https://tickettreat.eu/admin/privacy")
+        self.assertIsNone(render_admin_alert(self.db,self.row("admin_privacy",91)))
         self.db.get(PrivacyRequest,91).status="fulfilled"
         self.assertIsNone(render_admin_alert(self.db,self.row("admin_privacy",91)))
 

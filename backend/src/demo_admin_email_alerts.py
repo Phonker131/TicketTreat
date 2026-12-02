@@ -10,7 +10,7 @@ import re
 from sqlalchemy.orm import Session
 
 
-ADMIN_EMAIL_KINDS = {"admin_organizer", "admin_support_new", "admin_support_reply"}
+ADMIN_EMAIL_KINDS = {"admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy"}
 
 
 def verified_admin_emails(db: Session) -> list[tuple[int, str]]:
@@ -59,7 +59,7 @@ def render_admin_email_alert(row, db: Session) -> dict | None:
         return None
     # Strictly bind the queued event to the original recipient admin account.
     match = re.fullmatch(
-        rf"admin-email:{re.escape(row.kind)}:([1-9][0-9]*):([0-9]*):([1-9][0-9]*)",
+        rf"admin-email:{re.escape(row.kind)}:([1-9][0-9]*):([0-9]*|received|day(?:3|7|14|20)|due_soon|overdue[0-9]+):([1-9][0-9]*)",
         row.event_key or "",
     )
     if match is None:
@@ -76,7 +76,19 @@ def render_admin_email_alert(row, db: Session) -> dict | None:
     if not base.startswith("https://"):
         base = "https://tickettreat.eu"
     details = ""
-    if row.kind == "admin_organizer":
+    if row.kind == "admin_privacy":
+        from datetime import datetime, timezone
+        from demo_privacy import PrivacyRequest, response_due_at
+        item = db.get(PrivacyRequest, int(notification_id))
+        if item is None or item.status != "pending":
+            return None
+        overdue = response_due_at(item.created_at) <= datetime.now(timezone.utc)
+        subject = "TicketTreat: privacy request overdue" if overdue else "TicketTreat: privacy request needs review"
+        title = "Privacy request pending"
+        lead = "Please coordinate with the designated privacy contact. This alert contains no requester details."
+        details = card("Request ID", f"#{item.id}")
+        link, button = f"{base}/admin", "Open dashboard"
+    elif row.kind == "admin_organizer":
         application = db.get(OrganizerApplication, int(notification_id))
         if application is None or application.status != "pending":
             return None
