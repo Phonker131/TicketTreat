@@ -131,6 +131,15 @@ class AdminEmailAlertTests(unittest.TestCase):
         self.db.flush()
         self.assertTrue(all(render_email(row,self.db) is None for row in self.db.query(EmailOutbox).all()))
 
+    def test_privacy_never_enqueues_telegram_even_if_configured(self):
+        with patch("demo_telegram_notifications.configured", return_value=True), \
+             patch("demo_admin_telegram_alerts.linked_global_admins") as recipients, \
+             patch("demo_telegram_notifications._insert_rows") as insert:
+            self.assertEqual(enqueue_admin_alert(self.db, kind="admin_privacy",
+                object_id=99, notification_id=99, occurrence="received"), 2)
+            recipients.assert_not_called()
+            insert.assert_not_called()
+
     def test_security_denials_remain_telegram_only(self):
         self.assertEqual(self.queue("admin_security", 999), 0)
         self.db.flush()
