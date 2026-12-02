@@ -88,7 +88,7 @@ def queue_email(
     """
     if not configured() or not recipient:
         return
-    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "event_collab_invite"}:
+    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "event_collab_invite", "organizer_application_notice"}:
         raise ValueError("unknown_email_kind")
     if kind in {"ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer"}:
         # Only mail registered website accounts during the public demo.
@@ -417,6 +417,9 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
     elif row.kind in {"admin_organizer", "admin_support_new", "admin_support_reply"}:
         from demo_admin_email_alerts import render_admin_email_alert
         return render_admin_email_alert(row, db)
+    elif row.kind == "organizer_application_notice":
+        from demo_organizer_application_details import render_application_notice
+        return render_application_notice(row, db)
     elif row.kind == "event_collab_invite":
         from demo_event_collaborations import render_invitation_email
         return render_invitation_email(row, db)

@@ -1,0 +1,107 @@
+"""Private organizer application metadata, validation and transactional notices."""
+from __future__ import annotations
+import json
+import os
+from datetime import timezone
+from typing import Literal
+from urllib.parse import urlsplit
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+
+ApplicationField = Literal["project_name","organizer_type","website","description","city","ticket_type"]
+
+class ApplicationDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_name: str = Field(min_length=2,max_length=120)
+    organizer_type: Literal["individual","artist","company","self_employed","student","nonprofit","agency","other"]
+    website: str = Field(default="",max_length=500)
+    description: str = Field(min_length=15,max_length=1500)
+    city: str = Field(min_length=2,max_length=100)
+    ticket_type: Literal["free","paid","both"]
+    truthful: StrictBool
+    language: Literal["cs","en"] = "en"
+
+    @field_validator("truthful")
+    @classmethod
+    def confirm(cls,value):
+        if not value:
+            raise ValueError("confirmation_required")
+        return value
+
+    @field_validator("website")
+    @classmethod
+    def valid_website(cls,value):
+        if not value:
+            return value
+        try:
+            url=urlsplit(value)
+            if (url.scheme not in {"http","https"} or not url.hostname or
+                url.username or url.password or any(c.isspace() or ord(c)<32 for c in value)):
+                raise ValueError("invalid_website")
+        except ValueError:
+            raise ValueError("invalid_website")
+        return value
+
+class InformationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fields: list[ApplicationField] = Field(min_length=1,max_length=6)
+
+def application_details(row):
+    return json.loads(row.details_json) if row is not None and row.details_json is not None else None
+
+def application_state(row):
+    return {"status":row.status if row else "none",
+            "legacy":bool(row is not None and row.details_json is None),
+            "details":application_details(row),
+            "requested_fields":json.loads(row.requested_fields_json) if row is not None and row.requested_fields_json else []}
+
+def _stamp(value):
+    if value.tzinfo is None:
+        value=value.replace(tzinfo=timezone.utc)
+    return int(value.timestamp()*1000000)
+
+def queue_application_notice(db,row,account):
+    from demo_email import queue_email
+    if row.details_json is None or row.application_updated_at is None:
+        return
+    queue_email(db,kind="organizer_application_notice",
+        event_key=f"organizer-application:{account.id}:{row.status}:{_stamp(row.application_updated_at)}",
+        recipient=account.email,language=application_details(row)["language"])
+
+def render_application_notice(row,db):
+    from demo_roles import OrganizerApplication
+    from demo_accounts import WebAccount
+    from demo_account_bans import active_ban
+    from demo_account_recovery import email_is_verified
+    from demo_email import COPY,email_shell
+    try:
+        prefix,account_id,status,stamp=row.event_key.split(":")
+        if prefix!="organizer-application":
+            return None
+        account_id,stamp=int(account_id),int(stamp)
+    except (ValueError,AttributeError):
+        return None
+    app=db.get(OrganizerApplication,account_id)
+    account=db.get(WebAccount,account_id)
+    if (app is None or app.details_json is None or app.application_updated_at is None
+        or app.status!=status or _stamp(app.application_updated_at)!=stamp
+        or account is None or not account.email or account.email.casefold()!=row.recipient.casefold()
+        or active_ban(db,account_id) or not email_is_verified(db,account_id)):
+        return None
+    locale="cs" if row.language=="cs" else "en"
+    copy={
+      "en":{"pending":("Application received","Thank you. We will review your organizer application."),
+            "needs_info":("Please update your organizer application","We need a little more information about your project. Sign in to view the requested fields."),
+            "approved":("Organizer application approved","Your organizer account is approved. Sign in to configure your account."),
+            "rejected":("Organizer application decision","Your organizer application was not approved. Sign in to view its status.")},
+      "cs":{"pending":("Žádost přijata","Děkujeme. Vaši žádost pořadatele posoudíme."),
+            "needs_info":("Doplňte prosím žádost pořadatele","Potřebujeme více informací o vašem projektu. Přihlaste se a zobrazte požadované údaje."),
+            "approved":("Žádost pořadatele schválena","Vaše žádost byla schválena. Přihlaste se a nastavte svůj účet."),
+            "rejected":("Rozhodnutí o žádosti pořadatele","Vaše žádost nebyla schválena. Přihlaste se a zobrazte její stav.")}}
+    if status not in copy[locale]:
+        return None
+    title,lead=copy[locale][status]
+    link="https://tickettreat.eu/organizer/apply"
+    button="Zobrazit žádost" if locale=="cs" else "View application"
+    return {"from":os.environ["EMAIL_FROM"].strip(),"to":[row.recipient],
+            "subject":"TicketTreat: "+title,"text":f"{title}\n\n{lead}\n{link}",
+            "html":email_shell(title,lead,"",link,button,"",COPY[locale]["footer"],locale)}

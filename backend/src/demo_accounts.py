@@ -219,7 +219,7 @@ def install_demo_accounts(
     get_db,
     require_demo_admin,
 ):
-    from demo_roles import WebAccountRole, OrganizerApplication, role_for, permanent_global_admin_emails
+    from demo_roles import WebAccountRole, role_for, permanent_global_admin_emails
     def issue_session(db: Session, account: WebAccount) -> str:
         from demo_account_bans import require_account_active
         require_account_active(db, account)
@@ -430,8 +430,7 @@ def install_demo_accounts(
                     db.delete(pending_email_claim)
             # Never grant organizer powers from a public signup form.
             db.add(WebAccountRole(account_id=account.id, role="participant"))
-            if payload.account_role=="organizer":
-                db.add(OrganizerApplication(account_id=account.id,status="pending"))
+            # Organizer access is requested separately through the verified application form.
             save_place(db, DemoAccountPlace, "account_id", account.id, country_code, city)
             db.flush()
             queue_email(
