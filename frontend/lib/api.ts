@@ -749,13 +749,18 @@ export function fulfillErasureRequest(requestId:number,justification:string):Pro
   });
 }
 
-export type OrganizerApplicationStatus = {status:string;role:string};
-export type PendingOrganizer = {account_id:number;email:string;created_at:string};
+export type OrganizerApplicationDetails = {project_name:string;organizer_type:string;website:string;description:string;city:string;ticket_type:string;truthful:boolean;language:"cs"|"en"};
+export type OrganizerApplicationField = "project_name"|"organizer_type"|"website"|"description"|"city"|"ticket_type";
+export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
+export type PendingOrganizer = {account_id:number;email:string;created_at:string;status?:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
 export function getOrganizerApplication():Promise<OrganizerApplicationStatus>{
   return request("/demo/auth/organizer-application");
 }
-export function applyAsOrganizer():Promise<{status:string}>{
-  return request("/demo/auth/organizer-application",{method:"POST"});
+export function applyAsOrganizer(details?:OrganizerApplicationDetails):Promise<{status:string}>{
+  return request("/demo/auth/organizer-application",{method:"POST",...(details?{body:JSON.stringify(details)}:{})});
+}
+export function requestOrganizerInformation(accountId:number,fields:OrganizerApplicationField[]):Promise<{status:string}>{
+  return request(`/demo/manage/organizer-applications/${accountId}/request-information`,{method:"POST",body:JSON.stringify({fields})});
 }
 export function listOrganizerApplications():Promise<PendingOrganizer[]>{
   return request("/demo/manage/organizer-applications");
