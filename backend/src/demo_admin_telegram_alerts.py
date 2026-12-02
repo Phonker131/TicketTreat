@@ -54,7 +54,7 @@ def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
     now = datetime.now(timezone.utc)
     nonce = f":{occurrence}" if occurrence else ""
     telegram_count = 0
-    if configured():
+    if configured() and kind != "admin_privacy":
         admins = linked_global_admins(db)
         if admins:
             rows = [{
@@ -105,17 +105,9 @@ def render_admin_alert(db: Session, row) -> tuple[str, dict] | None:
     if not website.startswith("https://"):
         website = "https://tickettreat.eu"
 
+    # Suppress any legacy privacy Telegram messages still in the outbox.
     if row.kind == "admin_privacy":
-        from demo_privacy import PrivacyRequest, privacy_request_age, response_due_at
-        item = db.get(PrivacyRequest, row.notice_id)
-        now = datetime.now(timezone.utc)
-        if item is None or item.status != "pending":
-            return None
-        overdue = response_due_at(item.created_at) <= now
-        heading = "⚠️ GDPR request overdue" if overdue else "⏳ GDPR request needs review"
-        # Operational alert only: do not disclose the applicant or request contents.
-        text = f"<b>{heading}</b>\nRequest #{item.id} · {privacy_request_age(item.created_at, now)} days waiting\nPlease coordinate with the designated privacy contact."
-        return text, {}
+        return None
 
     if row.kind == "admin_organizer":
         application = db.get(OrganizerApplication, row.notice_id)
