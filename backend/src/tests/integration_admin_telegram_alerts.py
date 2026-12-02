@@ -52,7 +52,7 @@ class AdminTelegramAlertIntegration(unittest.TestCase):
                             headers=customer_auth,
                             json={"body":"I have more information about this issue."})
                         self.assertEqual(reply.status_code,201,reply.text)
-                        apply=client.post("/demo/auth/organizer-application",headers=applicant_auth)
+                        apply=client.post("/demo/auth/organizer-application",headers=applicant_auth,json={"project_name":"Test concert project","organizer_type":"artist","description":"We plan to organize local concerts.","city":"Praha","ticket_type":"both","truthful":True,"language":"en"})
                         self.assertEqual(apply.status_code,202,apply.text)
                         apply_again=client.post("/demo/auth/organizer-application",headers=applicant_auth)
                         self.assertEqual(apply_again.status_code,202,apply_again.text)

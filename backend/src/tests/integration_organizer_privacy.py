@@ -70,7 +70,31 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 app_id=application.json()["profile"]["account"]["id"]
                 applicant={"Authorization":"Bearer "+application.json()["token"]}
                 state=client.get("/demo/auth/organizer-application",headers=applicant)
+                self.assertEqual(state.json()["status"],"none")
+                incomplete=client.post("/demo/auth/organizer-application",headers=applicant)
+                self.assertEqual(incomplete.status_code,422,incomplete.text)
+                data={"project_name":"Test concert project","organizer_type":"artist","description":"We plan to organize local concerts.","city":"Praha","ticket_type":"both","truthful":True,"language":"en"}
+                submitted=client.post("/demo/auth/organizer-application",headers=applicant,json=data)
+                self.assertEqual(submitted.status_code,202,submitted.text)
+                state=client.get("/demo/auth/organizer-application",headers=applicant)
                 self.assertEqual(state.json()["status"],"pending")
+                self.assertFalse(state.json()["legacy"])
+                self.assertEqual(state.json()["details"]["project_name"],data["project_name"])
+                denied=client.post(f"/demo/manage/organizer-applications/{app_id}/request-information",
+                    headers=applicant,json={"fields":["description"]})
+                self.assertEqual(denied.status_code,403,denied.text)
+                requested=client.post(f"/demo/manage/organizer-applications/{app_id}/request-information",
+                    headers=admin,json={"fields":["description"]})
+                self.assertEqual(requested.status_code,200,requested.text)
+                state=client.get("/demo/auth/organizer-application",headers=applicant).json()
+                self.assertEqual(state["status"],"needs_info")
+                self.assertEqual(state["requested_fields"],["description"])
+                premature=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
+                    headers=admin,json={"approve":True})
+                self.assertEqual(premature.status_code,404,premature.text)
+                submitted=client.post("/demo/auth/organizer-application",headers=applicant,
+                    json={**data,"description":"We plan to organize concerts and live workshops in Prague."})
+                self.assertEqual(submitted.status_code,202,submitted.text)
                 self.assertTrue(application.json()["profile"]["email_verified"])
                 pending=client.get("/demo/manage/organizer-applications",headers=admin)
                 self.assertEqual(pending.status_code,200,pending.text)
@@ -110,6 +134,17 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 })
                 self.assertEqual(signup.status_code,201,signup.text)
                 user_headers={"Authorization":"Bearer "+signup.json()["token"]}
+                # A legacy pending application remains untouched and cannot receive new clarification requests.
+                legacy_id=signup.json()["profile"]["account"]["id"]
+                with SessionLocal() as db:
+                    db.add(OrganizerApplication(account_id=legacy_id,status="pending"))
+                    db.commit()
+                legacy=client.get("/demo/auth/organizer-application",headers=user_headers).json()
+                self.assertTrue(legacy["legacy"])
+                self.assertIsNone(legacy["details"])
+                legacy_request=client.post(f"/demo/manage/organizer-applications/{legacy_id}/request-information",
+                    headers=admin,json={"fields":["description"]})
+                self.assertEqual(legacy_request.status_code,409,legacy_request.text)
                 req=client.post("/demo/auth/privacy-request",headers=user_headers,
                     json={"current_password":user_pwd})
                 self.assertEqual(req.status_code,202,req.text)

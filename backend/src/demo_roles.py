@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import io
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 from fastapi import Depends, Header, HTTPException, Request
@@ -35,6 +35,7 @@ from demo_geography import DemoEventPlace, place_dict, save_place
 from demo_accounts import WebAccount, WebSession, token_hash, safe_csv
 from demo_auth_security import guard_rate, record_rate
 from demo_publication import EventPublication, state as publication_state, set_publication
+from demo_organizer_application_details import ApplicationDetails, InformationRequest, application_details, queue_application_notice, application_state
 
 class WebAccountRole(Base):
     __tablename__ = "demo_web_account_roles"
@@ -50,6 +51,10 @@ class OrganizerApplication(Base):
                         default=lambda: datetime.now(timezone.utc))
     decided_at = Column(DateTime(timezone=True), nullable=True)
     decided_by = Column(Integer, nullable=True)
+    # NULL permanently identifies applications created before the new form.
+    details_json = Column(Text, nullable=True)
+    requested_fields_json = Column(Text, nullable=True)
+    application_updated_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class GlobalAdminBinding(Base):
@@ -1472,7 +1477,8 @@ def install_account_moderation(app, get_db):
 
 
     @app.post("/demo/auth/organizer-application",status_code=202)
-    def request_organizer(authorization:str|None=Header(default=None),
+    def request_organizer(payload: ApplicationDetails | None = None,
+                          authorization:str|None=Header(default=None),
                           db:Session=Depends(get_db)):
         from demo_account_recovery import email_is_verified
         account=account_lookup(db,authorization)
@@ -1480,24 +1486,40 @@ def install_account_moderation(app, get_db):
             raise HTTPException(409,"already_privileged")
         if not email_is_verified(db,account.id):
             raise HTTPException(403,"email_verification_required")
+        # Serialize first submissions and repeated requests for the same identity.
+        db.query(WebAccount).filter(WebAccount.id==account.id).with_for_update().one()
         row=db.get(OrganizerApplication,account.id)
-        created_or_reopened=False
         submitted_at=datetime.now(timezone.utc)
+        legacy=row is not None and row.details_json is None
+        if row is not None and row.status not in {"rejected","needs_info"}:
+            return {"status":row.status}
+        if not legacy and payload is None:
+            raise HTTPException(422,"organizer_application_details_required")
+        if not legacy and row is not None and row.status=="rejected":
+            last=row.decided_at or row.created_at
+            if last.tzinfo is None:
+                last=last.replace(tzinfo=timezone.utc)
+            if submitted_at-last < timedelta(hours=24):
+                raise HTTPException(429,"organizer_application_retry_later")
         if row is None:
-            row=OrganizerApplication(account_id=account.id,status="pending",
-                                     created_at=submitted_at)
+            row=OrganizerApplication(account_id=account.id,status="pending",created_at=submitted_at)
             db.add(row)
-            created_or_reopened=True
-        elif row.status=="rejected":
+        else:
             row.status="pending";row.decided_at=None;row.decided_by=None
             row.created_at=submitted_at
-            created_or_reopened=True
-        if created_or_reopened:
-            db.flush()
-            from demo_admin_telegram_alerts import enqueue_admin_alert
-            enqueue_admin_alert(db,kind="admin_organizer",object_id=account.id,
-                                notification_id=account.id,
-                                occurrence=str(int(submitted_at.timestamp()*1000000)))
+        if not legacy:
+            row.details_json=payload.model_dump_json()
+            row.requested_fields_json=None
+            row.application_updated_at=submitted_at
+        db.flush()
+        from demo_admin_telegram_alerts import enqueue_admin_alert
+        enqueue_admin_alert(db,kind="admin_organizer",object_id=account.id,
+                            notification_id=account.id,
+                            occurrence=str(int(submitted_at.timestamp()*1000000)))
+        if not legacy:
+            queue_application_notice(db,row,account)
+            db.add(AccountAdminAudit(actor_account_id=account.id,
+                target_account_id=account.id,action="organizer_application_submitted"))
         db.commit()
         return {"status":"pending"}
 
@@ -1506,18 +1528,36 @@ def install_account_moderation(app, get_db):
                          db:Session=Depends(get_db)):
         account=account_lookup(db,authorization)
         row=db.get(OrganizerApplication,account.id)
-        return {"status":row.status if row else "none",
-                "role":role_for(db,account)}
+        return {**application_state(row),"role":role_for(db,account)}
 
     @app.get("/demo/manage/organizer-applications")
     def pending_organizers(admin:WebAccount=Depends(admin_account),
                            db:Session=Depends(get_db)):
         results=db.query(OrganizerApplication,WebAccount).join(
             WebAccount,WebAccount.id==OrganizerApplication.account_id
-        ).filter(OrganizerApplication.status=="pending").order_by(
+        ).filter(OrganizerApplication.status.in_(["pending","needs_info"])).order_by(
             OrganizerApplication.created_at.asc()).limit(100).all()
-        return [{"account_id":a.id,"email":a.email,"created_at":req.created_at}
-                for req,a in results]
+        return [{"account_id":a.id,"email":a.email,"created_at":req.created_at,
+                 **application_state(req)} for req,a in results]
+
+    @app.post("/demo/manage/organizer-applications/{account_id}/request-information")
+    def request_application_information(account_id:int,payload:InformationRequest,
+                         admin:WebAccount=Depends(admin_account),db:Session=Depends(get_db)):
+        application=db.query(OrganizerApplication).filter(
+            OrganizerApplication.account_id==account_id).with_for_update().first()
+        if application is None or application.details_json is None or application.status!="pending":
+            raise HTTPException(409,"new_pending_application_required")
+        target=db.get(WebAccount,account_id)
+        if target is None or active_ban(db,account_id):
+            raise HTTPException(409,"account_unavailable")
+        application.status="needs_info"
+        application.requested_fields_json=json.dumps(payload.fields)
+        application.application_updated_at=datetime.now(timezone.utc)
+        db.add(AccountAdminAudit(actor_account_id=admin.id,target_account_id=account_id,
+                                action="organizer_information_requested"))
+        queue_application_notice(db,application,target)
+        db.commit()
+        return {"status":"needs_info"}
 
     @app.post("/demo/manage/organizer-applications/{account_id}/decision")
     def decide_organizer(account_id:int,payload:OrganizerDecision,
@@ -1526,7 +1566,8 @@ def install_account_moderation(app, get_db):
         from demo_account_recovery import email_is_verified
         application=db.query(OrganizerApplication).filter(
             OrganizerApplication.account_id==account_id).with_for_update().first()
-        if application is None or application.status!="pending":
+        if application is None or (application.status!="pending" and
+                not (application.status=="needs_info" and not payload.approve)):
             raise HTTPException(404,"pending_application_not_found")
         target=db.query(WebAccount).filter(WebAccount.id==account_id).first()
         if target is None or (payload.approve and not email_is_verified(db,target.id)):
@@ -1541,6 +1582,10 @@ def install_account_moderation(app, get_db):
             else:role.role="organizer"
         db.add(AccountAdminAudit(actor_account_id=admin.id,
             target_account_id=account_id,action="organizer_approved" if payload.approve else "organizer_rejected"))
+        if application.details_json is not None:
+            application.application_updated_at=application.decided_at
+            application.requested_fields_json=None
+            queue_application_notice(db,application,target)
         db.commit()
         return {"status":application.status,"account_id":account_id}
 
