@@ -663,7 +663,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         }
       }
       const next=takeBooking();
-      if(next || screen==="login")window.location.replace(next || "/profile");
+      if(next || screen==="login" || (mode==="signup" && accountRole==="organizer"))window.location.replace(next || (mode==="signup" && accountRole==="organizer"?"/organizer/apply":"/profile"));
     } catch(err) { setError(readableError(err)); }
     finally { setBusy(false); }
   }
@@ -1009,6 +1009,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                     <label><input type="radio" name="account_role" value="organizer" checked={accountRole==="organizer"} onChange={()=>setAccountRole("organizer")} />
                       {language==="en"?"Event organizer":language==="cs"?"Pořadatel":language==="uk"?"Організатор подій":"Организатор ивентов"}</label>
                   </div>
+                  {accountRole==="organizer"&&<p className="form-note">{language==="cs"?"Po registraci vyplníte krátkou žádost pořadatele.":"After registration, you will complete a short organizer application."}</p>}
                 </fieldset>
               )}
               {mode==="signup" && details}
