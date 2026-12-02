@@ -17,6 +17,7 @@ from demo_email import EmailOutbox, render_email
 from demo_roles import (GlobalAdminBinding, GlobalAdminDelegation,
                         OrganizerApplication, WebAccountRole)
 from demo_support import SupportMessage, SupportTicket
+from demo_privacy import PrivacyRequest
 
 
 class AdminEmailAlertTests(unittest.TestCase):
@@ -24,7 +25,7 @@ class AdminEmailAlertTests(unittest.TestCase):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         for model in (WebAccount, VerifiedEmail, WebAccountRole, GlobalAdminBinding,
                       GlobalAdminDelegation, OrganizerApplication, SupportTicket,
-                      SupportMessage, AccountBanAction, PermanentAccountBan, EmailOutbox):
+                      SupportMessage, AccountBanAction, PermanentAccountBan, PrivacyRequest, EmailOutbox):
             model.__table__.create(self.engine)
         self.db = sessionmaker(bind=self.engine)()
         for identifier in range(1, 6):
@@ -108,6 +109,27 @@ class AdminEmailAlertTests(unittest.TestCase):
         self.db.flush()
         permanent = self.db.query(EmailOutbox).filter_by(recipient="user2@example.invalid").one()
         self.assertIsNone(render_email(permanent, self.db))
+
+    def test_privacy_reminders_are_generic_deduplicated_and_stop_after_resolution(self):
+        now=datetime.now(timezone.utc)
+        self.db.add(PrivacyRequest(id=99,account_id=1,status="pending",created_at=now,updated_at=now))
+        self.db.flush()
+        self.queue("admin_privacy",99,"received")
+        self.db.flush()
+        self.queue("admin_privacy",99,"received")
+        self.db.flush()
+        self.assertEqual(self.db.query(EmailOutbox).count(),2)
+        self.queue("admin_privacy",99,"day3")
+        self.db.flush()
+        self.assertEqual(self.db.query(EmailOutbox).count(),4)
+        for row in self.db.query(EmailOutbox).all():
+            payload=render_email(row,self.db)
+            self.assertIsNotNone(payload)
+            self.assertNotIn("user1@example.invalid",payload["text"]+payload["html"])
+            self.assertNotIn("Private Tester",payload["html"])
+        self.db.get(PrivacyRequest,99).status="fulfilled"
+        self.db.flush()
+        self.assertTrue(all(render_email(row,self.db) is None for row in self.db.query(EmailOutbox).all()))
 
     def test_security_denials_remain_telegram_only(self):
         self.assertEqual(self.queue("admin_security", 999), 0)

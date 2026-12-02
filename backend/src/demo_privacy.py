@@ -30,6 +30,7 @@ from demo_roles import account_lookup
 
 LOG = logging.getLogger("tickettreat.privacy_maintenance")
 PRIVACY_REMINDER_DAYS = 20
+PRIVACY_REMINDER_STAGES = (3, 7, 14, 20)
 _maintenance_lock = threading.Lock()
 _maintenance_started = False
 
@@ -71,6 +72,19 @@ def privacy_request_age(created_at: datetime, now: datetime) -> int:
     return max(0, int((now-created).total_seconds() // 86400))
 
 
+def privacy_reminder_stage(created_at: datetime, now: datetime) -> str:
+    """One current reminder stage, with durable idempotency per request/recipient."""
+    age = privacy_request_age(created_at, now)
+    due = response_due_at(created_at)
+    if now >= due:
+        # Repeat overdue alerts every three days until manually resolved.
+        return f"overdue{(now-due).days // 3}"
+    if due-now <= timedelta(days=3):
+        return "due_soon"
+    stage = max((day for day in PRIVACY_REMINDER_STAGES if age >= day), default=0)
+    return f"day{stage}" if stage else "received"
+
+
 def perform_privacy_maintenance(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Remove expired *unverified OTP claims* and notify admins of aging erasure cases.
 
@@ -84,17 +98,13 @@ def perform_privacy_maintenance(db: Session, now: datetime | None = None) -> dic
     expired = db.query(QuickSignupPending).filter(QuickSignupPending.expires_at <= now).delete(synchronize_session=False)
     pending = (db.query(PrivacyRequest).filter(
         PrivacyRequest.status == "pending",
-        PrivacyRequest.created_at <= now-timedelta(days=PRIVACY_REMINDER_DAYS),
     ).all())
     reminders = 0
     for item in pending:
+        stage = privacy_reminder_stage(item.created_at, now)
         if enqueue_admin_alert(db, kind="admin_privacy", object_id=item.id,
-                               notification_id=item.id, occurrence="day20"):
+                               notification_id=item.id, occurrence=stage):
             reminders += 1
-        if response_due_at(item.created_at) < now:
-            if enqueue_admin_alert(db, kind="admin_privacy", object_id=item.id,
-                                   notification_id=item.id, occurrence="overdue"):
-                reminders += 1
     db.commit()
     return {"expired_otp_claims": expired, "aged_requests": len(pending), "queued_alerts": reminders}
 
@@ -164,6 +174,10 @@ def install_privacy_routes(app, get_db, main):
             item=PrivacyRequest(account_id=account.id,request_type="erasure",
                 status="pending",created_at=now,updated_at=now)
             db.add(item)
+            db.flush()
+            from demo_admin_telegram_alerts import enqueue_admin_alert
+            enqueue_admin_alert(db, kind="admin_privacy", object_id=item.id,
+                                notification_id=item.id, occurrence="received")
         db.commit()
         return {"status": "pending", "message": "Your erasure request has been registered for review."}
 

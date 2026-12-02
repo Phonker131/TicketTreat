@@ -73,7 +73,7 @@ def enqueue_admin_alert(db: Session, *, kind: str, object_id: int,
     # Email and Telegram are independent; one channel may be unavailable.
     email_count = (enqueue_admin_email_alert(db, kind=kind,
         notification_id=notification_id, occurrence=occurrence)
-        if kind in {"admin_organizer", "admin_support_new", "admin_support_reply"} else 0)
+        if kind in {"admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy"} else 0)
     if not telegram_count and not email_count:
         LOG.warning("Admin alert has no configured, verified global-admin recipients")
     return telegram_count + email_count
@@ -106,16 +106,16 @@ def render_admin_alert(db: Session, row) -> tuple[str, dict] | None:
         website = "https://tickettreat.eu"
 
     if row.kind == "admin_privacy":
-        from demo_privacy import PrivacyRequest, privacy_request_age, response_due_at, PRIVACY_REMINDER_DAYS
+        from demo_privacy import PrivacyRequest, privacy_request_age, response_due_at
         item = db.get(PrivacyRequest, row.notice_id)
         now = datetime.now(timezone.utc)
-        if item is None or item.status != "pending" or privacy_request_age(item.created_at, now) < PRIVACY_REMINDER_DAYS:
+        if item is None or item.status != "pending":
             return None
-        overdue = response_due_at(item.created_at) < now
-        heading = "⚠️ GDPR erasure request overdue" if overdue else "⏳ GDPR erasure request needs review"
-        text = f"<b>{heading}</b>\nRequest #{item.id} · {privacy_request_age(item.created_at, now)} days waiting"
-        link = f"{website}/admin/privacy"
-        return text, {"inline_keyboard": [[{"text": "Review privacy requests", "url": link}]]}
+        overdue = response_due_at(item.created_at) <= now
+        heading = "⚠️ GDPR request overdue" if overdue else "⏳ GDPR request needs review"
+        # Operational alert only: do not disclose the applicant or request contents.
+        text = f"<b>{heading}</b>\nRequest #{item.id} · {privacy_request_age(item.created_at, now)} days waiting\nPlease coordinate with the designated privacy contact."
+        return text, {}
 
     if row.kind == "admin_organizer":
         application = db.get(OrganizerApplication, row.notice_id)
