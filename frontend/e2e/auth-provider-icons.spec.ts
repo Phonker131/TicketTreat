@@ -72,7 +72,7 @@ for(const language of ["en","cs"] as const){
     const linkedText=language==="en"?"Facebook linked. You can sign in to the same TicketTreat account.":"Facebook je propojen. Můžete se přihlásit ke stejnému účtu TicketTreat.";
     const linkButton=language==="en"?"Link Facebook":"Propojit Facebook";
     let linked=true;
-    await page.route("**/api/gateway/demo/auth/me",route=>route.fulfill({
+    await page.route("**/api/gateway/**/auth/me",route=>route.fulfill({
       contentType:"application/json",
       body:JSON.stringify({
         account:{id:123,email:"facebook-profile@example.test",first_name:"Test",last_name:"Profile",phone:null,instagram:null,contact_preference:"email",country_code:null,city:null,created_at:"2026-11-01T00:00:00Z",role:"participant"},
@@ -88,6 +88,8 @@ for(const language of ["en","cs"] as const){
     await tab.click();
     const panel=page.locator("#profile-panel-connections");
     await expect(panel.getByText(linkedText,{exact:false})).toBeVisible();
+    await expect(panel).not.toContainText(/Telegram|TicketTreatBot/i);
+    await expect(panel.getByRole("heading",{name:/Telegram/i})).toHaveCount(0);
     await expect(panel.getByRole("button",{name:linkButton,exact:true})).toHaveCount(0);
     await page.reload();
     await tab.click();

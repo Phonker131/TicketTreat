@@ -26,7 +26,7 @@ test("Telegram account linking requires unchecked-by-default consent",async({pag
     })}));
   await page.goto("/profile?lang=en");
   await expect(page.locator(".telegram-verified-profile")).toBeVisible();
-  const consent=page.getByRole("checkbox",{name:/After signing in, connect this verified Telegram/i});
+  const consent=page.getByRole("checkbox",{name:/After signing in, connect this verified account/i});
   await expect(consent).not.toBeChecked();
   await consent.check();
   await expect(consent).toBeChecked();

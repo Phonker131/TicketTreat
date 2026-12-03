@@ -1,6 +1,6 @@
 import {expect,test} from "@playwright/test";
 
-test("Telegram settings link opens broadcasts and saves just the new-event opt-out",async({page})=>{
+test("Existing notification settings preserve independent opt-out",async({page})=>{
   await page.addInitScript(()=>localStorage.setItem("tickettreat_web_auth","browser-session"));
   await page.route("**/auth/me",route=>route.fulfill({json:{
     account:{id:12,first_name:"Alex",last_name:"Test",email:"alex@example.test",role:"participant"},
@@ -12,9 +12,10 @@ test("Telegram settings link opens broadcasts and saves just the new-event opt-o
     return route.fulfill({json:prefs});
   });
   await page.goto("/profile?lang=en&tab=broadcasts");
-  const alerts=page.getByRole("checkbox",{name:"New public events on Telegram"});
-  const telegram=page.getByRole("checkbox",{name:"Telegram broadcasts"});
+  const alerts=page.getByRole("checkbox",{name:"New events in previous channel"});
+  const telegram=page.getByRole("checkbox",{name:"Previous delivery channel"});
   await expect(alerts).toBeChecked();
+  await expect(page.locator("#profile-panel-broadcasts")).not.toContainText(/Telegram/i);
   await alerts.uncheck();
   await page.getByRole("button",{name:"Save preferences"}).click();
   await expect(page.getByRole("status").filter({hasText:"Your preferences have been saved."})).toBeVisible();

@@ -8,7 +8,6 @@ import Link from "next/link";
 import {takeBooking} from "@/lib/booking-return";
 import {GoogleSignIn} from "@/components/GoogleSignIn";
 import {FacebookSignIn} from "@/components/FacebookSignIn";
-import {TelegramSignIn} from "@/components/TelegramSignIn";
 import {getTelegramWebApp} from "@/lib/telegram";
 import { FormEvent, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
@@ -80,23 +79,23 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
   "en": {
     "roleParticipant": "Participant",
     "roleOrganizer": "Organizer",
-    "confirmTelegram": "Confirm Telegram account",
+    "confirmTelegram": "Confirm account connection",
     "linkConfirmed": "✓ Accounts linked. Return to the website to see your tickets.",
-    "linkExplain": "Confirm linking this Telegram account to your TicketTreat website account. Never share the link.",
-    "linkInsideBot": "Open this link from @TicketTreatBot to verify your Telegram identity.",
+    "linkExplain": "Confirm connecting your existing account. Never share the link.",
+    "linkInsideBot": "Open the original invitation in the app to verify your identity.",
     "confirmLink": "Confirm link",
-    "telegramTitle": "Telegram and TicketTreat",
-    "telegramLinked": "Telegram linked. Website and bot share your tickets and bookings.",
-    "telegramNotLinked": "Connect your existing Telegram account to this website profile without losing tickets. Telegram confirmation is required.",
-    "linkCurrent": "Link current Telegram",
-    "linkViaBot": "Connect through Telegram bot",
-    "linkWaiting": "In Telegram, tap Confirm link. This link expires in 10 minutes; the status updates automatically.",
+    "telegramTitle": "Connect existing account",
+    "telegramLinked": "Account connected. Your tickets and bookings are shared.",
+    "telegramNotLinked": "Connect your existing account without losing tickets. Confirmation is required.",
+    "linkCurrent": "Connect existing account",
+    "linkViaBot": "Continue in the original app",
+    "linkWaiting": "Confirm the connection in the original app. The link expires in 10 minutes.",
     "securityConfirmation": "Security confirmation",
-    "mfaExplanation": "Linking Telegram to an organizer account requires two-factor authentication to protect your account and tickets.",
+    "mfaExplanation": "Connecting an organizer account requires two-factor authentication.",
     "mfaSetupFirst": "Set up your authenticator first, then retry linking.",
     "mfaSetup": "Set up two-factor authentication",
     "mfaCode": "Six-digit authenticator code",
-    "mfaVerifyLink": "Verify and link Telegram",
+    "mfaVerifyLink": "Verify and connect account",
     "mfaManage": "Manage two-factor authentication",
     "verifyEmailTitle": "Verify email",
     "verifyEmailHelp": "Request a code and enter it here. Existing accounts can verify without losing tickets.",
@@ -116,20 +115,20 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
     "becomeOrganizer": "Become an organizer",
     "activeSessions": "Active sessions",
     "signOutEverywhere": "Sign out everywhere",
-    "telegramVerified": "Telegram verified",
-    "telegramSignedIn": "You are signed in through Telegram and can book events in Mini App. Existing bot registrations appear in My tickets.",
-    "telegramSeparate": "Your Telegram tickets already belong to your TicketTreat identity. To access them on the website, use Continue with Telegram. If you also have an older email/Google account, sign into it below to securely connect the two.",
+    "telegramVerified": "Account verified",
+    "telegramSignedIn": "You are signed in. Your existing registrations appear in My tickets.",
+    "telegramSeparate": "Sign in below only to connect another existing account.",
     "passwordRecovery": "Password recovery",
     "recoveryHint": "If the account exists, a reset code will be sent to this address. This also verifies the email.",
     "mailUnavailable": "We can't send verification emails right now. Please try later. You can contact TicketTreat Support if you need help.",
     "sendResetCode": "Send reset code",
     "resetPassword": "Reset password",
-    "telegramSuccessfullyLinked": "Telegram successfully linked.",
-    "telegramExpired": "Telegram link expired. Start again.",
-    "telegramOpenBot": "Open the account link inside @TicketTreatBot while signed into the website.",
+    "telegramSuccessfullyLinked": "Account successfully connected.",
+    "telegramExpired": "Connection link expired. Start again from the original app.",
+    "telegramOpenBot": "Open the original account connection link.",
     "mfaInvalidCode": "Invalid or already used code. Enter a new code from your authenticator.",
-    "telegramOpenConfirm": "Open this confirmation inside @TicketTreatBot.",
-    "telegramAccountsConnected": "Telegram and website accounts are connected. All available tickets are shared.",
+    "telegramOpenConfirm": "Open the original confirmation link in the app.",
+    "telegramAccountsConnected": "Accounts are connected. All available tickets are shared.",
     "connectionFailed": "We couldn't load your profile. Check your connection and refresh the page. If it keeps happening, try again later.",
     "verificationSent": "Verification code sent.",
     "emailVerifiedNotice": "Email verified.",
@@ -143,23 +142,23 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
   "cs": {
     "roleParticipant": "Účastník",
     "roleOrganizer": "Pořadatel",
-    "confirmTelegram": "Potvrzení účtu Telegram",
+    "confirmTelegram": "Potvrzení propojení účtu",
     "linkConfirmed": "✓ Účty jsou propojeny. Vraťte se na web a otevřete vstupenky.",
-    "linkExplain": "Potvrďte propojení Telegramu s účtem TicketTreat. Odkaz nikomu neposílejte.",
-    "linkInsideBot": "Otevřete tento odkaz v @TicketTreatBot pro ověření identity.",
+    "linkExplain": "Potvrďte propojení stávajícího účtu. Odkaz nikomu neposílejte.",
+    "linkInsideBot": "Otevřete původní pozvánku v aplikaci pro ověření identity.",
     "confirmLink": "Potvrdit propojení",
-    "telegramTitle": "Telegram a TicketTreat",
-    "telegramLinked": "Telegram je propojen. Web i bot sdílejí vaše vstupenky a rezervace.",
-    "telegramNotLinked": "Propojte stávající účet Telegram s webovým profilem bez ztráty vstupenek. Propojení musíte v Telegramu potvrdit.",
-    "linkCurrent": "Propojit aktuální Telegram",
-    "linkViaBot": "Propojit přes Telegram bota",
-    "linkWaiting": "V Telegramu klepněte na Potvrdit propojení. Odkaz platí 10 minut a stav se aktualizuje automaticky.",
+    "telegramTitle": "Propojení stávajícího účtu",
+    "telegramLinked": "Účet je propojen. Vstupenky a rezervace jsou společné.",
+    "telegramNotLinked": "Propojte stávající účet bez ztráty vstupenek. Propojení je nutné potvrdit.",
+    "linkCurrent": "Propojit stávající účet",
+    "linkViaBot": "Pokračovat v původní aplikaci",
+    "linkWaiting": "Potvrďte propojení v původní aplikaci. Odkaz platí 10 minut.",
     "securityConfirmation": "Bezpečnostní ověření",
-    "mfaExplanation": "Propojení Telegramu s účtem pořadatele vyžaduje dvoufaktorové ověření, které chrání účet i vstupenky.",
+    "mfaExplanation": "Propojení účtu pořadatele vyžaduje dvoufaktorové ověření.",
     "mfaSetupFirst": "Nejprve nastavte ověřovací aplikaci a pak propojení opakujte.",
     "mfaSetup": "Nastavit dvoufaktorové ověření",
     "mfaCode": "Šestimístný kód z ověřovací aplikace",
-    "mfaVerifyLink": "Ověřit a propojit Telegram",
+    "mfaVerifyLink": "Ověřit a propojit účet",
     "mfaManage": "Spravovat dvoufaktorové ověření",
     "verifyEmailTitle": "Ověřit e-mail",
     "verifyEmailHelp": "Vyžádejte si kód a zadejte ho zde. Ověření stávajícího účtu zachová vaše vstupenky.",
@@ -179,20 +178,20 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
     "becomeOrganizer": "Stát se pořadatelem",
     "activeSessions": "Aktivní relace",
     "signOutEverywhere": "Odhlásit všechna zařízení",
-    "telegramVerified": "Telegram ověřen",
-    "telegramSignedIn": "Jste přihlášeni přes Telegram a můžete se registrovat na akce v Mini App. Registrace přes bota najdete v sekci Moje vstupenky.",
-    "telegramSeparate": "Vstupenky z Telegramu už patří tvému účtu TicketTreat. Na webu použij Pokračovat přes Telegram. Pokud máš starší účet přes e-mail či Google, přihlas se níže a bezpečně oba účty propoj.",
+    "telegramVerified": "Účet ověřen",
+    "telegramSignedIn": "Jste přihlášeni. Stávající registrace najdete v sekci Moje vstupenky.",
+    "telegramSeparate": "Níže se přihlaste jen pro propojení jiného stávajícího účtu.",
     "passwordRecovery": "Obnovení hesla",
     "recoveryHint": "Pokud účet existuje, odešleme na tuto adresu kód pro obnovení hesla, který také ověří e-mail.",
     "mailUnavailable": "Ověřovací e-maily teď nelze odeslat. Zkuste to později nebo kontaktujte podporu TicketTreat.",
     "sendResetCode": "Odeslat obnovovací kód",
     "resetPassword": "Obnovit heslo",
-    "telegramSuccessfullyLinked": "Telegram byl úspěšně propojen.",
-    "telegramExpired": "Platnost odkazu Telegram vypršela. Zkuste to znovu.",
-    "telegramOpenBot": "Otevřete odkaz na propojení v @TicketTreatBot a přihlaste se na webu.",
+    "telegramSuccessfullyLinked": "Účet byl úspěšně propojen.",
+    "telegramExpired": "Platnost odkazu vypršela. Začněte znovu v původní aplikaci.",
+    "telegramOpenBot": "Otevřete původní odkaz na propojení účtu.",
     "mfaInvalidCode": "Neplatný nebo již použitý kód. Zadejte nový kód z ověřovací aplikace.",
-    "telegramOpenConfirm": "Otevřete toto potvrzení v @TicketTreatBot.",
-    "telegramAccountsConnected": "Účty Telegram a webu jsou propojeny. Dostupné vstupenky jsou společné.",
+    "telegramOpenConfirm": "Otevřete původní potvrzovací odkaz v aplikaci.",
+    "telegramAccountsConnected": "Účty jsou propojeny. Dostupné vstupenky jsou společné.",
     "connectionFailed": "Profil nelze načíst. Zkontrolujte internet a obnovte stránku. Pokud problém trvá, zkuste to později.",
     "verificationSent": "Ověřovací kód byl odeslán.",
     "emailVerifiedNotice": "E-mail byl ověřen.",
@@ -206,23 +205,23 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
   "ru": {
     "roleParticipant": "Участник",
     "roleOrganizer": "Организатор",
-    "confirmTelegram": "Подтверждение Telegram",
+    "confirmTelegram": "Подтверждение связи аккаунтов",
     "linkConfirmed": "✓ Аккаунты связаны. Вернись на сайт и открой «Мои билеты».",
-    "linkExplain": "Подтверди привязку этого Telegram к веб-аккаунту TicketTreat. Не передавай ссылку другим.",
-    "linkInsideBot": "Открой эту ссылку внутри @TicketTreatBot, чтобы Telegram подтвердил твою личность.",
+    "linkExplain": "Подтверди связь аккаунтов. Не передавай ссылку.",
+    "linkInsideBot": "Открой исходное приглашение в приложении.",
     "confirmLink": "Подтвердить привязку",
-    "telegramTitle": "Telegram и TicketTreat",
-    "telegramLinked": "Telegram привязан. Сайт и бот используют одни билеты и регистрации.",
-    "telegramNotLinked": "Свяжи старый аккаунт Telegram с сайтом: билеты и очереди перенесутся без повторной регистрации. Понадобится подтвердить владение Telegram.",
-    "linkCurrent": "Привязать текущий Telegram",
-    "linkViaBot": "Привязать через Telegram-бота",
-    "linkWaiting": "В Telegram нажми «Подтвердить привязку». Ссылка действует 10 минут. Статус обновится автоматически.",
+    "telegramTitle": "Связь существующего аккаунта",
+    "telegramLinked": "Аккаунт связан. Билеты и бронирования общие.",
+    "telegramNotLinked": "Свяжи существующий аккаунт без потери билетов.",
+    "linkCurrent": "Связать аккаунт",
+    "linkViaBot": "Продолжить в исходном приложении",
+    "linkWaiting": "Подтверди связь в исходном приложении. Ссылка действует 10 минут.",
     "securityConfirmation": "Подтверждение безопасности",
-    "mfaExplanation": "Для привязки Telegram к аккаунту организатора необходимо подтвердить двухфакторную аутентификацию. Это защищает аккаунт и билеты.",
+    "mfaExplanation": "Для связи аккаунта организатора необходима 2FA.",
     "mfaSetupFirst": "Сначала подключи приложение-аутентификатор в настройках безопасности, затем повтори привязку.",
     "mfaSetup": "Настроить двухфакторную защиту",
     "mfaCode": "Шестизначный код из приложения-аутентификатора",
-    "mfaVerifyLink": "Подтвердить и привязать Telegram",
+    "mfaVerifyLink": "Подтвердить связь аккаунта",
     "mfaManage": "Управление двухфакторной защитой",
     "verifyEmailTitle": "Подтвердить email",
     "verifyEmailHelp": "Отправь код подтверждения на почту и введи его здесь.",
@@ -242,20 +241,20 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
     "becomeOrganizer": "Стать организатором",
     "activeSessions": "Активных сессий",
     "signOutEverywhere": "Выйти на всех устройствах",
-    "telegramVerified": "Telegram подтверждён",
-    "telegramSignedIn": "Ты уже авторизован через Telegram и можешь записываться на ивенты в Mini App. Твои записи через бота доступны в разделе билетов.",
-    "telegramSeparate": "Билеты из Telegram уже привязаны к твоему TicketTreat-профилю. На сайте используй «Продолжить с Telegram». Для старого email/Google аккаунта войди ниже и подтверди объединение.",
+    "telegramVerified": "Аккаунт подтверждён",
+    "telegramSignedIn": "Ты уже вошёл. Регистрации доступны в разделе билетов.",
+    "telegramSeparate": "Войди ниже только для связи другого аккаунта.",
     "passwordRecovery": "Восстановление пароля",
     "recoveryHint": "Если аккаунт существует, на эту почту придёт код для сброса пароля. Код также подтверждает владение почтой.",
     "mailUnavailable": "Сейчас не получается отправить письмо с кодом. Попробуй позже или обратись в поддержку TicketTreat.",
     "sendResetCode": "Отправить код",
     "resetPassword": "Сбросить пароль",
-    "telegramSuccessfullyLinked": "Telegram успешно привязан.",
-    "telegramExpired": "Срок действия ссылки Telegram истёк. Начни заново.",
-    "telegramOpenBot": "Открой привязку внутри @TicketTreatBot, войдя в аккаунт на сайте.",
+    "telegramSuccessfullyLinked": "Аккаунт успешно связан.",
+    "telegramExpired": "Ссылка истекла. Начни заново в исходном приложении.",
+    "telegramOpenBot": "Открой исходную ссылку связи аккаунта.",
     "mfaInvalidCode": "Неверный или уже использованный код. Введи новый код из приложения-аутентификатора.",
-    "telegramOpenConfirm": "Открой подтверждение внутри @TicketTreatBot.",
-    "telegramAccountsConnected": "Аккаунты Telegram и сайта связаны. Все доступные билеты общие.",
+    "telegramOpenConfirm": "Открой исходную ссылку подтверждения.",
+    "telegramAccountsConnected": "Аккаунты связаны. Доступные билеты общие.",
     "connectionFailed": "Не удалось загрузить профиль. Проверь интернет и обнови страницу. Если не поможет, попробуй позже.",
     "verificationSent": "Код подтверждения отправлен.",
     "emailVerifiedNotice": "Email подтверждён.",
@@ -269,23 +268,23 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
   "uk": {
     "roleParticipant": "Учасник",
     "roleOrganizer": "Організатор",
-    "confirmTelegram": "Підтвердження Telegram",
+    "confirmTelegram": "Підтвердження зв’язку акаунтів",
     "linkConfirmed": "✓ Акаунти пов’язані. Повернися на сайт і відкрий «Мої квитки».",
-    "linkExplain": "Підтвердь прив’язку Telegram до вебакаунта TicketTreat. Нікому не передавай посилання.",
-    "linkInsideBot": "Відкрий це посилання в @TicketTreatBot, щоб підтвердити особу.",
+    "linkExplain": "Підтвердь зв’язок акаунтів. Не передавай посилання.",
+    "linkInsideBot": "Відкрий початкове запрошення в застосунку.",
     "confirmLink": "Підтвердити прив’язку",
-    "telegramTitle": "Telegram і TicketTreat",
-    "telegramLinked": "Telegram підключено. Сайт і бот використовують спільні квитки та реєстрації.",
-    "telegramNotLinked": "Пов’яжи наявний акаунт Telegram із сайтом без втрати квитків. Потрібно підтвердити володіння Telegram.",
-    "linkCurrent": "Прив’язати поточний Telegram",
-    "linkViaBot": "Прив’язати через Telegram-бота",
-    "linkWaiting": "У Telegram натисни «Підтвердити прив’язку». Посилання діє 10 хвилин, стан оновиться автоматично.",
+    "telegramTitle": "Зв’язок наявного акаунта",
+    "telegramLinked": "Акаунт пов’язано. Квитки та бронювання спільні.",
+    "telegramNotLinked": "Пов’яжи наявний акаунт без втрати квитків.",
+    "linkCurrent": "Пов’язати акаунт",
+    "linkViaBot": "Продовжити в початковому застосунку",
+    "linkWaiting": "Підтвердь зв’язок у початковому застосунку. Посилання діє 10 хвилин.",
     "securityConfirmation": "Підтвердження безпеки",
-    "mfaExplanation": "Для прив’язки Telegram до акаунта організатора потрібне двофакторне підтвердження задля захисту акаунта та квитків.",
+    "mfaExplanation": "Для зв’язку акаунта організатора необхідна 2FA.",
     "mfaSetupFirst": "Спочатку налаштуй застосунок-автентифікатор, а потім повтори прив’язку.",
     "mfaSetup": "Налаштувати двофакторний захист",
     "mfaCode": "Шестизначний код із застосунку-автентифікатора",
-    "mfaVerifyLink": "Підтвердити й прив’язати Telegram",
+    "mfaVerifyLink": "Підтвердити зв’язок акаунта",
     "mfaManage": "Керування двофакторним захистом",
     "verifyEmailTitle": "Підтвердити email",
     "verifyEmailHelp": "Замов код підтвердження електронною поштою та введи його тут. Квитки залишаться доступними.",
@@ -305,20 +304,20 @@ const PROFILE_UI: Record<LanguageCode, Record<string, string>> = {
     "becomeOrganizer": "Стати організатором",
     "activeSessions": "Активних сеансів",
     "signOutEverywhere": "Вийти на всіх пристроях",
-    "telegramVerified": "Telegram підтверджено",
-    "telegramSignedIn": "Ти вже ввійшов через Telegram і можеш реєструватися на події в Mini App. Реєстрації через бота доступні в розділі «Мої квитки».",
-    "telegramSeparate": "Квитки з Telegram вже належать твоєму профілю TicketTreat. На сайті обери «Продовжити через Telegram». Якщо маєш старий email/Google акаунт, увійди нижче й підтвердь об’єднання.",
+    "telegramVerified": "Акаунт підтверджено",
+    "telegramSignedIn": "Ти вже увійшов. Реєстрації доступні у розділі квитків.",
+    "telegramSeparate": "Увійди нижче лише для зв’язку іншого акаунта.",
     "passwordRecovery": "Відновлення пароля",
     "recoveryHint": "Якщо акаунт існує, на цю адресу надійде код для скидання пароля, який також підтвердить пошту.",
     "mailUnavailable": "Зараз не вдається надіслати лист із кодом. Спробуй пізніше або звернися до підтримки TicketTreat.",
     "sendResetCode": "Надіслати код",
     "resetPassword": "Скинути пароль",
-    "telegramSuccessfullyLinked": "Telegram успішно прив’язано.",
-    "telegramExpired": "Термін дії посилання Telegram минув. Спробуй знову.",
-    "telegramOpenBot": "Відкрий посилання на прив’язку в @TicketTreatBot, увійшовши до акаунта на сайті.",
+    "telegramSuccessfullyLinked": "Акаунт успішно пов’язано.",
+    "telegramExpired": "Посилання протерміноване. Почни знову в початковому застосунку.",
+    "telegramOpenBot": "Відкрий початкове посилання зв’язку акаунта.",
     "mfaInvalidCode": "Невірний або вже використаний код. Введи новий код із застосунку-автентифікатора.",
-    "telegramOpenConfirm": "Відкрий підтвердження в @TicketTreatBot.",
-    "telegramAccountsConnected": "Акаунти Telegram і сайту пов’язані. Усі доступні квитки спільні.",
+    "telegramOpenConfirm": "Відкрий початкове посилання підтвердження.",
+    "telegramAccountsConnected": "Акаунти пов’язані. Доступні квитки спільні.",
     "connectionFailed": "Не вдалося завантажити профіль. Перевір інтернет і онови сторінку. Якщо не допоможе, спробуй пізніше.",
     "verificationSent": "Код підтвердження надіслано.",
     "emailVerifiedNotice": "Email підтверджено.",
@@ -750,7 +749,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         <select value={contact} onChange={e=>setContact(e.target.value as ContactPreference)}>
           <option value="email">Email</option>
           <option value="phone">{tr.phone}</option>
-          {(profile?.guest.telegram_id||contact==="telegram")&&<option value="telegram">Telegram</option>}
+          {contact==="telegram"&&<option value="telegram">{language==="cs"?"Dřívější kontaktní metoda":language==="en"?"Previous contact method":language==="ru"?"Прежний способ связи":"Попередній спосіб зв’язку"}</option>}
           <option value="instagram">Instagram</option>
         </select>
       </label>
@@ -762,7 +761,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
       <AppHeader />
       <main className="page auth-container">
         <Link href="/" className="back-link">{tr.back}</Link>
-        {incomingBrowserLogin && <section className="panel form-stack" aria-label="Approve browser login">
+        {incomingBrowserLogin && telegramProfile && <section className="panel form-stack" aria-label="Approve browser login">
           <h2>{language==="cs"?"Potvrzení přihlášení k webu":language==="en"?"Approve website sign-in":language==="ru"?"Подтвердить вход на сайт":"Підтвердити вхід на сайт"}</h2>
           <p className="form-note">{language==="cs"?"Potvrď pouze přihlášení, které jsi sám/sama zahájil(a) na tickettreat.eu. Cizí žádosti zamítni.":language==="en"?"Only approve if you personally started this sign-in on tickettreat.eu. Never approve an unexpected request.":language==="ru"?"Подтверждай, только если сам начал вход на tickettreat.eu. Чужие запросы не подтверждай.":"Підтверджуй лише власний запит входу на tickettreat.eu."}</p>
           {!browserLoginApproved && <label>
@@ -777,7 +776,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               {linkBusy?"…":language==="cs"?"Potvrdit přihlášení":language==="en"?"Approve sign-in":language==="ru"?"Подтвердить вход":"Підтвердити вхід"}
             </button>}
         </section>}
-        {incomingLink && <section className="panel form-stack" aria-label="Telegram account linking">
+        {incomingLink && telegramProfile && <section className="panel form-stack" aria-label="Account linking">
           <h2>{ui.confirmTelegram}</h2>
           {linkConfirmed ? <p role="status">{ui.linkConfirmed}</p> : <>
             <p className="form-note">{ui.linkExplain}</p>
@@ -861,7 +860,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
             </form>
             </div>
             <div id="profile-panel-connections" role="tabpanel" aria-labelledby="profile-tab-connections" hidden={activeTab !== "connections"}>
-              {profile.email_verified && (profile.guest.telegram_id||telegramProfile||incomingLink) && <section className="panel form-stack">
+              {profile.email_verified && !profile.guest.telegram_id && telegramProfile && <section className="panel form-stack">
                 <h3>{ui.telegramTitle}</h3>
                 {profile.guest.telegram_id ? <p className="form-note">✓ {ui.telegramLinked}</p> : <>
                   <p className="form-note">{ui.telegramNotLinked}</p>
@@ -873,7 +872,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                   </button>
                   {linkRequest && <div className="form-stack">
                     <p className="form-note">{ui.linkWaiting}</p>
-                    <a className="button button-outline" href={linkRequest.bot_link} target="_blank" rel="noopener noreferrer">@TicketTreatBot</a>
+                    <a className="button button-outline" href={linkRequest.bot_link} target="_blank" rel="noopener noreferrer">{language==="cs"?"Potvrdit propojení":"Confirm connection"}</a>
                   </div>}
                 </>}
               </section>}
@@ -903,13 +902,13 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                   <button type="submit" className="button button-primary" disabled={busy}>{ui.confirmEmail}</button>
                 </form>
               </div>}
-              {!profile.account.email && <section className="panel form-stack" aria-label="Optional email for Telegram account">
+              {!profile.account.email && <section className="panel form-stack" aria-label="Add account email">
                 <h3>{language==="cs"?"Přidat e-mail (volitelné)":"Add an email (optional)"}</h3>
-                <p className="form-note">{language==="cs"?"Vstupenky už patří tvému účtu Telegram. E-mail je volitelný pro přihlašování, obnovu účtu a upozornění.":"Your Telegram tickets already belong to this account. Email is optional for email sign-in, recovery and notifications."}</p>
+                <p className="form-note">{language==="cs"?"Vstupenky už patří k tomuto účtu. E-mail slouží k přihlášení, obnově účtu a upozorněním.":"Your tickets already belong to this account. Email can be used for sign-in, recovery and notifications."}</p>
                 <label>{tr.email}<input type="email" required maxLength={255} autoComplete="email"
                   value={newTelegramEmail} onChange={e=>{setNewTelegramEmail(e.target.value);setEmailAttachSent(false);}}/></label>
                 <button type="button" className="button button-outline" disabled={busy||mailReady===false||!newTelegramEmail.includes("@")}
-                  onClick={async()=>{const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await requestTelegramEmailAttach(token,newTelegramEmail.trim());setEmailAttachSent(true);setNotice("ui:verificationSent");}catch(err){setError(err instanceof Error&&err.message==="email_already_registered_link_accounts"?(language==="cs"?"E-mail již patří jinému účtu. Přihlas se k němu a propoj jej s Telegramem.":"This email belongs to another account. Sign in there and use the existing Telegram link."):readableError(err));}finally{setBusy(false);}}}>
+                  onClick={async()=>{const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await requestTelegramEmailAttach(token,newTelegramEmail.trim());setEmailAttachSent(true);setNotice("ui:verificationSent");}catch(err){setError(err instanceof Error&&err.message==="email_already_registered_link_accounts"?(language==="cs"?"E-mail již patří jinému účtu. Přihlas se k němu nebo kontaktuj podporu.":"This email belongs to another account. Sign in there or contact support."):readableError(err));}finally{setBusy(false);}}}>
                   {ui.sendCode}
                 </button>
                 {emailAttachSent && <form className="form-stack" onSubmit={async(e)=>{e.preventDefault();const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await confirmTelegramEmailAttach(token,newTelegramEmail.trim(),newTelegramEmailCode);loadProfile(await getWebProfile(token));setNewTelegramEmailCode("");setEmailAttachSent(false);setNotice("ui:emailVerifiedNotice");}catch(err){setError(readableError(err));}finally{setBusy(false);}}}>
@@ -923,7 +922,6 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               <div className="panel form-stack">
               <GoogleSignIn link />
               <FacebookSignIn link linked={profile.facebook_linked} />
-              {!profile.guest.telegram_id && (telegramProfile||incomingLink) && <TelegramSignIn link />}
               <p className="form-note">{ui.googlePasswordHint}</p>
               </div>
             </div>
@@ -978,10 +976,10 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               <small className="tt-telegram-separate-note">{ui.telegramSeparate}</small>
             </section>}
             <p className="form-note">{telegramProfile
-              ? language==="cs"?"V Telegramu už účet TicketTreat máš. Níže se přihlas jen tehdy, pokud chceš propojit existující e-mailový či Google účet."
-              :language==="en"?"Your TicketTreat account already exists in Telegram. Sign in below only to connect an existing email or Google account."
-              :language==="ru"?"Ты уже вошёл в TicketTreat через Telegram. Ниже можно войти в существующий email/Google-аккаунт для связи, новую регистрацию создавать не нужно."
-              :"Твій обліковий запис TicketTreat уже існує в Telegram. Нижче можна увійти в наявний email/Google-акаунт для зв'язування."
+              ? language==="cs"?"Účet TicketTreat už máš. Níže se přihlas jen pro propojení jiného stávajícího účtu."
+              :language==="en"?"Your TicketTreat account already exists. Sign in below only to connect another existing account."
+              :language==="ru"?"Ты уже вошёл в TicketTreat. Войди ниже только для связи другого аккаунта."
+              :"Твій обліковий запис TicketTreat уже існує. Увійди нижче лише для зв’язку іншого акаунта."
               :tr.need}</p>
             <div className={telegramProfile?"auth-tabs auth-tabs--single":"auth-tabs"} role="tablist">
               {!telegramProfile && <button type="button" className={mode==="signup"?"active":""} onClick={()=>{setMode("signup");setError("");setSignupCodeSent(false);setSignupEmailCode("");}}>{tr.signup}</button>}
@@ -1006,7 +1004,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               </span></div>
               {telegramProfile && !telegramProfile.accounts_linked && mode==="login" && <label className="form-note">
                 <input type="checkbox" checked={connectOnLogin} onChange={e=>setConnectOnLogin(e.target.checked)}/>
-                {" "}{language==="cs"?"Po přihlášení propojit tento ověřený Telegram s mým stávajícím TicketTreat účtem.":language==="en"?"After signing in, connect this verified Telegram to my existing TicketTreat account.":language==="ru"?"После входа связать этот подтверждённый Telegram с моим существующим аккаунтом TicketTreat.":"Після входу з'єднати цей підтверджений Telegram із моїм акаунтом TicketTreat."}
+                {" "}{language==="cs"?"Po přihlášení propojit tento ověřený účet s mým stávajícím TicketTreat účtem.":language==="en"?"After signing in, connect this verified account to my existing TicketTreat account.":language==="ru"?"После входа связать этот подтверждённый аккаунт с моим существующим аккаунтом TicketTreat.":"Після входу з’єднати цей підтверджений акаунт із моїм акаунтом TicketTreat."}
               </label>}
               {mode==="signup" && (
                 <fieldset className="event-language-fieldset">

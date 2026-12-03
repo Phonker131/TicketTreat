@@ -42,8 +42,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Не настроены каналы доставки. Проверь Resend и Telegram.",
-    "Delivery providers are not configured. Check Resend and Telegram.",
-    "Kanály doručení nejsou nastaveny. Zkontroluj Resend a Telegram.",
+    "Delivery providers are not configured. Check the email and existing delivery channel.",
+    "Kanály doručení nejsou nastaveny. Zkontroluj e-mail a dřívější doručovací kanál.",
     "Канали доставки не налаштовано. Перевір Resend і Telegram."
   ],
   [
@@ -210,8 +210,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Выбери изображение с телефона или компьютера для Telegram и email.",
-    "Choose an image from your phone or computer for Telegram and email.",
-    "Vyber obrázek z telefonu nebo počítače pro Telegram a e-mail.",
+    "Choose an image from your phone or computer for delivery.",
+    "Vyber obrázek z telefonu nebo počítače pro doručení.",
     "Вибери зображення з телефона або комп’ютера для Telegram та email."
   ],
   [
@@ -264,8 +264,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Бот недоступен",
-    "Bot unavailable",
-    "Bot není dostupný",
+    "Channel unavailable",
+    "Kanál není dostupný",
     "Бот недоступний"
   ],
   [
@@ -312,8 +312,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Рассылка запускается только после подтверждения. Количество сообщений по каналам может отличаться, а один человек может получить их в обоих каналах.",
-    "The broadcast starts only after confirmation. Channel counts may differ and a user may receive both email and Telegram.",
-    "Rozesílka začne až po potvrzení. Počty se mohou mezi kanály lišit a příjemce může dostat e-mail i Telegram.",
+    "The broadcast starts only after confirmation. Channel counts may differ and a user may receive messages via both configured channels.",
+    "Rozesílka začne až po potvrzení. Počty se mohou mezi kanály lišit a příjemce může dostat zprávu oběma nastavenými kanály.",
     "Розсилка починається лише після підтвердження. Кількість повідомлень каналами може різнитися, а людина може отримати і email, і Telegram."
   ],
   [

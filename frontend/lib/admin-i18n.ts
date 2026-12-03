@@ -481,9 +481,9 @@ const translations:Record<string,Partial<Record<LanguageCode,string>>> =  {
     "uk": "Адмін-панель"
   },
   "Изменения появятся на сайте и в Telegram Mini App. Доступ есть только у глобального администратора.": {
-    "en": "Changes appear on the website and Telegram Mini App. Only global admins may edit.",
-    "cs": "Změny se zobrazí na webu i v Telegram Mini App. Upravovat mohou pouze hlavní administrátoři.",
-    "uk": "Зміни з'являться на сайті та в Telegram Mini App. Доступ має лише головний адміністратор."
+    "en": "Changes appear across TicketTreat. Only global admins may edit.",
+    "cs": "Změny se zobrazí v TicketTreat. Upravovat mohou pouze hlavní administrátoři.",
+    "uk": "Зміни з’являться в TicketTreat. Доступ має лише головний адміністратор."
   },
   "Organizer applications": {
     "ru": "Заявки организаторов",

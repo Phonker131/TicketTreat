@@ -143,10 +143,10 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Ти вже увійшов до TicketTreat. Додай email або прив'яжи інший спосіб входу в наявному профілі замість створення другого акаунта."
   },
   "telegram_identity_exists_use_sign_in": {
-    "en": "Your Telegram already has a TicketTreat identity. Sign in with Telegram, then add a verified email to that account.",
-    "cs": "K tvému Telegramu už existuje účet TicketTreat. Přihlas se přes Telegram a přidej do něj ověřený e-mail.",
-    "ru": "У тебя уже есть аккаунт TicketTreat через Telegram. Войди через Telegram и добавь подтверждённый email к этому аккаунту.",
-    "uk": "У тебе вже є акаунт TicketTreat через Telegram. Увійди через Telegram і додай підтверджений email до нього."
+    "en": "You already have a TicketTreat account. Sign in to your existing account or contact support to recover access without losing tickets.",
+    "cs": "Účet TicketTreat již máte. Přihlaste se ke stávajícímu účtu nebo kontaktujte podporu, abyste nepřišli o vstupenky.",
+    "ru": "У тебя уже есть аккаунт TicketTreat. Войди в него или обратись в поддержку.",
+    "uk": "У тебе вже є акаунт TicketTreat. Увійди або звернися до підтримки."
   },
   "email_verification_required": {
     "en": "Verify your email in Profile first. Check your inbox and spam folder for the code.",
@@ -275,10 +275,10 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Реєстрацію закрито: подія вже розпочалася."
   },
   "already_registered_via_bot": {
-    "en": "You already joined through Telegram. Open My tickets to view your registration.",
-    "cs": "Již jste se přihlásili přes Telegram. Registraci najdete v Moje vstupenky.",
-    "ru": "Ты уже зарегистрирован через Telegram. Открой «Мои билеты».",
-    "uk": "Ти вже зареєстрований через Telegram. Відкрий «Мої квитки»."
+    "en": "You are already registered. Open My tickets to view your registration.",
+    "cs": "Již jste registrováni. Registraci najdete v sekci Moje vstupenky.",
+    "ru": "Ты уже зарегистрирован. Открой «Мои билеты».",
+    "uk": "Ти вже зареєстрований. Відкрий «Мої квитки»."
   },
   "already_registered": {
     "en": "You're already registered. Check My tickets instead of booking again.",
@@ -311,22 +311,22 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Ця пошта вже використовується. Увійди в наявний акаунт і прив’яжи Google у профілі."
   },
   "telegram_auth_expired": {
-    "en": "The Telegram login has expired. Reopen TicketTreat from the Telegram bot.",
-    "cs": "Přihlášení přes Telegram vypršelo. Otevřete TicketTreat znovu z bota.",
-    "ru": "Вход через Telegram истёк. Открой TicketTreat заново из бота.",
-    "uk": "Вхід через Telegram протермінований. Відкрий TicketTreat знову з бота."
+    "en": "Your session has expired. Sign in again or reopen the original app.",
+    "cs": "Platnost relace vypršela. Přihlaste se znovu nebo otevřete původní aplikaci.",
+    "ru": "Сессия истекла. Войди заново или открой исходное приложение.",
+    "uk": "Сеанс завершився. Увійди знову або відкрий початковий застосунок."
   },
   "invalid_telegram_init_data": {
-    "en": "The Telegram authorization expired. Close TicketTreat and reopen it from the Telegram bot.",
-    "cs": "Ověření Telegramu vypršelo. Zavřete TicketTreat a znovu jej otevřete z bota.",
-    "ru": "Авторизация Telegram истекла. Закрой TicketTreat и открой заново из бота.",
-    "uk": "Авторизація Telegram завершилася. Закрийте TicketTreat і відкрийте його знову з бота."
+    "en": "Authorization has expired. Reopen the original app or sign in again.",
+    "cs": "Platnost ověření vypršela. Otevřete původní aplikaci nebo se přihlaste znovu.",
+    "ru": "Авторизация истекла. Войди заново или открой исходное приложение.",
+    "uk": "Авторизація завершилася. Увійди знову або відкрий початковий застосунок."
   },
   "telegram_link_expired": {
-    "en": "The Telegram link expired. Start linking again from your Profile.",
-    "cs": "Propojovací odkaz Telegramu vypršel. Začněte znovu v Profilu.",
-    "ru": "Ссылка для привязки Telegram истекла. Начни привязку заново в профиле.",
-    "uk": "Посилання для прив’язки Telegram протерміноване. Почни знову в профілі."
+    "en": "The account connection link expired. Reopen the original invitation or contact support.",
+    "cs": "Platnost odkazu vypršela. Otevřete původní pozvánku nebo kontaktujte podporu.",
+    "ru": "Ссылка истекла. Открой исходное приглашение или обратись в поддержку.",
+    "uk": "Посилання протерміноване. Відкрий початкове запрошення або звернися до підтримки."
   },
   "active_waitlist": {
     "en": "You are on an active waitlist. Check its status before trying to register again.",

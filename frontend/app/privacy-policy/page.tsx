@@ -6,7 +6,7 @@ import {LegalOperatorIdentity} from "@/components/LegalOperatorIdentity";
 export const metadata:Metadata={
   alternates:{canonical:"/privacy-policy"},
   title:"Privacy Policy",
-  description:"TicketTreat Privacy Policy: accounts, Google and Facebook sign-in, event tickets and Telegram data.",
+  description:"TicketTreat Privacy Policy: accounts, sign-in, event tickets and personal data.",
 };
 
 export default function PrivacyPolicyPage(){
