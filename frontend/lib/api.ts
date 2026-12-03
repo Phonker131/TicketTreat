@@ -581,6 +581,7 @@ export type StripeCheckoutStatus = {
   ticket_id:number|null;
   available:boolean;
   unavailable_reason?:string|null;
+  seller?:{legal_name:string;ico:string;address:string;claims_email:string};
 };
 export function getStripeCheckoutStatus(eventId:number):Promise<StripeCheckoutStatus>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`);

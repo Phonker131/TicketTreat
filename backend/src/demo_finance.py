@@ -906,8 +906,13 @@ def install_finance_api(app, get_db):
                 (db.get(VerifiedEmail, owner) is None and not qa_relaxed_auth())):
             raise HTTPException(409, "organizer_email_required")
         try:
-            if mode() == "disabled":
+            current_mode = mode()
+            if current_mode == "disabled":
                 raise StripeSandboxError("stripe_checkout_disabled")
+            if current_mode == "live":
+                from demo_stripe_pilot import onboarding_allowed
+                if not onboarding_allowed(owner, profile.ico, profile.legal_name):
+                    raise HTTPException(403, "pilot_onboarding_not_allowed")
         except StripeSandboxError:
             raise HTTPException(503, "stripe_finance_unavailable") from None
         intent = db.get(StripeAccountProvision, owner)
@@ -969,8 +974,13 @@ def install_finance_api(app, get_db):
         if not connected_account or not _ACCOUNT.fullmatch(connected_account):
             raise HTTPException(409, "stripe_organizer_not_connected")
         try:
-            if mode() == "disabled":
+            current_mode = mode()
+            if current_mode == "disabled":
                 raise StripeSandboxError("stripe_checkout_disabled")
+            if current_mode == "live":
+                from demo_stripe_pilot import merchant_access_allowed
+                if not merchant_access_allowed(owner, profile.ico, profile.legal_name, connected_account):
+                    raise HTTPException(403, "pilot_finance_not_allowed")
             # Account Sessions work with v1 and v2 connected account IDs.
             result = _request("POST", "/v1/account_sessions", data={
                 "account": connected_account,
@@ -1010,8 +1020,13 @@ def install_finance_api(app, get_db):
         if not row or not row.stripe_account_id:
             raise HTTPException(409, "stripe_organizer_not_connected")
         try:
-            if mode() == "disabled":
+            current_mode = mode()
+            if current_mode == "disabled":
                 raise StripeSandboxError("stripe_checkout_disabled")
+            if current_mode == "live":
+                from demo_stripe_pilot import merchant_access_allowed
+                if not merchant_access_allowed(owner, row.ico, row.legal_name, row.stripe_account_id):
+                    raise HTTPException(403, "pilot_finance_not_allowed")
             ready = account_ready(row.stripe_account_id)
         except StripeSandboxError:
             raise HTTPException(503, "stripe_finance_unavailable") from None

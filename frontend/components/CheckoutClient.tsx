@@ -369,6 +369,12 @@ function PaidCheckout({event,guest,language,source,invite}:{
     "Platba jde přes Stripe Connect přímo pořadateli. Provize TicketTreat je 0 %. QR vstupenka se aktivuje až po potvrzení platby od Stripe.",
     "Платіж надходить організатору безпосередньо через Stripe Connect. Комісія TicketTreat — 0%. QR-квиток активується лише після підтвердження Stripe.")}</p>
     <p><strong>{label("Organizer","Организатор","Pořadatel","Організатор")}:</strong> {event.organizer||"—"}</p>
+    {state?.seller&&<section className="state-card" aria-label={label("Ticket seller","Продавец билета","Prodávající vstupenky","Продавець квитка")}>
+      <strong>{label("Ticket seller","Продавец билета","Prodávající vstupenky","Продавець квитка")}: {state.seller.legal_name}</strong>
+      <p>IČO: {state.seller.ico}</p><p>{state.seller.address}</p>
+      <p>{label("Refunds and complaints","Возвраты и претензии","Refundace a reklamace","Повернення та скарги")}: <a href={"mailto:"+state.seller.claims_email}>{state.seller.claims_email}</a></p>
+      <p>{label("Your ticket contract is with this seller. TicketTreat provides the technical platform. Your statutory rights are unaffected.","Договор покупки заключается с этим продавцом. TicketTreat предоставляет техническую платформу. Законные права сохраняются.","Smlouvu o vstupence uzavíráte s tímto prodávajícím. TicketTreat poskytuje technickou platformu. Vaše zákonná práva zůstávají nedotčena.","Договір купівлі укладається з цим продавцем. TicketTreat надає технічну платформу. Законні права зберігаються.")}</p>
+    </section>}
     {process.env.NEXT_PUBLIC_QA_RELAXED_AUTH==="true"&&event.id!==2&&<div className="state-card" role="status">
       <p>{label("This event belongs to another organizer. Stripe verification is specific to each seller; it does not enable payments for every event.",
         "У этого события другой организатор. Проверка Stripe относится только к конкретному продавцу, а не ко всем событиям.",

@@ -15,7 +15,9 @@ from decimal import Decimal
 
 from fastapi import Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func, text as sql_text
 from sqlalchemy.orm import Session
+from demo_stripe_pilot import config as pilot_config, scope as pilot_scope, budget as pilot_budget
 
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_minor_units,
                                   validate_paid_session, verified_refund_delta)
@@ -63,6 +65,27 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id)
     if profile is None or not profile.stripe_account_id:
         return False, "seller_stripe_not_connected"
+    if checkout_mode == "live":
+        from demo_organizer_teams import valid_owner
+        if not valid_owner(db, ownership.owner_account_id):
+            return False, "seller_ineligible"
+        pilot = pilot_config()
+        if not pilot_scope(pilot, event_id=event_id, owner_id=ownership.owner_account_id,
+                           account=profile.stripe_account_id, ico=profile.ico,
+                           legal_name=profile.legal_name, now=utcnow()):
+            return False, "pilot_sales_unavailable"
+        # Require the production collaboration migration to exist; no
+        # paid collaborative sales (even invited or revoked partners) in
+        # this first pilot. Missing schema is a release blocker, not consent.
+        if db.bind.dialect.name != "postgresql":
+            return False, "pilot_database_unavailable"
+        if db.execute(sql_text("SELECT to_regclass('tt_event_collaborations')")).scalar() is None:
+            return False, "pilot_collaboration_schema_missing"
+        if db.execute(sql_text("SELECT 1 FROM tt_event_collaborations WHERE event_id=:event LIMIT 1"),
+                      {"event": event_id}).first() is not None:
+            return False, "pilot_collaboration_not_supported"
+        if not account_ready(profile.stripe_account_id):
+            return False, "stripe_provider_not_ready"
     if checkout_mode == "test" and qa_relaxed_auth():
         # In the isolated sandbox, Stripe's current v2 merchant capabilities
         # are authoritative. A stale local snapshot must not force the tester
@@ -392,6 +415,12 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         data = public_status(row)
         available, reason = _checkout_readiness(db, event_id)
         data["available"] = available
+        if available and _config_mode() == "live":
+            pilot = pilot_config()
+            if pilot is not None:
+                data["seller"] = {"legal_name": pilot.legal_name, "ico": pilot.ico,
+                                  "address": pilot.address, "claims_email": pilot.claims_email}
+
         from demo_qa_access import qa_relaxed_auth
         if qa_relaxed_auth():
             data["unavailable_reason"] = reason
@@ -482,6 +511,23 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             # An event was edited while a Checkout Session was held. Keeping
             # the previous immutable price avoids a client-facing bait/switch.
             raise HTTPException(409, "checkout_price_or_seller_changed")
+        if _config_mode() == "live":
+            pilot = pilot_config()
+            # Event row is locked above; all attempts count regardless of
+            # payment/refund/expiry state. Existing sessions do not consume
+            # another unit, but cannot bypass a pause or price/currency cap.
+            if (not pilot_scope(pilot, event_id=event_id, owner_id=owner.owner_account_id,
+                                account=profile.stripe_account_id, ico=profile.ico,
+                                legal_name=profile.legal_name, now=utcnow())
+                    or event.currency != "CZK" or not 50 <= minor <= pilot.max_ticket_minor):
+                raise HTTPException(409, "pilot_sales_unavailable")
+            if row is None:
+                count, committed = db.query(func.count(StripeCheckoutAttempt.attempt_id),
+                    func.coalesce(func.sum(StripeCheckoutAttempt.amount_minor), 0)).filter(
+                    StripeCheckoutAttempt.event_id == event_id).one()
+                if not pilot_budget(pilot, amount_minor=minor, currency=event.currency,
+                                    attempts=int(count), committed_minor=int(committed)):
+                    raise HTTPException(409, "pilot_budget_exhausted")
         if row is None:
             from demo_waitlist_offers import offer_count
             active = main.get_registered_count(db, event_id)
