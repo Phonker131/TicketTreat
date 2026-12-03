@@ -5,7 +5,7 @@ import os
 from datetime import timezone
 from typing import Literal
 from urllib.parse import urlsplit
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 ApplicationField = Literal["project_name","organizer_type","website","description","city","ticket_type"]
 
@@ -41,6 +41,40 @@ class ApplicationDetails(BaseModel):
             raise ValueError("invalid_website")
         return value
 
+POLICY_VERSION = "2026-12-03-v0.2"
+FormatCategory = Literal["community","themed","music_themed","borderline","excluded","unknown"]
+ReasonCode = Literal["format","verification","compliance"]
+
+class OrganizerDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    approve: StrictBool
+    format_category: FormatCategory
+    reason_code: ReasonCode | None = None
+    reason: str = Field(min_length=12,max_length=500)
+    revision: str = Field(pattern=r"^[0-9]{1,20}$")
+    language: Literal["cs","en"]
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.approve:
+            if self.reason_code is not None or self.format_category in {"excluded","unknown"}:
+                raise ValueError("format_not_eligible_for_approval")
+        elif self.reason_code is None or (self.reason_code=="format" and self.format_category!="excluded"):
+            raise ValueError("rejection_reason_required_or_inconsistent")
+        if any(ord(c)<32 and c not in "\n\t" for c in self.reason):
+            raise ValueError("invalid_reason")
+        return self
+
+def revision(row):
+    return str(_stamp(row.application_updated_at or row.created_at))
+
+def decision_data(row):
+    return json.loads(row.decision_json) if row is not None and getattr(row,"decision_json",None) else None
+
+def decision_snapshot(payload):
+    return {"policy_version":POLICY_VERSION,"format_category":payload.format_category,
+            "reason_code":payload.reason_code,"reason":payload.reason,"language":payload.language}
+
 class InformationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fields: list[ApplicationField] = Field(min_length=1,max_length=6)
@@ -52,7 +86,9 @@ def application_state(row):
     return {"status":row.status if row else "none",
             "legacy":bool(row is not None and row.details_json is None),
             "details":application_details(row),
-            "requested_fields":json.loads(row.requested_fields_json) if row is not None and row.requested_fields_json else []}
+            "requested_fields":json.loads(row.requested_fields_json) if row is not None and row.requested_fields_json else [],
+            "decision":decision_data(row) if row and row.status=="rejected" else None,
+            "revision":revision(row) if row and hasattr(row,"created_at") else None}
 
 def _stamp(value):
     if value.tzinfo is None:
@@ -61,11 +97,12 @@ def _stamp(value):
 
 def queue_application_notice(db,row,account):
     from demo_email import queue_email
-    if row.details_json is None or row.application_updated_at is None:
+    if row.application_updated_at is None or (row.details_json is None and not decision_data(row)):
         return
+    locale=(decision_data(row) or {}).get("language") or (application_details(row) or {}).get("language","en")
     queue_email(db,kind="organizer_application_notice",
         event_key=f"organizer-application:{account.id}:{row.status}:{_stamp(row.application_updated_at)}",
-        recipient=account.email,language=application_details(row)["language"])
+        recipient=account.email,language=locale)
 
 def render_application_notice(row,db):
     from demo_roles import OrganizerApplication
@@ -82,7 +119,7 @@ def render_application_notice(row,db):
         return None
     app=db.get(OrganizerApplication,account_id)
     account=db.get(WebAccount,account_id)
-    if (app is None or app.details_json is None or app.application_updated_at is None
+    if (app is None or (app.details_json is None and not decision_data(app)) or app.application_updated_at is None
         or app.status!=status or _stamp(app.application_updated_at)!=stamp
         or account is None or not account.email or account.email.casefold()!=row.recipient.casefold()
         or active_ban(db,account_id) or not email_is_verified(db,account_id)):
@@ -100,6 +137,11 @@ def render_application_notice(row,db):
     if status not in copy[locale]:
         return None
     title,lead=copy[locale][status]
+    decision=decision_data(app)
+    if status=="rejected" and decision:
+        lead += ("\n\nDůvod: " if locale=="cs" else "\n\nReason: ") + decision["reason"]
+        lead += ("\nPokud chcete požádat o přezkum, kontaktujte podporu na https://tickettreat.eu/support. Při jiném formátu akce nebo změně okolností můžete podat novou žádost."
+                 if locale=="cs" else "\nTo request a review, contact support at https://tickettreat.eu/support. You can submit a new application for a different event format or changed circumstances.")
     link="https://tickettreat.eu/organizer/apply"
     button="Zobrazit žádost" if locale=="cs" else "View application"
     return {"from":os.environ["EMAIL_FROM"].strip(),"to":[row.recipient],

@@ -352,6 +352,12 @@ def install_privacy_routes(app, get_db, main):
         from demo_organizer_profiles import OrganizerPublicProfile
         db.query(OrganizerPublicProfile).filter(OrganizerPublicProfile.account_id==account.id).delete(synchronize_session=False)
         db.query(DemoAccountPlace).filter(DemoAccountPlace.account_id==account.id).delete(synchronize_session=False)
+        # Application review records are purpose-limited; existing privacy
+        # approval workflow handles legal holds before erasure.
+        from demo_roles import OrganizerApplication, OrganizerApplicationReview
+        db.query(OrganizerApplicationReview).filter(OrganizerApplicationReview.account_id==account.id).delete(synchronize_session=False)
+        db.query(OrganizerApplication).filter(OrganizerApplication.account_id==account.id).delete(synchronize_session=False)
+        db.query(EmailOutbox).filter(EmailOutbox.event_key.like(f"organizer-application:{account.id}:%")).delete(synchronize_session=False)
         db.query(WebAccountRole).filter(WebAccountRole.account_id==account.id).delete(synchronize_session=False)
         db.query(GlobalAdminBinding).filter(GlobalAdminBinding.account_id==account.id).delete(synchronize_session=False)
         db.query(GlobalAdminDelegation).filter(GlobalAdminDelegation.account_id==account.id).delete(synchronize_session=False)

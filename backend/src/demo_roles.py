@@ -35,7 +35,8 @@ from demo_geography import DemoEventPlace, place_dict, save_place
 from demo_accounts import WebAccount, WebSession, token_hash, safe_csv
 from demo_auth_security import guard_rate, record_rate
 from demo_publication import EventPublication, state as publication_state, set_publication
-from demo_organizer_application_details import ApplicationDetails, InformationRequest, application_details, queue_application_notice, application_state
+from demo_organizer_application_details import (ApplicationDetails, InformationRequest, OrganizerDecision, application_details,
+    queue_application_notice, application_state, revision, decision_snapshot)
 
 class WebAccountRole(Base):
     __tablename__ = "demo_web_account_roles"
@@ -55,6 +56,18 @@ class OrganizerApplication(Base):
     details_json = Column(Text, nullable=True)
     requested_fields_json = Column(Text, nullable=True)
     application_updated_at = Column(DateTime(timezone=True), nullable=True)
+    decision_json = Column(Text, nullable=True)
+    pending_review_json = Column(Text, nullable=True)
+
+
+class OrganizerApplicationReview(Base):
+    __tablename__ = "demo_organizer_application_reviews"
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("demo_organizer_applications.account_id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_id = Column(Integer, nullable=False)
+    outcome = Column(String(24), nullable=False)
+    decision_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class GlobalAdminBinding(Base):
@@ -1312,10 +1325,6 @@ class AccountAdminAudit(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
-class OrganizerDecision(BaseModel):
-    approve: bool
-
-
 class RemoveParticipantRequest(BaseModel):
     reason: str = Field(min_length=8, max_length=500)
 
@@ -1493,9 +1502,10 @@ def install_account_moderation(app, get_db):
         legacy=row is not None and row.details_json is None
         if row is not None and row.status not in {"rejected","needs_info"}:
             return {"status":row.status}
-        if not legacy and payload is None:
+        if payload is None:
             raise HTTPException(422,"organizer_application_details_required")
-        if not legacy and row is not None and row.status=="rejected":
+        if row is not None and row.status=="rejected" and not legacy and (
+                application_details(row) or {}).get("description")==payload.description:
             last=row.decided_at or row.created_at
             if last.tzinfo is None:
                 last=last.replace(tzinfo=timezone.utc)
@@ -1507,19 +1517,19 @@ def install_account_moderation(app, get_db):
         else:
             row.status="pending";row.decided_at=None;row.decided_by=None
             row.created_at=submitted_at
-        if not legacy:
-            row.details_json=payload.model_dump_json()
-            row.requested_fields_json=None
-            row.application_updated_at=submitted_at
+        row.details_json=payload.model_dump_json()
+        row.requested_fields_json=None
+        row.application_updated_at=submitted_at
+        row.decision_json=None
+        row.pending_review_json=None
         db.flush()
         from demo_admin_telegram_alerts import enqueue_admin_alert
         enqueue_admin_alert(db,kind="admin_organizer",object_id=account.id,
                             notification_id=account.id,
                             occurrence=str(int(submitted_at.timestamp()*1000000)))
-        if not legacy:
-            queue_application_notice(db,row,account)
-            db.add(AccountAdminAudit(actor_account_id=account.id,
-                target_account_id=account.id,action="organizer_application_submitted"))
+        queue_application_notice(db,row,account)
+        db.add(AccountAdminAudit(actor_account_id=account.id,
+            target_account_id=account.id,action="organizer_application_submitted"))
         db.commit()
         return {"status":"pending"}
 
@@ -1551,6 +1561,7 @@ def install_account_moderation(app, get_db):
         if target is None or active_ban(db,account_id):
             raise HTTPException(409,"account_unavailable")
         application.status="needs_info"
+        application.pending_review_json=None
         application.requested_fields_json=json.dumps(payload.fields)
         application.application_updated_at=datetime.now(timezone.utc)
         db.add(AccountAdminAudit(actor_account_id=admin.id,target_account_id=account_id,
@@ -1564,28 +1575,43 @@ def install_account_moderation(app, get_db):
                          admin:WebAccount=Depends(admin_account),
                          db:Session=Depends(get_db)):
         from demo_account_recovery import email_is_verified
+        # Same lock order as resubmission; prevent stale role grants.
+        target=db.query(WebAccount).filter(WebAccount.id==account_id).with_for_update().first()
         application=db.query(OrganizerApplication).filter(
             OrganizerApplication.account_id==account_id).with_for_update().first()
         if application is None or (application.status!="pending" and
                 not (application.status=="needs_info" and not payload.approve)):
             raise HTTPException(404,"pending_application_not_found")
-        target=db.query(WebAccount).filter(WebAccount.id==account_id).first()
         if target is None or (payload.approve and not email_is_verified(db,target.id)):
             raise HTTPException(409,"account_or_verification_missing")
+        if payload.approve and role_for(db,target)!="participant":
+            raise HTTPException(409,"account_role_changed")
         if payload.approve and active_ban(db, account_id):
             raise HTTPException(409, "account_banned")
+        if account_id==admin.id:
+            raise HTTPException(403,"self_review_forbidden")
+        if payload.revision!=revision(application):
+            raise HTTPException(409,"organizer_application_changed")
+        applicant_locale=(application_details(application) or {}).get("language")
+        if applicant_locale and payload.language!=applicant_locale:
+            raise HTTPException(422,"decision_language_mismatch")
+        now=datetime.now(timezone.utc)
+        snapshot=decision_snapshot(payload)
         application.status="approved" if payload.approve else "rejected"
-        application.decided_at=datetime.now(timezone.utc);application.decided_by=admin.id
+        application.decided_at=now;application.decided_by=admin.id
+        application.decision_json=json.dumps(snapshot,ensure_ascii=False)
+        application.pending_review_json=None
+        db.add(OrganizerApplicationReview(account_id=account_id,reviewer_id=admin.id,
+            outcome=application.status,decision_json=application.decision_json,created_at=now))
         if payload.approve:
             role=db.get(WebAccountRole,target.id)
             if role is None:db.add(WebAccountRole(account_id=target.id,role="organizer"))
             else:role.role="organizer"
         db.add(AccountAdminAudit(actor_account_id=admin.id,
             target_account_id=account_id,action="organizer_approved" if payload.approve else "organizer_rejected"))
-        if application.details_json is not None:
-            application.application_updated_at=application.decided_at
-            application.requested_fields_json=None
-            queue_application_notice(db,application,target)
+        application.application_updated_at=application.decided_at
+        application.requested_fields_json=None
+        queue_application_notice(db,application,target)
         db.commit()
         return {"status":application.status,"account_id":account_id}
 

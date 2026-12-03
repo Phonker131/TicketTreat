@@ -90,18 +90,41 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 self.assertEqual(state["status"],"needs_info")
                 self.assertEqual(state["requested_fields"],["description"])
                 premature=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
-                    headers=admin,json={"approve":True})
+                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":state["revision"],"language":"en"})
                 self.assertEqual(premature.status_code,404,premature.text)
                 submitted=client.post("/demo/auth/organizer-application",headers=applicant,
-                    json={**data,"description":"We plan to organize concerts and live workshops in Prague."})
+                    json={**data,"description":"We plan to organize small social workshops in Prague."})
                 self.assertEqual(submitted.status_code,202,submitted.text)
                 self.assertTrue(application.json()["profile"]["email_verified"])
                 pending=client.get("/demo/manage/organizer-applications",headers=admin)
                 self.assertEqual(pending.status_code,200,pending.text)
                 self.assertIn(app_id,[x["account_id"] for x in pending.json()])
+                current=next(x for x in pending.json() if x["account_id"]==app_id)
+                stale=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
+                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":"1","language":"en"})
+                self.assertEqual(stale.status_code,409,stale.text)
+                reason="The submitted event is outside our current format policy."
+                rejected=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
+                    headers=admin,json={"approve":False,"format_category":"excluded","reason_code":"format","reason":reason,"revision":current["revision"],"language":"en"})
+                self.assertEqual(rejected.status_code,200,rejected.text)
+                rejected_state=client.get("/demo/auth/organizer-application",headers=applicant).json()
+                self.assertEqual(rejected_state["role"],"participant")
+                self.assertEqual(rejected_state["decision"]["reason"],reason)
+                self.assertEqual(rejected_state["decision"]["reason_code"],"format")
+                self.assertNotIn("reviewer_id",rejected_state["decision"])
+                retry=client.post("/demo/auth/organizer-application",headers=applicant,
+                    json={**data,"description":"We plan to organize small social workshops in Prague."})
+                self.assertEqual(retry.status_code,429,retry.text)
+                fresh=client.post("/demo/auth/organizer-application",headers=applicant,
+                    json={**data,"description":"We plan to organize a board game community evening in Prague."})
+                self.assertEqual(fresh.status_code,202,fresh.text)
+                current=client.get("/demo/auth/organizer-application",headers=applicant).json()
+                self.assertIsNone(current["decision"])
+                self.assertEqual(current["status"],"pending")
                 approved=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
-                    headers=admin,json={"approve":True})
+                    headers=admin,json={"approve":True,"format_category":"borderline","reason":"Independent themed event with accompanying music","revision":current["revision"],"language":"en"})
                 self.assertEqual(approved.status_code,200,approved.text)
+                self.assertEqual(approved.json()["status"],"approved")
                 privileged=client.get("/demo/manage/me",headers=applicant)
                 self.assertEqual(privileged.status_code,403,privileged.text)
                 self.assertEqual(privileged.json()["detail"],"mfa_enrollment_required")

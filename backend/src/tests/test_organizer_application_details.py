@@ -17,7 +17,20 @@ class OrganizerApplicationDetailsTests(unittest.TestCase):
                 self.valid(**values)
     def test_legacy_not_backfilled(self):
         row=SimpleNamespace(status="pending",details_json=None,requested_fields_json=None)
-        self.assertEqual(application_state(row),dict(status="pending",legacy=True,details=None,requested_fields=[]))
+        self.assertEqual(application_state(row),dict(status="pending",legacy=True,details=None,requested_fields=[],decision=None,revision=None))
     def test_no_arbitrary_requested_fields(self):
         with self.assertRaises(ValidationError):
             InformationRequest(fields=["password"])
+
+
+    def test_decision_validation_and_single_borderline_review(self):
+        from demo_organizer_application_details import OrganizerDecision, decision_snapshot
+        base=dict(approve=True,format_category="community",reason="Independent community meeting",revision="123",language="en")
+        for patch in ({"format_category":"excluded"},{"approve":False},{"approve":"true"},{"reason":"short"}):
+            with self.subTest(patch=patch),self.assertRaises(ValidationError):
+                OrganizerDecision(**(base|patch))
+        rejected=OrganizerDecision(**(base|{"approve":False,"format_category":"excluded","reason_code":"format"}))
+        self.assertEqual(rejected.reason_code,"format")
+        proposal=OrganizerDecision(**(base|{"format_category":"borderline"}))
+        self.assertTrue(proposal.approve)
+        self.assertEqual(decision_snapshot(proposal)["format_category"],"borderline")
