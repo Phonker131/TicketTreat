@@ -23,20 +23,31 @@ export function OrganizerApplyClient(){
     else setError("msg:login");},[]);
   async function apply(){
     setBusy(true);setError("");
-    try{await applyAsOrganizer(data?.legacy?undefined:{...details,language:locale});await load();}
+    try{await applyAsOrganizer({...details,language:locale});await load();}
     catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
   }
   return <div className="app-shell"><AppHeader/><main className="page">
     <Link href="/profile" className="back-link">{tr("Profile")}</Link>
     <h1>{tr("Become an organizer")}</h1>
     <p className="form-note">{txt.intro}</p>
+    <section aria-labelledby="organizer-scope">
+      <h2 id="organizer-scope">{cs?"Zaměření platformy":"Our focus"}</h2>
+      <p className="form-note">{cs?"TicketTreat je platforma zaměřená především na menší společenské, komunitní, tematické a zážitkové akce.":"TicketTreat is a platform focused primarily on smaller social, community, themed and experience-based events."}</p>
+      <p className="form-note">{cs?"Každou žádost posuzujeme individuálně s ohledem na charakter plánovaných akcí, aktuální zaměření a možnosti platformy.":"We review each application individually, taking into account the nature of the planned events, our current focus and the capabilities of the platform."}</p>
+      <Link href={cs?"/organizer/rules#cs":"/organizer/rules#en"} className="back-link">{cs?"Pravidla pro pořadatele":"Organizer guidelines"}</Link>
+    </section>
     {error==="msg:login"?<section className="panel form-stack"><p>{txt.login}</p><Link href="/login" className="button button-primary">{language==="cs"?"Přihlásit se":language==="ru"?"Войти":language==="uk"?"Увійти":"Log in"}</Link></section>:
      error&&<div className="state-card state-error" role="alert">{error}</div>}
     {data&&<section className="panel form-stack">
       <p>{txt.role}: <strong>{txt[data.role]||data.role}</strong></p>
       <p>{txt.status}: <strong>{data.status==="needs_info"?(cs?"Čeká na doplnění":"Information requested"):(txt[data.status]||data.status)}</strong></p>
+      {data.status==="rejected"&&data.decision&&<div className="state-card">
+        <h3>{cs?"Odůvodnění rozhodnutí":"Reason for decision"}</h3>
+        <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}} lang={data.decision.language}>{data.decision.reason}</p>
+        <p>{cs?"Při jiném formátu akce nebo změně okolností můžete podat novou žádost. O přezkum požádejte prostřednictvím podpory.":"For a different event format or changed circumstances, you may submit a new application. Contact support to request a review."}</p>
+        <Link href="/support" className="button button-outline">{cs?"Kontaktovat podporu":"Contact support"}</Link>
+      </div>}
       {data.role==="participant"&&["none","rejected","needs_info"].includes(data.status)&&(
-        data.legacy?<button className="button button-primary" onClick={apply} disabled={busy}>{tr("Submit application")}</button>:
         <form className="form-stack" onSubmit={e=>{e.preventDefault();void apply();}}>
           {data.status==="needs_info"&&<p>{cs?"Doplňte označené údaje a odešlete žádost znovu.":"Please update the marked information and resubmit."}</p>}
           <ApplicationFields value={details} onChange={setDetails} locale={locale} requested={data.requested_fields}/>
