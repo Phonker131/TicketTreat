@@ -157,9 +157,9 @@ export function CheckoutClient() {
       <AppHeader />
       <main className="page narrow-page">
         <div className="checkout-header">
-          {bookingConfig?.demo_payment_mode && <span className="status status-demo">{t(language, "demo")}</span>}
+          {bookingConfig?.demo_payment_mode && !event?.stripe_checkout_required && <span className="status status-demo">{t(language, "demo")}</span>}
           <h1>{t(language, "checkout")}</h1>
-          {bookingConfig?.demo_payment_mode && <p>{t(language, "demoHint")}</p>}
+          {bookingConfig?.demo_payment_mode && !event?.stripe_checkout_required && <p>{t(language, "demoHint")}</p>}
         </div>
 
         {!event || loadingGuest ? (
@@ -175,7 +175,7 @@ export function CheckoutClient() {
               <strong>{isFree ? freeLabel : price}</strong>
             </section>
 
-            {!isFree ? <PaidCheckout event={event} guest={guest} language={language} source={attributionSource} invite={invite}/> : !guest ? (
+            {event.stripe_checkout_required===true ? <PaidCheckout event={event} guest={guest} language={language} source={attributionSource} invite={invite}/> : !guest ? (
               <>
               <div className="panel form-stack">
                 <h2>{({en:"Sign in to book", cs:"Přihlášení k rezervaci", ru:"Войди для записи", uk:"Увійди для реєстрації"})[language]}</h2>
