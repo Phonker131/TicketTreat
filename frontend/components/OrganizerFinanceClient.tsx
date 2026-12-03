@@ -8,7 +8,7 @@ import {useLanguage} from "@/components/LanguageProvider";
 import {financeProfileInputError} from "@/lib/finance-validation";
 import {userFacingError} from "@/lib/user-facing-errors";
 import {
-  acceptFinanceContract,getFinanceContract,getFinanceDocuments,getFinanceEntries,
+  acceptFinanceContract,downloadContractEvidence,getFinanceContract,getFinanceDocuments,getFinanceEntries,
   getFinanceExport,getFinanceProfile,getFinanceSummary,getFinanceUnlockStatus,
   unlockFinances,updateFinanceProfile,getFinanceExpenses,getFinanceExpenseEvents,
   createFinanceExpense,reverseFinanceExpense,exportFinanceExpenses,
@@ -322,9 +322,9 @@ export function OrganizerFinanceClient(){
     finally{setSaving(false);}
   }
   async function accept(){
-    if(!agreed||!contract?.contract||needsCode(contractCode))return;
+    if(QA_RELAXED_AUTH||!agreed||!contract?.contract||!/^[0-9]{6}$/.test(contractCode))return;
     setSaving(true);setError("");setNotice("");
-    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,qaCode(contractCode));
+    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,contractCode,contract.contract.approval_id);
       setContractCode("");setAgreed(false);await load();}
     catch{setError(t.error);}
     finally{setSaving(false);}
@@ -624,15 +624,21 @@ export function OrganizerFinanceClient(){
         <h2>{t.contract}</h2>
         {!contract?.contract?<p className="form-note">{t.pending}</p>:<>
           <p className="form-note">Version {contract.contract.version} · SHA-256 {contract.contract.sha256}</p>
+          <dl>{Object.entries(contract.contract.identity??{}).filter(([key])=>!["authority_reference","operator_offer_reference"].includes(key)).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
           <div className="tt-finance-contract">{contract.contract.body}</div>
+          <button type="button" className="button" onClick={()=>{if(!contract.contract)return;const url=URL.createObjectURL(new Blob([contract.contract.body],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tickettreat-agreement-"+contract.contract.language+".txt";a.click();URL.revokeObjectURL(url);}}>{language==="cs"?"Uložit znění":"Save text"}</button>
           {contract.accepted?<p className="state-card" role="status">{t.accepted}</p>:<>
-            <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{t.sign}</span></label>
+            <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{contract.contract.declaration}</span></label>
             <p className="form-note">{t.acceptNote}</p>
             {!QA_RELAXED_AUTH&&<label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
               autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>}
-            <button className="button button-primary" disabled={!agreed||saving||needsCode(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
+            <button className="button button-primary" disabled={QA_RELAXED_AUTH||!agreed||saving||!/^[0-9]{6}$/.test(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
           </>}
         </>}
+        {(contract?.history??[]).map(item=><div key={item.id} className="state-card">
+          <p>{language==="cs"?"Archiv smlouvy":"Agreement archive"} · {item.version}</p>
+          <button className="button" type="button" onClick={async()=>{try{const blob=await downloadContractEvidence(item.id);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="tickettreat-agreement-"+item.id+".pdf";a.click();URL.revokeObjectURL(url);}catch{setError(t.error);}}}>{language==="cs"?"Stáhnout potvrzení PDF":"Download acceptance PDF"}</button>
+        </div>)}
       </section>
     </div>}
   </main></div>;

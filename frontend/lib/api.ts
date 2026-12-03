@@ -1273,7 +1273,8 @@ export type FinanceProfile={
 };
 export type FinanceContract={
   status:"pending_legal_review"|"published";accepted:boolean;
-  contract:null|{id:number;version:string;language:string;body:string;sha256:string};
+  history?:{id:number;version:string;pdf_sha256:string}[];
+  contract:null|{id:number;version:string;language:string;body:string;sha256:string;approval_id:number;identity:Record<string,string>;declaration:string};
 };
 export function getFinanceUnlockStatus():Promise<{unlocked:boolean;expires_at:string|null;unlock_minutes:number}>{
   return request("/demo/manage/finance/status");
@@ -1390,10 +1391,14 @@ export function getFinanceContract(language:"cs"|"en",organizationId?:number):
   if(organizationId!==undefined)params.set("organization_id",String(organizationId));
   return request(`/demo/manage/finance/contract?${params}`);
 }
-export function acceptFinanceContract(contractId:number,digest:string,mfaCode:string):
+export function acceptFinanceContract(contractId:number,digest:string,mfaCode:string,approvalId:number):
   Promise<{status:string;contract_id:number;signature_method?:string}>{
   return request("/demo/manage/finance/contract/accept",{method:"POST",body:JSON.stringify({
-    contract_id:contractId,digest,confirm_authority:true,mfa_code:mfaCode})});
+    contract_id:contractId,digest,confirm_authority:true,confirm_terms:true,approval_id:approvalId,mfa_code:mfaCode})});
+}
+export function downloadContractEvidence(id:number):Promise<Blob>{
+  if(!Number.isSafeInteger(id)||id<=0)throw new Error("invalid_document_id");
+  return privatePdf(`/demo/manage/finance/contract/archive/${id}`);
 }
 export function getFinanceProfile():Promise<FinanceProfile>{
   return request("/demo/manage/finance/profile");

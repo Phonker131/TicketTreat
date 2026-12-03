@@ -25,6 +25,8 @@ from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, Date, Date
 from sqlalchemy.orm import Session
 
 from db.base import Base
+from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release,
+    approved_identity, canonical, digest as evidence_digest, evidence_valid, make_pdf)
 
 PRAGUE = ZoneInfo("Europe/Prague")
 LOG = logging.getLogger("tickettreat.finance")
@@ -340,6 +342,8 @@ class AcceptContract(BaseModel):
     contract_id: int = Field(gt=0)
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
     confirm_authority: bool
+    confirm_terms: Literal[True]
+    approval_id: int = Field(gt=0)
     mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
 
 
@@ -711,6 +715,7 @@ def install_finance_api(app, get_db):
             OrganizerContractVersion.language == language,
             OrganizerContractVersion.status == "published",
             OrganizerContractVersion.published_at.isnot(None),
+            OrganizerContractVersion.published_at <= datetime.now(timezone.utc),
         ).order_by(OrganizerContractVersion.published_at.desc(),
                    OrganizerContractVersion.id.desc()).first()
 
@@ -1417,54 +1422,100 @@ def install_finance_api(app, get_db):
         return {"filename": f"tickettreat-self-reported-expenses-{owner}-{period}-{payload.currency}.csv",
                 "csv": output.getvalue(), "verified": False}
 
+    def signing_context(db, account, lock=False):
+        from demo_accounts import _verified_email
+        cs, en = contract_for(db, "cs"), contract_for(db, "en")
+        if qa_relaxed_auth() or not active_release(cs, en) or not _verified_email(db, account.id):
+            return None
+        q = db.query(ContractSigningApproval).filter_by(owner_account_id=account.id, version=cs.version)
+        approval = (q.with_for_update() if lock else q).first()
+        profile_q = db.query(OrganizerFinanceProfile).filter_by(owner_account_id=account.id)
+        profile = (profile_q.with_for_update() if lock else profile_q).first()
+        identity = approved_identity(approval, account, profile, cs, en)
+        return (cs, en, approval, identity) if identity else None
+
     @app.get("/demo/manage/finance/contract")
     def current_contract(request: Request, language: str = "cs", organization_id: int | None = None,
                          account=Depends(signed_in), db: Session = Depends(get_db)):
         owner = authorized_owner(db, account, organization_id)
-        contract = contract_for(db, language)
-        if contract is None:
-            access_audit(db, request, account.id, owner, "contract_unavailable")
-            return {"status": "pending_legal_review", "contract": None, "accepted": False}
-        if contract_digest(contract.body) != contract.sha256:
+        if language not in DECLARATION:
+            raise HTTPException(422, "invalid_contract_language")
+        archive = db.query(ContractEvidence).filter_by(owner_account_id=owner).order_by(ContractEvidence.id.desc()).limit(100).all()
+        history = [{"id": item.id, "version": item.version, "pdf_sha256": item.pdf_sha256}
+                   for item in archive]
+        context = signing_context(db, account)
+        if not context:
+            return {"status": "pending_legal_review", "contract": None, "accepted": False, "history": history}
+        cs, en, approval, identity = context
+        contract = cs if language == "cs" else en
+        existing = db.query(ContractEvidence).filter_by(owner_account_id=owner, version=cs.version).first()
+        if existing and not evidence_valid(existing):
             raise HTTPException(409, "contract_integrity_check_failed")
-        accepted = db.query(OrganizerContractAcceptance).filter(
-            OrganizerContractAcceptance.owner_account_id == owner,
-            OrganizerContractAcceptance.contract_id == contract.id,
-            OrganizerContractAcceptance.contract_sha256 == contract.sha256).first()
-        result = {"status": "published", "accepted": accepted is not None,
-                "contract": {"id": contract.id, "version": contract.version,
-                             "language": language, "body": contract.body,
-                             "sha256": contract.sha256}}
+        result = {"status": "published", "accepted": existing is not None, "history": history,
+                  "contract": {"id": contract.id, "version": contract.version, "language": language,
+                               "body": contract.body, "sha256": contract.sha256,
+                               "approval_id": approval.id, "identity": identity,
+                               "declaration": DECLARATION[language]}}
         access_audit(db, request, account.id, owner, "contract_viewed")
         return result
 
     @app.post("/demo/manage/finance/contract/accept")
     def accept_contract(payload: AcceptContract, request: Request,
-                        account=Depends(signed_in),
-                        db: Session = Depends(get_db)):
-        if not payload.confirm_authority or not valid_owner(db, account.id):
+                        account=Depends(signed_in), db: Session = Depends(get_db)):
+        if qa_relaxed_auth() or not payload.confirm_authority or not valid_owner(db, account.id):
             raise HTTPException(403, "organization_signatory_required")
         guard_rate(db, "finance_contract_write", str(account.id), 6, 3600)
         record_rate(db, "finance_contract_write", str(account.id), 3600)
         sensitive_otp(db, account.id, payload.mfa_code)
-        # Global admins cannot sign on behalf of another organization.
         db.query(type(account)).filter(type(account).id == account.id).with_for_update().first()
-        current = db.get(OrganizerContractVersion, payload.contract_id)
-        if not current or current.status != "published" or current.sha256 != payload.digest:
+        context = signing_context(db, account, lock=True)
+        if not context:
+            raise HTTPException(409, "contract_approval_required")
+        cs, en, approval, identity = context
+        chosen = next((v for v in (cs, en) if v.id == payload.contract_id and v.sha256 == payload.digest), None)
+        if not chosen or payload.approval_id != approval.id:
             raise HTTPException(409, "contract_version_not_current")
-        latest = contract_for(db, current.language)
-        if not latest or latest.id != current.id or contract_digest(current.body) != current.sha256:
-            raise HTTPException(409, "contract_version_not_current")
-        existing = db.query(OrganizerContractAcceptance).filter(
-            OrganizerContractAcceptance.owner_account_id == account.id,
-            OrganizerContractAcceptance.contract_id == current.id).first()
+        existing = db.query(ContractEvidence).filter_by(owner_account_id=account.id, version=cs.version).first()
         if existing:
+            if not evidence_valid(existing):
+                raise HTTPException(409, "contract_integrity_check_failed")
             access_audit(db, request, account.id, account.id, "contract_already_accepted")
-            return {"status": "already_accepted", "contract_id": current.id}
-        db.add(OrganizerContractAcceptance(owner_account_id=account.id,
-            signer_account_id=account.id, contract_id=current.id,
-            contract_sha256=current.sha256, accepted_at=datetime.now(timezone.utc),
-            signature_method="qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"))
+            return {"status": "already_accepted", "contract_id": cs.id, "evidence_id": existing.id}
+        if db.query(OrganizerContractAcceptance).filter(
+                OrganizerContractAcceptance.owner_account_id == account.id,
+                OrganizerContractAcceptance.contract_id.in_([cs.id, en.id])).first():
+            raise HTTPException(409, "legacy_contract_requires_new_version")
+        now = datetime.now(timezone.utc)
+        record = OrganizerContractAcceptance(owner_account_id=account.id, signer_account_id=account.id,
+                    contract_id=cs.id, contract_sha256=cs.sha256, accepted_at=now, signature_method="web_mfa_ack")
+        db.add(record)
+        db.flush()
+        snapshot = {"acceptance_id": record.id, "owner_account_id": account.id, "signer_account_id": account.id,
+                    "identity": identity, "approval_id": approval.id, "reviewer_account_id": approval.reviewer_account_id,
+                    "reviewed_at": approval.reviewed_at.isoformat(), "accepted_at_utc": now.isoformat(),
+                    "version": cs.version, "cs_sha256": cs.sha256, "en_sha256": en.sha256,
+                    "language": chosen.language, "declaration": DECLARATION[chosen.language],
+                    "method": "web_mfa_ack", "request_id": getattr(request.state, "incident_request_id", None)}
+        body = canonical(snapshot)
+        pdf = make_pdf(snapshot, cs.body, en.body)
+        row = ContractEvidence(acceptance_id=record.id, owner_account_id=account.id, approval_id=approval.id,
+                               version=cs.version, evidence_json=body, evidence_sha256=evidence_digest(body),
+                               pdf_bytes=pdf, pdf_sha256=evidence_digest(pdf))
+        db.add(row)
+        db.flush()
         access_audit(db, request, account.id, account.id, "contract_accepted")
-        return {"status": "accepted", "contract_id": current.id,
-                "signature_method": "qa_session_ack" if qa_relaxed_auth() else "web_mfa_ack"}
+        return {"status": "accepted", "contract_id": cs.id, "evidence_id": row.id, "signature_method": "web_mfa_ack"}
+
+    @app.get("/demo/manage/finance/contract/archive/{evidence_id}")
+    def contract_archive(evidence_id: int, request: Request, account=Depends(signed_in),
+                         db: Session = Depends(get_db)):
+        owner = authorized_owner(db, account, None)
+        row = db.query(ContractEvidence).filter_by(id=evidence_id, owner_account_id=owner).first()
+        if row is None:
+            raise HTTPException(404, "contract_not_found")
+        if not evidence_valid(row):
+            raise HTTPException(409, "contract_integrity_check_failed")
+        access_audit(db, request, account.id, owner, "contract_archive_downloaded")
+        return Response(content=bytes(row.pdf_bytes), media_type="application/pdf", headers={
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="tickettreat-agreement-{row.id}.pdf"'})
