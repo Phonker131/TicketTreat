@@ -214,10 +214,11 @@ test("priced events never show TicketTreat fake payment or automatic paid ticket
     status:200,contentType:"application/json",body:JSON.stringify({
       demo_payment_mode:true,verified_accounts_required:true})}));
   await page.goto("/events/9372");
-  await expect(page.getByText(/TicketTreat does not collect or verify payment|TicketTreat platby nevybírá ani neověřuje/i).first()).toBeVisible();
+  await expect(page.getByText(/Online payment is available|Platba je dostupná|Оплата доступна|Оплата доступна лише/i).first()).toBeVisible();
   await expect(page.locator('main.ev2 a[href*="/checkout/9372"]').first()).toBeVisible();
   await page.goto("/checkout/9372");
-  await expect(page.getByRole("status").filter({hasText:/TicketTreat does not collect or verify payment|TicketTreat platby nevybírá ani neověřuje/i})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Pay securely with Stripe|Безопасная оплата через Stripe|Bezpečná platba přes Stripe|Безпечна оплата через Stripe/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Pay here securely|Оплатить здесь|Zaplatit zde bezpečně|Оплатити тут/})).toHaveCount(0);
   await expect(page.locator(".payment-methods")).toHaveCount(0);
   await expect(page.locator(".fake-card-fields")).toHaveCount(0);
 });
