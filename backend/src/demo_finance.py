@@ -363,6 +363,13 @@ class FinanceMFAProof(BaseModel):
     mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
 
 
+class PilotSellerReview(FinanceMFAProof):
+    owner_account_id: int = Field(gt=0)
+    expected_ico: str = Field(pattern=r"^[0-9]{8}$")
+    expected_connected_account: str = Field(pattern=r"^acct_[A-Za-z0-9]{8,64}$")
+    confirm_review: bool = Field(strict=True)
+
+
 class StripeMerchantSetup(FinanceMFAProof):
     model_config = ConfigDict(extra="forbid")
     country: Literal["CZ"]
@@ -1034,6 +1041,46 @@ def install_finance_api(app, get_db):
         row.payouts_enabled = ready
         access_audit(db, request, account.id, owner, "stripe_capabilities_refreshed")
         return {"stripe_ready": ready, "legal_details_verified": bool(row.verified_at)}
+
+    @app.post("/demo/manage/finance/pilot-seller-review")
+    def pilot_seller_review(payload: PilotSellerReview, request: Request,
+                            account=Depends(signed_in), db: Session=Depends(get_db)):
+        """Explicit human review of pinned billing identity, not contract approval."""
+        from demo_stripe_pilot import merchant_access_allowed
+        from demo_stripe_provider import account_ready, mode
+        from demo_stripe_sandbox import StripeSandboxError
+        if role_for(db, account)!="global_admin" or account.id==payload.owner_account_id:
+            raise HTTPException(403,"independent_pilot_admin_required")
+        if payload.confirm_review is not True:
+            raise HTTPException(422,"explicit_review_required")
+        if qa_relaxed_auth() or not valid_owner(db,payload.owner_account_id):
+            raise HTTPException(403,"pilot_seller_review_not_allowed")
+        try:
+            if mode() != "live":
+                raise StripeSandboxError("live_review_required")
+        except StripeSandboxError:
+            raise HTTPException(409,"pilot_seller_review_not_allowed") from None
+        guard_rate(db,"finance_pilot_review",str(account.id),5,3600)
+        record_rate(db,"finance_pilot_review",str(account.id),3600)
+        profile = db.query(OrganizerFinanceProfile).filter(
+            OrganizerFinanceProfile.owner_account_id==payload.owner_account_id).with_for_update().first()
+        if (profile is None or profile.ico!=payload.expected_ico
+                or profile.stripe_account_id!=payload.expected_connected_account
+                or not valid_czech_ico(profile.ico or "") or profile.vat_status=="unverified"
+                or not merchant_access_allowed(payload.owner_account_id, profile.ico,
+                                               profile.legal_name, profile.stripe_account_id)
+                or profile.stripe_account_id!=os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT")):
+            raise HTTPException(409,"pilot_seller_identity_mismatch")
+        sensitive_otp(db,account.id,payload.mfa_code)
+        if not account_ready(profile.stripe_account_id):
+            raise HTTPException(409,"stripe_seller_not_verified")
+        profile.verified_at=datetime.now(timezone.utc)
+        profile.charges_enabled=True
+        profile.payouts_enabled=True
+        db.add(OrganizerFinanceAudit(owner_account_id=payload.owner_account_id,
+            actor_account_id=account.id,action="pilot_billing_reviewed"))
+        access_audit(db,request,account.id,payload.owner_account_id,"pilot_billing_reviewed")
+        return {"reviewed":True}
 
     @app.put("/demo/manage/finance/profile")
     def update_finance_profile(payload: UpdateFinanceProfile, request: Request,
