@@ -66,6 +66,9 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     if profile is None or not profile.stripe_account_id:
         return False, "seller_stripe_not_connected"
     if checkout_mode == "live":
+        from demo_organizer_teams import valid_owner
+        if not valid_owner(db, ownership.owner_account_id):
+            return False, "seller_ineligible"
         pilot = pilot_config()
         if not pilot_scope(pilot, event_id=event_id, owner_id=ownership.owner_account_id,
                            account=profile.stripe_account_id, ico=profile.ico,
