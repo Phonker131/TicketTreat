@@ -77,8 +77,9 @@ class WalletPassTests(unittest.TestCase):
         self.event.price="200"
         self.ticket.payment_status="not_collected"
         self.ticket.payment_provider="registration_only"
-        with self.assertRaises(HTTPException) as ctx:
-            build_pass(self.ticket,self.event)
+        with patch("demo_ticket_payment.requires_stripe", return_value=True):
+            with self.assertRaises(HTTPException) as ctx:
+                build_pass(self.ticket,self.event)
         self.assertEqual(ctx.exception.detail,"ticket_payment_not_verified")
 
     def test_disabled_provider_never_builds_unsigned_pass(self):
