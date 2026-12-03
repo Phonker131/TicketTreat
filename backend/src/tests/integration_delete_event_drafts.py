@@ -283,14 +283,16 @@ class DeleteUnusedDraftE2E(unittest.TestCase):
         publish=self.client.put(f"/demo/manage/events/{event_id}/publication",
                                 headers=headers,json={"status":"published"})
         self.assertEqual(publish.status_code,200,publish.text)
-        for _ in range(2):
-            identity=signed(secrets.randbelow(10**12)+10**10)
-            reply=self.client.post("/demo/telegram/auth",json={"init_data":identity})
-            self.assertEqual(reply.status_code,200,reply.text)
-            booked=self.client.post(f"/demo/me/events/{event_id}/checkout",
-                                    json={"language":"en"},headers={"X-Telegram-Init-Data":identity})
-            self.assertEqual(booked.status_code,409,booked.text)
-            self.assertEqual(booked.json()["detail"],"stripe_checkout_required")
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"STRIPE_PILOT_EVENT_ID":str(event_id)}):
+            for _ in range(2):
+                identity=signed(secrets.randbelow(10**12)+10**10)
+                reply=self.client.post("/demo/telegram/auth",json={"init_data":identity})
+                self.assertEqual(reply.status_code,200,reply.text)
+                booked=self.client.post(f"/demo/me/events/{event_id}/checkout",
+                                        json={"language":"en"},headers={"X-Telegram-Init-Data":identity})
+                self.assertEqual(booked.status_code,409,booked.text)
+                self.assertEqual(booked.json()["detail"],"stripe_checkout_required")
         with SessionLocal() as db:
             self.assertEqual(db.query(PaidReservation).filter(
                 PaidReservation.event_id==event_id).count(),0)
