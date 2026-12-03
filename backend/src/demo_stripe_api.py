@@ -123,20 +123,27 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
                                 OrganizerContractVersion.id.desc()).first()
     if latest is None or (checkout_mode == "live" and latest.version != required_version):
         return False, "organizer_agreement_unpublished"
-    versions = published.filter(OrganizerContractVersion.version == latest.version).all()
-    for current in versions:
-        if contract_digest(current.body) != current.sha256:
-            return False, "organizer_agreement_integrity_failed"
-    for current in versions:
-        acceptance = db.query(OrganizerContractAcceptance).filter(
-            OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
-            OrganizerContractAcceptance.signer_account_id == ownership.owner_account_id,
-            OrganizerContractAcceptance.contract_id == current.id,
-            OrganizerContractAcceptance.contract_sha256 == current.sha256,
-            OrganizerContractAcceptance.signature_method == "web_mfa_ack",
-            OrganizerContractAcceptance.accepted_at >= current.published_at,
-        ).first()
-        if acceptance is not None:
+    from demo_econtracts import ContractEvidence, ContractSigningApproval, active_release, approved_identity, bound_evidence, operator_matches
+    from demo_accounts import WebAccount
+    versions = {v.language: v for v in published.filter(OrganizerContractVersion.version == latest.version).all()}
+    cs, en = versions.get("cs"), versions.get("en")
+    if not active_release(cs, en):
+        return False, "organizer_agreement_unpublished"
+    approval = db.query(ContractSigningApproval).filter_by(owner_account_id=ownership.owner_account_id,
+                                                           version=latest.version).first()
+    account = db.get(WebAccount, ownership.owner_account_id)
+    identity = approved_identity(approval, account, profile, cs, en)
+    if not identity or (checkout_mode == "live" and not operator_matches(identity)):
+        return False, "organizer_agreement_approval_required"
+    evidence = db.query(ContractEvidence).filter_by(owner_account_id=ownership.owner_account_id,
+                                                   version=latest.version, approval_id=approval.id).first()
+    if evidence:
+        acceptance = db.get(OrganizerContractAcceptance, evidence.acceptance_id)
+        if (bound_evidence(evidence, acceptance, approval, cs, en) and acceptance and acceptance.owner_account_id == ownership.owner_account_id
+                and acceptance.signer_account_id == ownership.owner_account_id
+                and acceptance.contract_id == cs.id and acceptance.contract_sha256 == cs.sha256
+                and acceptance.signature_method == "web_mfa_ack"
+                and acceptance.accepted_at >= cs.published_at):
             return True, None
     return False, "organizer_agreement_not_accepted"
 

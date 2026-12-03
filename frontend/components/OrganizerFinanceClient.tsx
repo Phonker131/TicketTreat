@@ -8,7 +8,7 @@ import {useLanguage} from "@/components/LanguageProvider";
 import {financeProfileInputError} from "@/lib/finance-validation";
 import {userFacingError} from "@/lib/user-facing-errors";
 import {
-  acceptFinanceContract,getFinanceContract,getFinanceDocuments,getFinanceEntries,
+  acceptFinanceContract,downloadContractEvidence,getContractSource,getFinanceContract,getFinanceDocuments,getFinanceEntries,
   getFinanceExport,getFinanceProfile,getFinanceSummary,getFinanceUnlockStatus,
   unlockFinances,updateFinanceProfile,getFinanceExpenses,getFinanceExpenseEvents,
   createFinanceExpense,reverseFinanceExpense,exportFinanceExpenses,
@@ -235,6 +235,7 @@ export function OrganizerFinanceClient(){
   const [exportCode,setExportCode]=useState("");
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [agreed,setAgreed]=useState(false);
+  const [materialAgreed,setMaterialAgreed]=useState(false);
   const [name,setName]=useState(""),[ico,setIco]=useState(""),[dic,setDic]=useState("");
   const [vat,setVat]=useState<"non_payer"|"payer"|"exempt">("non_payer");
   const [expenseDate,setExpenseDate]=useState(pragueDate);
@@ -262,7 +263,7 @@ export function OrganizerFinanceClient(){
       setExpenses(manual.entries);setExpenseTotal(manual.summary.manual_expenses_minor);
       setExpenseCategories(manual.summary.by_category);
       setExpenseEvents(eventChoices.events);
-      setContract(agreement);setProfile(details);
+      setContract(agreement);setAgreed(false);setMaterialAgreed(false);setContractCode("");setProfile(details);
       setName(details.legal_name||"");setIco(details.ico||"");
       setDic(details.dic||"");
       setVat(details.vat_status==="payer"||details.vat_status==="exempt"?details.vat_status:"non_payer");
@@ -322,10 +323,10 @@ export function OrganizerFinanceClient(){
     finally{setSaving(false);}
   }
   async function accept(){
-    if(!agreed||!contract?.contract||needsCode(contractCode))return;
+    if(QA_RELAXED_AUTH||!agreed||!materialAgreed||!contract?.contract||!/^[0-9]{6}$/.test(contractCode))return;
     setSaving(true);setError("");setNotice("");
-    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,qaCode(contractCode));
-      setContractCode("");setAgreed(false);await load();}
+    try{await acceptFinanceContract(contract.contract.id,contract.contract.sha256,contractCode,contract.contract.approval_id);
+      setContractCode("");setAgreed(false);setMaterialAgreed(false);await load();}
     catch{setError(t.error);}
     finally{setSaving(false);}
   }
@@ -624,15 +625,24 @@ export function OrganizerFinanceClient(){
         <h2>{t.contract}</h2>
         {!contract?.contract?<p className="form-note">{t.pending}</p>:<>
           <p className="form-note">Version {contract.contract.version} · SHA-256 {contract.contract.sha256}</p>
+          <dl>{Object.entries(contract.contract.identity??{}).filter(([key])=>!["authority_reference","operator_offer_reference"].includes(key)).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
           <div className="tt-finance-contract">{contract.contract.body}</div>
+          <button type="button" className="button" onClick={()=>{if(!contract.contract)return;const url=URL.createObjectURL(new Blob([contract.contract.body],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tickettreat-agreement-"+contract.contract.language+".txt";a.click();URL.revokeObjectURL(url);}}>{language==="cs"?"Uložit znění":"Save text"}</button>
           {contract.accepted?<p className="state-card" role="status">{t.accepted}</p>:<>
-            <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{t.sign}</span></label>
+            <div className="state-card"><h3>{language==="cs"?"Zvlášť důležitá ujednání":"Material agreement terms"}</h3><div className="tt-finance-contract">{contract.contract.material_terms}</div></div>
+            <label className="tt-finance-consent"><input type="checkbox" checked={materialAgreed} onChange={e=>setMaterialAgreed(e.target.checked)}/><span>{language==="cs"?"Výslovně přijímám výše zvýrazněná ujednání.":"I expressly accept the highlighted terms above."}</span></label>
+            <label className="tt-finance-consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>{contract.contract.declaration}</span></label>
             <p className="form-note">{t.acceptNote}</p>
             {!QA_RELAXED_AUTH&&<label className="tt-finance-otp-label">{t.otp}<input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
               autoComplete="one-time-code" value={contractCode} onChange={e=>setContractCode(e.target.value.replace(/\D/g,""))}/></label>}
-            <button className="button button-primary" disabled={!agreed||saving||needsCode(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
+            <button className="button button-primary" disabled={QA_RELAXED_AUTH||!agreed||!materialAgreed||saving||!/^[0-9]{6}$/.test(contractCode)} type="button" onClick={()=>void accept()}>{t.accept}</button>
           </>}
         </>}
+        {(contract?.history??[]).map(item=><div key={item.id} className="state-card">
+          <p>{language==="cs"?"Archiv smlouvy":"Agreement archive"} · {item.version}</p>
+          <button className="button" type="button" onClick={async()=>{try{const blob=await downloadContractEvidence(item.id);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="tickettreat-agreement-"+item.id+".pdf";a.click();URL.revokeObjectURL(url);}catch{setError(t.error);}}}>{language==="cs"?"Stáhnout potvrzení PDF":"Download acceptance PDF"}</button>
+          <button type="button" className="button" onClick={async()=>{try{const source=await getContractSource(item.id);const url=URL.createObjectURL(new Blob([JSON.stringify(source,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="tickettreat-agreement-"+item.id+".json";a.click();URL.revokeObjectURL(url);}catch{setError(t.error);}}}>{language==="cs"?"Stáhnout přesné znění (JSON)":"Download exact text (JSON)"}</button>
+        </div>)}
       </section>
     </div>}
   </main></div>;

@@ -249,6 +249,21 @@ def install_privacy_routes(app, get_db, main):
         if guest is None: raise HTTPException(409,"guest_missing")
 
         blockers=[]
+        # Executed agreements require purpose-specific retention and legal-hold
+        # review; never automatically pseudonymize the signatory or reviewer.
+        # This is not a permanent refusal of a GDPR request.
+        from demo_econtracts import ContractEvidence, ContractSigningApproval
+        from demo_finance import OrganizerContractAcceptance
+        from sqlalchemy import or_
+        if (db.query(ContractEvidence.id).filter_by(owner_account_id=account.id).first()
+                or db.query(OrganizerContractAcceptance.id).filter(or_(
+                    OrganizerContractAcceptance.owner_account_id==account.id,
+                    OrganizerContractAcceptance.signer_account_id==account.id)).first()
+                or db.query(ContractSigningApproval.id).filter(or_(
+                    ContractSigningApproval.owner_account_id==account.id,
+                    ContractSigningApproval.signer_account_id==account.id,
+                    ContractSigningApproval.reviewer_account_id==account.id)).first()):
+            blockers.append("contract_evidence_requires_legal_retention_review")
         if account.id==admin.id or role_for(db,account)=="global_admin":
             blockers.append("privileged_account")
         if db.query(EventOwnership).filter(EventOwnership.owner_account_id==account.id).first():

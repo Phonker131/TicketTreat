@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, release/tickettreat-production, dev/frontend-design, "integration/amber-pilot-20261203"]
+    branches: [main, release/tickettreat-production, dev/frontend-design, "integration/amber-pilot-20261203", "feature/verified-econtracts-20261203"]
   pull_request:
     branches: [main, release/tickettreat-production]
     types: [opened, reopened, synchronize, edited]
