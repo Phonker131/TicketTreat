@@ -391,6 +391,16 @@ export function previewCollaborationSplit(token:string,eventId:number,amountMino
   return request(splitPath(eventId)+"/preview",{
     method:"POST",headers:accountHeaders(token),body:JSON.stringify({amount_minor:amountMinor})});
 }
+export type ModelASettlementInput={gross_minor:number;refund_minor:number;fee_minor:number;expense_minor:number;reserve_minor:number;dispute_loss_minor:number};
+export type ModelASettlementPreview=ModelASettlementInput & {
+  test_only:true;payment_enabled:false;inputs_verified:false;split_version_id:number;
+  platform_fee_minor:0;platform_funding_minor:0;operating_net_minor:number;
+  distributable_minor:number;shortfall_minor:number;allocations:Record<string,number>;
+  beneficiary_funding_minor:Record<string,number>;beneficiary_operating_loss_minor:Record<string,number>;
+};
+export function previewModelASettlement(token:string,eventId:number,body:ModelASettlementInput):Promise<ModelASettlementPreview>{
+  return request(splitPath(eventId)+"/model-a-preview",{method:"POST",headers:accountHeaders(token),body:JSON.stringify(body)});
+}
 export function getManageEvents(token: string): Promise<import("@/lib/types").ManageEvent[]> {
   return request("/demo/manage/events", {headers:accountHeaders(token)});
 }

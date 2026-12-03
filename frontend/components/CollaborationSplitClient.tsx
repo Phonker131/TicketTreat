@@ -6,8 +6,8 @@ import {AppHeader} from "@/components/AppHeader";
 import {useLanguage} from "@/components/LanguageProvider";
 import {getWebToken} from "@/lib/session";
 import {userFacingError} from "@/lib/user-facing-errors";
-import {getCollaborationSplit,proposeCollaborationSplit,decideCollaborationSplit,previewCollaborationSplit} from "@/lib/api";
-import type {CollaborationSplitShare,CollaborationSplitState} from "@/lib/api";
+import {getCollaborationSplit,proposeCollaborationSplit,decideCollaborationSplit,previewCollaborationSplit,previewModelASettlement} from "@/lib/api";
+import type {CollaborationSplitShare,CollaborationSplitState,ModelASettlementInput,ModelASettlementPreview} from "@/lib/api";
 
 const COPY={
   en:{title:"Collaboration payment terms — test",back:"Collaborations",test:"Sandbox only. No charges, payouts, transfers, or real payment links are enabled.",
@@ -34,6 +34,16 @@ export function CollaborationSplitClient({params}:{params:Promise<{eventId:strin
   const [consent,setConsent]=useState(false);
   const [amountMinor,setAmountMinor]=useState("101");
   const [preview,setPreview]=useState<{organization_account_id:number;amount_minor:number}[]|null>(null);
+  const [finance,setFinance]=useState<ModelASettlementInput>({gross_minor:0,refund_minor:0,fee_minor:0,expense_minor:0,reserve_minor:0,dispute_loss_minor:0});
+  const [settlement,setSettlement]=useState<ModelASettlementPreview|null>(null);
+  const fields: {key:keyof ModelASettlementInput;en:string;cs:string}[]=[
+    {key:"gross_minor",en:"Gross receipts",cs:"Hrubé příjmy"},
+    {key:"refund_minor",en:"Refunds",cs:"Refundace"},
+    {key:"dispute_loss_minor",en:"Dispute principal (not already refunded)",cs:"Jistina sporů (bez již vrácených částek)"},
+    {key:"fee_minor",en:"Stripe fees",cs:"Poplatky Stripe"},
+    {key:"expense_minor",en:"Agreed expenses",cs:"Dohodnuté náklady"},
+    {key:"reserve_minor",en:"Liquidity reserve (not expense)",cs:"Rezerva likvidity (není náklad)"},
+  ];
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
@@ -45,7 +55,7 @@ export function CollaborationSplitClient({params}:{params:Promise<{eventId:strin
     const data=await getCollaborationSplit(token,eventId);
     setState(data);
     setShares(data.proposal?.membership_current?data.proposal.shares:data.default_shares);
-    setPreview(null);setConsent(false);
+    setPreview(null);setSettlement(null);setConsent(false);
   },[eventId]);
 
   useEffect(()=>{
@@ -73,6 +83,15 @@ export function CollaborationSplitClient({params}:{params:Promise<{eventId:strin
     finally {setBusy(false);}
   }
 
+  async function calculateModelA(){
+    const token=getWebToken();if(!token){setError("login_required");return;}
+    setBusy(true);setError("");setSettlement(null);
+    try {setSettlement(await previewModelASettlement(token,eventId,finance));}
+    catch(e){setError(userFacingError(e,language));}
+    finally{setBusy(false);}
+  }
+  const validFinance=Object.values(finance).every(v=>Number.isSafeInteger(v)&&v>=0&&v<=100000000)
+    &&finance.refund_minor+finance.dispute_loss_minor<=finance.gross_minor;
   const sum=shares.reduce((a,s)=>a+s.basis_points,0);
   const valid=shares.length>=2&&shares.every(s=>Number.isSafeInteger(s.basis_points)&&s.basis_points>0)&&sum===10000;
   const current=state?.proposal;
@@ -122,6 +141,26 @@ export function CollaborationSplitClient({params}:{params:Promise<{eventId:strin
         <button type="button" className="button button-outline" disabled={busy||!/^\d+$/.test(amountMinor)||Number(amountMinor)>100000000}
           onClick={()=>void calculate()}>{w.calculate}</button>
         {preview?.map(p=><p key={p.organization_account_id}>#{p.organization_account_id}: {p.amount_minor}</p>)}
+        <h2>{language==="cs"?"Model A — náklady příjemců":"Model A — beneficiary-funded costs"}</h2>
+        <p>{language==="cs"?"Zkušební výpočet v nejmenších jednotkách měny. Vstupy nejsou ověřené účetní údaje. TicketTreat nic nefinancuje.":"Sandbox calculation in minor currency units. Inputs are not verified accounting records. TicketTreat funds nothing."}</p>
+        {fields.map(field=><div key={field.key}>
+          <label htmlFor={"model-a-"+field.key}>{language==="cs"?field.cs:field.en}</label>
+          <input id={"model-a-"+field.key} type="number" min="0" max="100000000" step="1"
+            value={finance[field.key]} disabled={busy}
+            onChange={e=>{setFinance(old=>({...old,[field.key]:Number(e.target.value)}));setSettlement(null);}}/>
+        </div>)}
+        <button type="button" className="button button-outline" disabled={busy||!validFinance}
+          onClick={()=>void calculateModelA()}>{w.calculate}</button>
+        {settlement&&<div role="status" className="form-stack">
+          <p>{language==="cs"?"K rozdělení":"Distributable"}: {settlement.distributable_minor}</p>
+          <p>{language==="cs"?"Celková potřeba dofinancování":"Total funding shortfall"}: {settlement.shortfall_minor}</p>
+          {current.shares.map(part=><div key={part.organization_account_id}>
+            <strong>{part.organizer_name||part.organization_account_id}</strong>
+            <p>{language==="cs"?"Podíl":"Share"}: {settlement.allocations[String(part.organization_account_id)]??0}</p>
+            <p>{language==="cs"?"Dofinancování":"Funding required"}: {settlement.beneficiary_funding_minor[String(part.organization_account_id)]??0}</p>
+          </div>)}
+          <p>TicketTreat: 0</p>
+        </div>}
       </section>}
     </>}
   </main></div>;
