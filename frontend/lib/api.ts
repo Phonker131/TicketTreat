@@ -668,7 +668,7 @@ export type PaidReservationStatus = {status:PaidReservation["status"]|"not_joine
 export function requestPaidReservation(eventId:number,language:"en"|"cs"|"ru"|"uk",source="direct",invite?:string|null):
   Promise<{reservation:PaidReservation;payment_instructions:string|null}>{
   return request(`/demo/me/events/${eventId}/paid-reservations`,{
-    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source,...(termsQuote?{terms_quote_sha256:termsQuote,confirm_purchase_terms:true}:{})}),
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
   });
 }
 export function getOwnPaidReservation(eventId:number):Promise<PaidReservationStatus>{
@@ -689,7 +689,7 @@ export function getStripeCheckoutStatus(eventId:number,invite?:string|null):Prom
 export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null,termsQuote?:string):
   Promise<{status:string;client_secret:string;connected_account:string;publishable_key:string;expires_at:string}>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`,{
-    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source,...(termsQuote?{terms_quote_sha256:termsQuote,confirm_purchase_terms:true}:{})}),
   });
 }
 export function createStripeOrganizerSession():Promise<{client_secret:string;publishable_key:string}>{
