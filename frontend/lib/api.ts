@@ -751,8 +751,12 @@ export function fulfillErasureRequest(requestId:number,justification:string):Pro
 
 export type OrganizerApplicationDetails = {project_name:string;organizer_type:string;website:string;description:string;city:string;ticket_type:string;truthful:boolean;language:"cs"|"en"};
 export type OrganizerApplicationField = "project_name"|"organizer_type"|"website"|"description"|"city"|"ticket_type";
-export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
-export type PendingOrganizer = {account_id:number;email:string;created_at:string;status?:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
+export type OrganizerFormatCategory = "community"|"themed"|"music_themed"|"borderline"|"excluded"|"unknown";
+export type OrganizerReasonCode = "format"|"verification"|"compliance";
+export type OrganizerReviewDecision = {format_category:OrganizerFormatCategory;reason_code:OrganizerReasonCode|null;reason:string;language:"cs"|"en";policy_version?:string};
+export type OrganizerDecisionPayload = OrganizerReviewDecision & {approve:boolean;revision:string};
+export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[];decision?:OrganizerReviewDecision|null;second_review_pending?:boolean;revision?:string|null};
+export type PendingOrganizer = {account_id:number;email:string;created_at:string;status?:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[];revision?:string|null;review_proposal?:{reviewer_id:number;decision:OrganizerReviewDecision}|null;can_confirm_review?:boolean};
 export function getOrganizerApplication():Promise<OrganizerApplicationStatus>{
   return request("/demo/auth/organizer-application");
 }
@@ -765,9 +769,9 @@ export function requestOrganizerInformation(accountId:number,fields:OrganizerApp
 export function listOrganizerApplications():Promise<PendingOrganizer[]>{
   return request("/demo/manage/organizer-applications");
 }
-export function decideOrganizer(accountId:number,approve:boolean):Promise<{status:string}>{
+export function decideOrganizer(accountId:number,decision:OrganizerDecisionPayload):Promise<{status:string}>{
   return request(`/demo/manage/organizer-applications/${accountId}/decision`,{
-    method:"POST",body:JSON.stringify({approve}),
+    method:"POST",body:JSON.stringify(decision),
   });
 }
 
