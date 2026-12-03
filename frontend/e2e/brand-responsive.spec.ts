@@ -29,7 +29,7 @@ test("mobile navigation and accessible keyboard focus",async({page})=>{
   await page.goto("/?nostory",{waitUntil:"domcontentloaded"});
   const nav=page.locator(".topbar-nav");
   const menu=page.locator(".topbar-menu-toggle");
-  await expect(menu).toHaveAttribute("aria-label","Открыть меню");
+  await expect(menu).toHaveAttribute("aria-label","Open menu");
   await expect(menu).toBeEnabled();
   await expect(nav).toBeHidden();
   await expect(menu).toHaveAttribute("aria-expanded","false");
@@ -47,7 +47,9 @@ test("mobile navigation and accessible keyboard focus",async({page})=>{
 for(const width of [320,375,390,430,768,850,1024,1199]){
   test(`mobile navbar stays inside ${width}px and closes after link navigation`,async({page})=>{
     await page.setViewportSize({width,height:812});
-    await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+    // The full-screen desktop hero intentionally hides its header. At tablet
+    // widths test the same responsive menu on a normal public page instead.
+    await page.goto(width>=1000?"/tickets?lang=en":"/?lang=en&nostory",{waitUntil:"domcontentloaded"});
     const nav=page.locator(".topbar-nav");
     const toggle=page.locator(".topbar-menu-toggle");
     await expect(toggle).toBeEnabled();
@@ -56,7 +58,9 @@ for(const width of [320,375,390,430,768,850,1024,1199]){
     await expect(nav).toBeHidden();
     await toggle.click();
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveCount(6);
+    // Messages now has its own public navigation item; administrator links
+    // remain conditional on the signed-in account.
+    await expect(nav.getByRole("link")).toHaveCount(7);
     const rects=await nav.getByRole("link").evaluateAll(links=>links.map(link=>{
       const rect=link.getBoundingClientRect();
       return {left:rect.left,right:rect.right,width:rect.width,scrollWidth:link.scrollWidth};
@@ -127,11 +131,11 @@ test("desktop navbar remains permanently visible",async({page})=>{
   await expect(page.locator(".topbar-menu-toggle")).toBeHidden();
 });
 
-test("public pilot header opens the official TicketTreat bot", async ({page}) => {
+test("public website footer does not advertise the Telegram bot", async ({page}) => {
   await page.goto("/?nostory",{waitUntil:"domcontentloaded"});
-  const bot = page.locator("a.mode-pill-link");
-  await expect(bot).toHaveAttribute("href","https://t.me/TicketTreatBot");
-  await expect(bot).toContainText("Telegram Mini App");
+  await expect(page.locator("a.mode-pill-link")).toHaveCount(0);
+  await expect(page.locator('footer a[href="https://t.me/TicketTreatBot"]')).toHaveCount(0);
+  await expect(page.locator('footer a[href="/support"]')).toBeVisible();
 });
 
 test("registration does not reveal platform-owner recovery or JSON export", async ({page}) => {
@@ -161,7 +165,7 @@ test("legal footer and documents are accessible on narrow screens without sign-i
   await expect(page.getByRole("heading",{name:"Terms of Service"})).toBeVisible();
   await page.goto("/privacy-policy");
   await expect(page.getByRole("heading",{name:"Privacy Policy",exact:true})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"What Google sign-in accesses"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"What Google and Facebook sign-in access"})).toBeVisible();
 });
 
 test("Czech and EU legal pages publish controller status and consumer-law details",async({page})=>{
@@ -170,7 +174,7 @@ test("Czech and EU legal pages publish controller status and consumer-law detail
   await expect(page.getByRole("heading",{name:/Úplné informace o zpracování osobních údajů/})).toBeVisible();
   await expect(page.getByText(/openid/).first()).toBeVisible();
   await page.goto("/terms",{waitUntil:"domcontentloaded"});
-  await expect(page.getByRole("heading",{name:/Obchodní podmínky – české znění/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Obchodní podmínky: české znění/})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Complaints and alternative dispute resolution"})).toBeVisible();
 });
 
@@ -200,7 +204,7 @@ test("priced events never show TicketTreat fake payment or automatic paid ticket
   const event={id:9372,title:"Direct organizer payment test",organizer:"Independent organizer",
     location:"Prague",country_code:"CZ",city:"Prague",description:"Event test",
     max_participants:30,registered_count:2,spots_left:28,
-    price:"350",currency:"CZK",languages:["cs"],payment_required:true,
+    price:"350",currency:"CZK",languages:["cs"],payment_required:true,stripe_checkout_required:true,
     image_url:null,starts_at:"2026-12-10T18:00:00+01:00",is_cancelled:false};
   await page.route("**/api/gateway/events/9372",route=>route.fulfill({
     status:200,contentType:"application/json",body:JSON.stringify(event)}));
@@ -210,10 +214,11 @@ test("priced events never show TicketTreat fake payment or automatic paid ticket
     status:200,contentType:"application/json",body:JSON.stringify({
       demo_payment_mode:true,verified_accounts_required:true})}));
   await page.goto("/events/9372");
-  await expect(page.getByText(/directly with the organizer|напрямую организатору|přímo pořadateli|безпосередньо організатору/i).first()).toBeVisible();
-  await expect(page.locator('a[href*="/checkout/9372"]')).toBeVisible();
+  await expect(page.getByText(/Online payment is available|Platba je dostupná|Оплата доступна|Оплата доступна лише/i).first()).toBeVisible();
+  await expect(page.locator('main.ev2 a[href*="/checkout/9372"]').first()).toBeVisible();
   await page.goto("/checkout/9372");
-  await expect(page.getByRole("heading",{name:/Organizer-direct payment|Payment directly to the organizer|Оплата напрямую организатору|Platba přímo pořadateli|Оплата безпосередньо організатору/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Pay securely with Stripe|Безопасная оплата через Stripe|Bezpečná platba přes Stripe|Безпечна оплата через Stripe/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Pay here securely|Оплатить здесь|Zaplatit zde bezpečně|Оплатити тут/})).toHaveCount(0);
   await expect(page.locator(".payment-methods")).toHaveCount(0);
   await expect(page.locator(".fake-card-fields")).toHaveCount(0);
 });
@@ -235,17 +240,17 @@ test("support center is linked publicly, does not permit anonymous complaints an
 
 test("support admin page does not expose inbox to signed-out visitors",async({page})=>{
   await page.goto("/admin/support",{waitUntil:"domcontentloaded"});
-  await expect(page.getByRole("heading",{name:"Служба поддержки"})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Входящие тикеты"})).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:"Support desk"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Incoming tickets"})).toHaveCount(0);
 });
 
 test("cookie consent is opt-in, rejecting persists and preferences can be changed",async({page})=>{
   await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
   const banner=page.getByTestId("tt-cookie-banner");
   await expect(banner).toBeVisible();
-  await expect(banner.getByRole("button",{name:"Allow cookies"})).toBeVisible();
-  await expect(banner.getByRole("button",{name:"Reject optional"})).toBeVisible();
-  await banner.getByRole("button",{name:"Reject optional"}).click();
+  await expect(banner.getByRole("button",{name:"Accept all"})).toBeVisible();
+  await expect(banner.getByRole("button",{name:"Essential only"})).toBeVisible();
+  await banner.getByRole("button",{name:"Essential only"}).click();
   await expect(banner).toHaveCount(0);
   const consent=await page.evaluate(()=>JSON.parse(localStorage.getItem("tt_cookie_choice_v1")||"null"));
   expect(consent.necessary).toBe(true);
@@ -264,7 +269,7 @@ test("cookie consent is opt-in, rejecting persists and preferences can be change
   await expect(page.getByRole("heading",{name:"Cookie Policy / Zásady cookies"})).toBeVisible();
   await page.getByRole("button",{name:"Cookie settings / Nastavení cookies"}).click();
   await expect(banner).toBeVisible();
-  await banner.getByRole("button",{name:"Reject optional"}).click();
+  await banner.getByRole("button",{name:"Essential only"}).click();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("tt_cookie_choice_v1")||"null").externalMedia)).toBe(false);
 });
 
@@ -278,31 +283,32 @@ test("Google Maps iframe never loads until opt-in and is removed on withdrawal",
     status:200,contentType:"application/json",body:JSON.stringify(event)}));
   await page.goto("/events/9373?lang=en",{waitUntil:"domcontentloaded"});
   await expect(page.getByTestId("tt-cookie-banner")).toBeVisible();
-  await page.getByRole("button",{name:"Reject optional"}).click();
+  await page.getByRole("button",{name:"Essential only"}).click();
   await page.getByRole("button",{name:"Show map"}).click();
   await expect(page.locator('iframe[src*="maps.google.com"]')).toHaveCount(0);
   await expect(page.getByText("The embedded Google Maps frame requires optional consent.")).toBeVisible();
   await page.getByRole("button",{name:"Manage cookie preferences"}).click();
-  await page.getByTestId("tt-cookie-banner").getByRole("button",{name:"Allow cookies"}).click();
+  await page.getByTestId("tt-cookie-banner").getByRole("button",{name:"Accept all"}).click();
   await expect(page.locator('iframe[src*="maps.google.com"]')).toHaveCount(1);
   await page.locator("footer").getByRole("button",{name:"Cookie settings"}).click();
-  await page.getByTestId("tt-cookie-banner").getByRole("button",{name:"Reject optional"}).click();
+  await page.getByTestId("tt-cookie-banner").getByRole("button",{name:"Essential only"}).click();
   await expect(page.locator('iframe[src*="maps.google.com"]')).toHaveCount(0);
 });
 
 test("Cookie banner remains usable on 320px narrow devices",async({page})=>{
   await page.setViewportSize({width:320,height:700});
   await page.goto("/?lang=cs&nostory",{waitUntil:"domcontentloaded"});
-  await expect(page.getByRole("button",{name:"Odmítnout volitelné"})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Povolit cookies"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Jen nezbytné"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Přijmout vše"})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
 
-test("FAQ opens without login and expands answers in four languages",async({page})=>{
-  for(const [lang,title] of [["en","Frequently asked questions"],["ru","Частые вопросы"],["cs","Často kladené otázky"],["uk","Поширені запитання"]] as const){
-    await page.goto(`/faq?lang=${lang}`,{waitUntil:"domcontentloaded"});
+test("FAQ opens without login and expands answers in the offered languages",async({page})=>{
+  // Public FAQ locales are only English and Czech.
+  for(const [path,title] of [["/en/faq","Frequently asked questions"],["/cs/faq","Často kladené otázky"]] as const){
+    await page.goto(path,{waitUntil:"domcontentloaded"});
     await expect(page.getByRole("heading",{level:1,name:title})).toBeVisible();
-    await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+    await expect(page.locator(".tt-faq-item")).toHaveCount(11);
     const first=page.locator(".tt-faq-item").first();
     await first.locator("summary").click();
     await expect(first).toHaveAttribute("open","");
@@ -312,13 +318,15 @@ test("FAQ opens without login and expands answers in four languages",async({page
 
 test("FAQ search, support link and mobile width are functional",async({page})=>{
   await page.setViewportSize({width:320,height:700});
-  await page.goto("/faq?lang=en",{waitUntil:"domcontentloaded"});
+  await page.goto("/en/faq",{waitUntil:"domcontentloaded"});
+  // Client input handlers are attached on hydration, after the SSR HTML arrives.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("searchbox",{name:"Search questions"}).fill("waiting list");
   await expect(page.locator(".tt-faq-item")).toHaveCount(1);
   await page.getByRole("searchbox",{name:"Search questions"}).fill("no-match-faq-0023");
   await expect(page.getByRole("status")).toContainText("No answers found");
   await page.getByRole("searchbox",{name:"Search questions"}).fill("");
-  await expect(page.locator(".tt-faq-item")).toHaveCount(12);
+  await expect(page.locator(".tt-faq-item")).toHaveCount(11);
   await expect(page.getByRole("link",{name:"Contact support"})).toHaveAttribute("href","/support");
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.goto("/support?lang=en",{waitUntil:"domcontentloaded"});
@@ -330,7 +338,7 @@ test("FAQ search, support link and mobile width are functional",async({page})=>{
 
 test("v1.2 dark guest pages preserve contrast and dark organizer controls",async({page})=>{
  await page.addInitScript(()=>localStorage.setItem("tt4-theme","dark"));
-  for(const path of ["/","/faq?lang=en","/support?lang=en","/tickets"]){
+  for(const path of ["/","/en/faq","/support?lang=en","/tickets"]){
     await page.goto(path,{waitUntil:"domcontentloaded"});
     const scheme=await page.evaluate(()=>{
       const shell=document.querySelector(".app-shell");
@@ -339,7 +347,7 @@ test("v1.2 dark guest pages preserve contrast and dark organizer controls",async
       return {background:computed.backgroundColor,color:computed.color};
     });
     expect(scheme,path).not.toBeNull();
-    expect(scheme?.background,path).toBe("rgb(21, 20, 31)");
+    expect(scheme?.background,path).toBe("rgb(2, 7, 10)");
     expect(scheme?.color,path).toBe("rgb(240, 235, 225)");
   }
   await page.goto("/admin",{waitUntil:"domcontentloaded"});
@@ -349,7 +357,7 @@ test("v1.2 dark guest pages preserve contrast and dark organizer controls",async
   });
   // Organizer workspace follows the active root theme in brandbook v1.2.
   if(await page.locator(".admin-heading").count())
-    expect(light).toBe("rgb(21, 20, 31)");
+    expect(light).toBe("rgb(2, 7, 10)");
 });
 
 test("brand v1.1: mobile menu text stays readable in normal, selected and hover states",async({page})=>{
@@ -391,7 +399,7 @@ test("brand v1.1: mobile menu text stays readable in normal, selected and hover 
   expect(focused[0].ratio,JSON.stringify(focused[0])).toBeGreaterThanOrEqual(4.5);
 });
 
-test("brandbook discovery: accessible feed, swipe and schematic map with mood filter",async({page})=>{
+test("brandbook discovery: accessible swipe and feed with mood filter, no map",async({page})=>{
   await page.route("**/api/gateway/events",route=>route.fulfill({
     status:200,contentType:"application/json",
     body:JSON.stringify([{id:991021,title:"Prague Quiz Night",organizer:"TicketTreat",organizer_profile:null,location:"Praha 1",
@@ -401,7 +409,7 @@ test("brandbook discovery: accessible feed, swipe and schematic map with mood fi
   }));
   await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
   await expect(page.getByRole("button",{name:"Swipe",exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Map",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Map",exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Feed",exact:true})).toBeVisible();
   await expect(page.locator(".tt-discovery").getByText("Prague Quiz Night").first()).toBeVisible();
   await page.getByRole("button",{name:"Swipe",exact:true}).click();
@@ -410,8 +418,7 @@ test("brandbook discovery: accessible feed, swipe and schematic map with mood fi
   await swipe.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText("No more posters")).toBeVisible();
-  await page.getByRole("button",{name:"Map",exact:true}).click();
-  await expect(page.getByRole("img",{name:"Prague schematic, not a navigation map."})).toBeVisible();
+  await page.getByRole("button",{name:"Feed",exact:true}).click();
   await expect(page.locator(".tt-discovery").getByText("Prague Quiz Night").first()).toBeVisible();
   await page.getByRole("button",{name:"Meet people",exact:true}).click();
   await expect(page.getByText("No events match this mood.")).toBeVisible();
@@ -459,9 +466,9 @@ test("welcome tutorial opens explicitly, supports keyboard and returns focus",as
  await trigger.click();
  const dialog=page.getByRole("dialog",{name:/TicketTreat/});
  await expect(dialog).toBeVisible();
- await expect(dialog.locator(".tt-story-progress span")).toHaveCount(9);
+ await expect(dialog.locator(".tp-tour-bars i")).toHaveCount(3);
  await page.keyboard.press("ArrowRight");
- await expect(dialog.locator(".tt-story-copy")).toContainText("2/5");
+ await expect(dialog.locator(".tp-tour-kicker")).toContainText("02 / 03");
  await page.keyboard.press("Escape");
  await expect(dialog).toBeHidden();
  await expect(trigger).toBeFocused();
@@ -469,30 +476,34 @@ test("welcome tutorial opens explicitly, supports keyboard and returns focus",as
  await expect(dialog).toBeHidden();
 });
 test("light theme persists across reload and switches without changing legal text",async({page})=>{
- await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+ // The homepage deliberately hides its floating header until the hero reveal.
+ // Test the persistent theme toggle on a legal page where the header is usable.
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await page.goto("/privacy-policy?lang=en",{waitUntil:"domcontentloaded"});
  const button=page.getByRole("button",{name:/Switch to (light|dark) theme/});
  await expect(button).toBeVisible();
+ await expect(page.locator(".topbar-menu-toggle")).toBeEnabled();
+ const previous=await page.locator("html").getAttribute("data-theme");
+ expect(["light","dark"]).toContain(previous);
  await button.click();
- const theme=await page.locator("html").getAttribute("data-theme");
- expect(["light","dark"]).toContain(theme);
+ const theme=previous==="dark"?"light":"dark";
+ await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem("tt4-theme"))).toBe(theme);
  await page.reload({waitUntil:"domcontentloaded"});
- await expect(page.locator("html")).toHaveAttribute("data-theme",theme!);
+ await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
  const body=await page.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor);
  expect(body).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("first-visit onboarding is shown once and can be reopened with story parameter",async({page})=>{
+test("welcome tour opens on request and does not interrupt a first visit",async({page})=>{
  await page.goto("/",{waitUntil:"domcontentloaded"});
  const dialog=page.getByRole("dialog",{name:/TicketTreat/});
- await expect(dialog).toBeVisible();
- await expect(dialog.locator(".tt-story-progress span")).toHaveCount(9);
- await page.keyboard.press("Escape");
  await expect(dialog).toBeHidden();
- expect(await page.evaluate(()=>localStorage.getItem("tt4-story"))).toBe("1");
  await page.reload({waitUntil:"domcontentloaded"});
  await expect(dialog).toBeHidden();
  await page.goto("/?story",{waitUntil:"domcontentloaded"});
  await expect(dialog).toBeVisible();
+ await expect(dialog.locator(".tp-tour-bars i")).toHaveCount(3);
  await page.getByRole("button",{name:/Пропустить|Skip|Přeskočit|Пропустити/}).click();
  await expect(dialog).toBeHidden();
 });
@@ -501,7 +512,7 @@ test("organizer tutorial uses seven chapters and accessible keyboard tabs",async
  await page.setViewportSize({width:390,height:844});
  await page.goto("/business?nostory",{waitUntil:"domcontentloaded"});
  await expect(page.locator(".tt-business-main .tt-v12-screen")).toHaveCount(7);
- const tabs=page.getByRole("tablist").getByRole("tab");
+ const tabs=page.locator(".tt-business-tabs").getByRole("tab");
  await expect(tabs).toHaveCount(3);
  // Wait for hydration before sending keys to React event handlers.
  await expect(tabs.first()).toBeEnabled();
@@ -530,7 +541,7 @@ for(const theme of ["dark","light"] as const){
     test(`compact brand menu button: ${theme}, ${width}px`,async({page})=>{
       await page.setViewportSize({width,height:844});
       await page.addInitScript((mode)=>localStorage.setItem("tt4-theme",mode),theme);
-      await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+      await page.goto(width>=1000?"/tickets?lang=en":"/?lang=en&nostory",{waitUntil:"domcontentloaded"});
       const button=page.locator(".topbar-menu-toggle");
       await expect(button).toBeEnabled();
       await expect(button).toHaveAttribute("aria-label","Open menu");
@@ -561,7 +572,7 @@ for(const theme of ["dark","light"] as const){
       await button.click();
       await expect(button).toHaveAttribute("aria-expanded","true");
       await expect(page.locator("#tt-primary-nav")).toBeVisible();
-      await expect(button).toHaveCSS("background-color","rgb(255, 85, 51)");
+      await expect(button).toHaveCSS("background-color","rgb(2, 151, 222)");
       await page.keyboard.press("Escape");
       await expect(button).toHaveAttribute("aria-expanded","false");
     });
@@ -583,7 +594,7 @@ for(const [width,height,theme] of [
     // test the footer after an explicit user rejection, as in the screenshot.
     const banner=page.getByTestId("tt-cookie-banner");
     await expect(banner).toBeVisible();
-    await banner.getByRole("button",{name:"Reject optional"}).click();
+    await banner.getByRole("button",{name:"Essential only"}).click();
     await expect(banner).toHaveCount(0);
     const footer=page.locator("body > footer.tt-legal-footer");
     await expect(footer).toBeVisible();

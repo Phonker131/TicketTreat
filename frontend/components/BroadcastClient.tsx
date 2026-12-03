@@ -8,7 +8,8 @@ import {broadcastText} from "@/lib/broadcast-i18n";
 import {userFacingError} from "@/lib/user-facing-errors";
 import {localeForLanguage} from "@/lib/i18n";
 import {getWebToken} from "@/lib/session";
-import {getManageMe,getManageEvents,previewBroadcast,sendBroadcast,getBroadcastHistory} from "@/lib/api";
+import {prepareGalleryPhoto} from "@/lib/gallery-photo";
+import {getManageMe,getManageEvents,previewBroadcast,sendBroadcast,getBroadcastHistory,uploadBroadcastImage} from "@/lib/api";
 import type {BroadcastAudience,BroadcastHistory} from "@/lib/api";
 import type {ManageEvent,ManageIdentity} from "@/lib/types";
 
@@ -47,6 +48,7 @@ export function BroadcastClient(){
   const [requestId,setRequestId]=useState("");
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
+  const [imageBusy,setImageBusy]=useState(false);
   const [error,setError]=useState("");
   const [success,setSuccess]=useState("");
   const [sent,setSent]=useState<BroadcastHistory|null>(null);
@@ -75,6 +77,33 @@ export function BroadcastClient(){
   function draft(){
     return {scope,event_id:scope==="global"?null:Number(eventId)};
   }
+  async function addImage(file:File|undefined){
+    if(!file)return;
+    invalidate();
+    // Never accidentally send an outdated picture if the new selection fails.
+    setImageUrl("");
+    if(file.size>25*1024*1024){
+      setError(language==="cs"?"Vyberte obrázek menší než 25 MB.":"Choose an image smaller than 25 MB.");return;
+    }
+    if(file.type&&!file.type.startsWith("image/")){
+      setError(language==="cs"?"Vyberte obrázek.":"Choose a photo file.");return;
+    }
+    const token=getWebToken();
+    if(!token){setError(tr("Войди в профиль TicketTreat."));return;}
+    setImageBusy(true);
+    try{
+      let dataUrl:string;
+      try{dataUrl=await prepareGalleryPhoto(file);}
+      catch{throw new Error("unreadable_device_image");}
+      const result=await uploadBroadcastImage(token,dataUrl);
+      setImageUrl(result.image_url);
+    }catch(e){
+      setError(e instanceof Error&&e.message==="unreadable_device_image"?
+        (language==="cs"?"Obrázek se nepodařilo zpracovat. Zkuste JPG, PNG nebo WebP.":"Could not process image. Try JPG, PNG or WebP."):
+        messageOf(e,language));
+    }finally{setImageBusy(false);}
+  }
+
   async function checkAudience(){
     const token=getWebToken();if(!token)return;
     if(scope==="event" && !eventId){setError(tr("Выбери ивент."));return;}
@@ -88,7 +117,7 @@ export function BroadcastClient(){
   async function deliver(){
     const token=getWebToken();if(!token||!preview||busy)return;
     // Keep the click handler and the disabled button in sync.
-    if(!canSend)return;
+    if(!canSend||imageBusy)return;
     if(!requestId)setRequestId(crypto.randomUUID());
     const id=requestId||crypto.randomUUID();
     setRequestId(id);
@@ -132,12 +161,12 @@ export function BroadcastClient(){
     if(!serviceOnly)blockers.push(tr("Подтверди, что это служебное сообщение."));
     if(confirmed.trim()!=="SEND")blockers.push(tr("Введи SEND в поле подтверждения."));
   }
-  const canSend=Boolean(preview)&&!busy&&blockers.length===0;
+  const canSend=Boolean(preview)&&!busy&&!imageBusy&&blockers.length===0;
   return <div className="app-shell"><AppHeader/><main className="page tt-broadcast-page">
-    <Link href="/admin" className="back-link">{tr("← Панель организатора")}</Link>
+    <Link href="/admin" className="back-link">{tr("Панель организатора")}</Link>
     <div className="admin-heading">
       <div><span className="status status-demo">TICKETTREAT / COMMUNICATIONS</span>
-        <h1>{tr("📢 Рассылки")}</h1>
+        <h1>{tr("Рассылки")}</h1>
         <p>{tr("Служебные объявления по платформе или отдельному ивенту.")}</p>
       </div>
     </div>
@@ -149,9 +178,9 @@ export function BroadcastClient(){
         <h2>{tr("1. Кому отправить")}</h2>
         <div className="tt-broadcast-scope" role="group" aria-label={tr("Аудитория рассылки")}>
           {me.role==="global_admin"&&<button type="button" className={scope==="global"?"button button-primary":"button button-outline"}
-            aria-pressed={scope==="global"} onClick={()=>{setScope("global");invalidate();}}>{tr("🌍 Всем пользователям")}</button>}
+            aria-pressed={scope==="global"} onClick={()=>{setScope("global");invalidate();}}>{tr("Всем пользователям")}</button>}
           <button type="button" className={scope==="event"?"button button-primary":"button button-outline"}
-            aria-pressed={scope==="event"} onClick={()=>{setScope("event");invalidate();}}>{tr("🎟 Участникам ивента")}</button>
+            aria-pressed={scope==="event"} onClick={()=>{setScope("event");invalidate();}}>{tr("Участникам ивента")}</button>
         </div>
         {scope==="event"&&<label>{tr("Выбери мероприятие")}
           <select value={eventId} onChange={e=>{setEventId(e.target.value);invalidate();}}>
@@ -174,30 +203,34 @@ export function BroadcastClient(){
             onChange={e=>{setMessage(e.target.value);invalidate();}}/>
           <small className={messageChars<MIN_MESSAGE_CHARS?"tt-broadcast-length-warning":"tt-broadcast-length-ok"} aria-live="polite">
             {messageChars<MIN_MESSAGE_CHARS
-              ?`${tr("Минимум")} ${MIN_MESSAGE_CHARS} ${tr("символов")}. ${tr("Сейчас")} ${messageChars} — ${tr("добавь ещё")} ${MIN_MESSAGE_CHARS-messageChars}.`
+              ?`${tr("Минимум")} ${MIN_MESSAGE_CHARS} ${tr("символов")}. ${tr("Сейчас")} ${messageChars}, ${tr("добавь ещё")} ${MIN_MESSAGE_CHARS-messageChars}.`
               :`${tr("✓ Текст готов к отправке:")} ${messageChars}/1000 ${tr("символов")}.`}
           </small>
         </label>
-        <label>{tr("Ссылка на изображение (необязательно)")}
-          <input type="url" value={imageUrl} maxLength={1000} placeholder="https://example.com/photo.jpg"
-            onChange={e=>{setImageUrl(e.target.value);invalidate();}}/>
-          <small>{tr("Публичный HTTPS-адрес картинки для Telegram и email. Необязательно.")}</small>
+        <label>{language==="cs"?"Přiložit obrázek z telefonu nebo počítače (nepovinné)":"Attach an image from your phone or computer (optional)"}
+          <input type="file" accept="image/*" disabled={busy||imageBusy}
+            onChange={e=>{void addImage(e.target.files?.[0]);e.currentTarget.value="";}}/>
+          <small>{language==="cs"?"Vyberte fotku do 25 MB. Před odesláním ji zmenšíme a bezpečně uložíme pro e-mail a další dříve nastavený kanál.":"Choose a photo up to 25 MB. It is resized and stored for email and existing-channel delivery."}</small>
+          {imageBusy&&<span role="status">{language==="cs"?"Nahrávání obrázku…":"Uploading image…"}</span>}
         </label>
+        {imageUrl&&<button type="button" className="button button-outline" onClick={()=>{setImageUrl("");invalidate();}}>{language==="cs"?"Odebrat obrázek":"Remove image"}</button>}
         <div className="tt-broadcast-preview">
           <strong>{subject||tr("Заголовок")}</strong>
           <p>{message||tr("Текст сообщения появится здесь.")}</p>
-          {imageUrl&&<small>{tr("🖼 Изображение прикреплено")}</small>}
+          {imageUrl&&<div><small>{tr("Изображение прикреплено")}</small><img src={imageUrl}
+            alt={language==="cs"?"Náhled přiloženého obrázku":"Attached image preview"}
+            style={{display:"block",maxWidth:"100%",maxHeight:240,objectFit:"contain",borderRadius:12,marginTop:8}}/></div>}
         </div>
       </section>
       <section className="panel form-stack">
         <h2>{tr("3. Проверка и отправка")}</h2>
         {!preview&&<p className="form-note">{tr("Сначала нажми «Посчитать получателей». После изменения заголовка или текста проверку аудитории нужно повторить. Для отправки требуется заголовок от 5 и текст от 20 символов.")}</p>}
         <button type="button" className="button button-outline" disabled={busy||scope==="event"&&!eventId}
-          onClick={checkAudience}>{busy?tr("Проверяем…"):tr("👥 Посчитать получателей")}</button>
+          onClick={checkAudience}>{busy?tr("Проверяем…"):tr("Посчитать получателей")}</button>
         {preview&&<>
           <div className="tt-broadcast-stats">
-            <div><strong>{preview.email_recipients}</strong><span>📧 Email</span><small>{preview.email_available?tr("Подключён"):tr("Провайдер отключён")}</small></div>
-            <div><strong>{preview.telegram_recipients}</strong><span>✈️ Telegram</span><small>{preview.telegram_available?tr("Подключён"):tr("Бот недоступен")}</small></div>
+            <div><strong>{preview.email_recipients}</strong><span>Email</span><small>{preview.email_available?tr("Подключён"):tr("Провайдер отключён")}</small></div>
+            <div><strong>{preview.telegram_recipients}</strong><span>{language==="cs"?"Dřívější kanál":"Previous channel"}</span><small>{preview.telegram_available?tr("Подключён"):tr("Бот недоступен")}</small></div>
           </div>
           {allCount===0&&<p role="status">{tr("Сейчас нет адресатов для рассылки.")}</p>}
           <label className="tt-broadcast-consent">
@@ -216,19 +249,19 @@ export function BroadcastClient(){
             :<div className="tt-broadcast-ready" role="status">{tr("✓ Все проверки пройдены. Рассылка готова к подтверждению.")}</div>}
           <button className="button button-primary" type="button" onClick={deliver}
             disabled={!canSend} aria-describedby="tt-broadcast-send-explainer">
-            {busy?tr("Отправляем…"):tr("📢 Подтвердить рассылку")}
+            {busy?tr("Отправляем…"):tr("Подтвердить рассылку")}
           </button>
           <small id="tt-broadcast-send-explainer">{tr("Рассылка запускается только после подтверждения. Количество сообщений по каналам может отличаться, а один человек может получить их в обоих каналах.")}</small>
         </>}
       </section>
       <section className="panel form-stack">
         <div className="tt-broadcast-history-heading"><h2>{tr("История отправок")}</h2>
-          <button className="button button-outline" type="button" disabled={busy} onClick={refresh}>{tr("↻ Обновить")}</button></div>
+          <button className="button button-outline" type="button" disabled={busy} onClick={refresh}>{tr("Обновить")}</button></div>
         {!history.length&&<p>{tr("История рассылок пока пустая.")}</p>}
         {history.map(c=><article className="tt-broadcast-history" key={c.id}>
-          <div><strong>{c.subject}</strong><small>#{c.id} · {c.scope==="global"?tr("Все пользователи"):tr("Ивент #")+c.event_id} · {new Date(c.created_at).toLocaleString(localeForLanguage(language))}</small></div>
-          <p>📧 Email: {c.emails.sent||0}/{c.email_count} {tr("отправлено")} · {c.emails.failed||0} {tr("ошибок")}</p>
-          <p>✈️ Telegram: {c.telegram.sent||0}/{c.telegram_count} {tr("отправлено")} · {c.telegram.failed||0} {tr("ошибок")} · {c.telegram.skipped||0} {tr("недоступно")}</p>
+          <div><strong>{c.subject}</strong><small>#{c.id}, {c.scope==="global"?tr("Все пользователи"):tr("Ивент #")+c.event_id}, {new Date(c.created_at).toLocaleString(localeForLanguage(language))}</small></div>
+          <p>Email: {c.emails.sent||0}/{c.email_count} {tr("отправлено")}, {c.emails.failed||0} {tr("ошибок")}</p>
+          <p>{language==="cs"?"Dřívější kanál":"Previous channel"}: {c.telegram.sent||0}/{c.telegram_count} {tr("отправлено")}, {c.telegram.failed||0} {tr("ошибок")}, {c.telegram.skipped||0} {tr("недоступно")}</p>
         </article>)}
       </section>
     </>}

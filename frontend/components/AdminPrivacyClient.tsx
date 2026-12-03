@@ -20,8 +20,8 @@ const MFA_LINK={
   ru:"Подтвердить доступ администратора",uk:"Підтвердити доступ адміністратора"
 };
 const MANUAL_REVIEW={
-  en:"Automatic erasure is blocked. Review retained tickets, Telegram links or other obligations before resolving this request manually.",
-  cs:"Automatický výmaz je zablokován. Před ručním vyřízením zkontrolujte vstupenky, propojení Telegramu a povinnosti uchování dat.",
+  en:"Automatic erasure is blocked. Review retained tickets, legacy account links or other obligations before resolving this request manually.",
+  cs:"Automatický výmaz je zablokován. Před ručním vyřízením zkontrolujte vstupenky, dřívější propojení účtu a povinnosti uchování dat.",
   ru:"Автоматическое удаление заблокировано. Проверь билеты, привязку Telegram и обязательства хранения данных; запрос требует ручного рассмотрения.",
   uk:"Автоматичне видалення заблоковано. Перевір квитки, зв’язок із Telegram та обов’язки зберігання даних; запит потребує ручного розгляду."
 };
@@ -29,13 +29,19 @@ const REQUEST_DEADLINE={
   en:"Response due",cs:"Odpovědět do",ru:"Ответить до",uk:"Відповісти до"
 };
 const OVERDUE={
-  en:"Overdue — prioritize review",cs:"Po termínu — řešte přednostně",
-  ru:"Срок истёк — обработать приоритетно",uk:"Термін минув — розглянути пріоритетно"
+  en:"Overdue, prioritize review",cs:"Po termínu, řešte přednostně",
+  ru:"Срок истёк, обработать приоритетно",uk:"Термін минув, розглянути пріоритетно"
+};
+const FOLLOW_UP={
+  en:"Waiting 20+ days — review now to meet the GDPR response deadline.",
+  cs:"Žádost čeká více než 20 dní — zkontrolujte ji nyní, aby byla lhůta GDPR dodržena.",
+  ru:"Запрос ожидает больше 20 дней — обработайте до истечения срока GDPR.",
+  uk:"Запит очікує понад 20 днів — опрацюйте до закінчення строку GDPR."
 };
 const BLOCKERS:Record<string,Record<"en"|"cs"|"ru"|"uk",string>>={
   privileged_account:{en:"Privileged administrator account",cs:"Privilegovaný administrátorský účet",ru:"Привилегированный аккаунт администратора",uk:"Привілейований акаунт адміністратора"},
   organizer_owns_events:{en:"Account owns events",cs:"Účet vlastní akce",ru:"Аккаунт владеет мероприятиями",uk:"Акаунт володіє подіями"},
-  linked_telegram_requires_review:{en:"Linked Telegram identity",cs:"Propojený účet Telegram",ru:"Привязан Telegram",uk:"Прив'язано Telegram"},
+  linked_telegram_requires_review:{en:"Linked legacy identity",cs:"Propojený dřívější účet",ru:"Прежняя привязка",uk:"Попередній зв’язок"},
   retention_policy_not_configured:{en:"Ticket retention policy not configured",cs:"Není nastaveno uchovávání vstupenek",ru:"Не настроен срок хранения билетов",uk:"Не налаштовано строк зберігання квитків"},
   financial_records:{en:"Financial records require review",cs:"Finanční záznamy vyžadují kontrolu",ru:"Есть финансовые записи",uk:"Є фінансові записи"},
   ticket_retention_window:{en:"Ticket retention period is still active",cs:"Lhůta uchování vstupenky ještě běží",ru:"Срок хранения билета ещё не истёк",uk:"Строк зберігання квитка ще не минув"},
@@ -71,7 +77,7 @@ export function AdminPrivacyClient(){
     }finally{setBusy(false);}
   }
   return <div className="app-shell"><AppHeader/><main className="page">
-    <Link href="/admin" className="back-link">{tr("← Admin dashboard")}</Link>
+    <Link href="/admin" className="back-link">{tr("Admin dashboard")}</Link>
     <h1>{tr("Data erasure requests")}</h1>
     <p className="form-note">{tr("Global-admin MFA is required. Never fulfill a request without checking legal obligations, user ownership and backup retention. Conflicting records will block automatic fulfillment.")}</p>
     {error&&<p className="state-card state-error" role="alert">{needsMfa?MFA_HELP[language]:manualReview?MANUAL_REVIEW[language]:userFacingError(error,language)}</p>}
@@ -80,10 +86,11 @@ export function AdminPrivacyClient(){
     {notice&&<p className="success-banner">{tr(notice)}</p>}
     {rows.length===0?<p className="state-card">{tr("No pending requests.")}</p>:
       <div className="ticket-list">{rows.map(row=><section key={row.request_id} className="panel form-stack">
-        <strong>{tr("Request #")}{row.request_id} · {tr("Account #")}{row.account_id}</strong>
+        <strong>{tr("Request #")}{row.request_id}, {tr("Account #")}{row.account_id}</strong>
         <p>{row.email}</p><small>{new Date(row.created_at).toLocaleString(localeForLanguage(language))}</small>
         <p className="form-note">{REQUEST_DEADLINE[language]}: {new Date(row.response_due_at).toLocaleDateString(localeForLanguage(language))}</p>
         {row.overdue&&<p className="state-card state-error" role="status">{OVERDUE[language]}</p>}
+        {!row.overdue&&row.reminder_due&&<p className="state-card" role="status">{FOLLOW_UP[language]}</p>}
         <button className="button button-outline" onClick={()=>{setSelected(row.request_id);setCode("");setReason("");}}>
           {tr("Review this request")}
         </button>

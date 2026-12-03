@@ -1,9 +1,10 @@
+/* Answers shared by the FAQ page and the short topic FAQs on other pages. */
 import type {LanguageCode} from "@/lib/types";
 
-type Item={q:string;a:string};
-type Section={title:string;items:Item[]};
-type Copy={title:string;intro:string;search:string;empty:string;supportTitle:string;supportIntro:string;supportLink:string;ticketLink:string;profileLink:string;privacyLink:string;sections:Section[]};
-export const faqCopy:Record<LanguageCode,Copy>={
+export type FaqItem={q:string;a:string};
+export type FaqSection={title:string;items:FaqItem[]};
+export type FaqCopy={title:string;intro:string;search:string;empty:string;supportTitle:string;supportIntro:string;supportLink:string;ticketLink:string;profileLink:string;privacyLink:string;sections:FaqSection[]};
+export const faqCopy:Record<LanguageCode,FaqCopy>={
   en:{
     title:"Frequently asked questions",
     intro:"Everything you need to know before booking your first event with TicketTreat.",
@@ -14,7 +15,6 @@ export const faqCopy:Record<LanguageCode,Copy>={
       {title:"Registration and account",items:[
         {q:"How do I register for an event?",a:"Open an event, select its registration option and follow the instructions. For free tickets, you can sign in or use quick signup with a name, email and one-time verification code."},
         {q:"I haven't received my email verification code. What should I do?",a:"Check your spam or promotions folder and confirm that your email address is correct. Use the option to request a new code if available. If the problem continues, contact support."},
-        {q:"Do I need Telegram to use TicketTreat?",a:"No. You can register and view tickets on the website. Telegram is optional; you can link your Telegram identity to your existing account."}
       ]},
       {title:"Tickets and admission",items:[
         {q:"Where can I find my ticket?",a:"Open My tickets using the same account or verified identity you used for registration. An email confirmation may also be sent."},
@@ -24,7 +24,7 @@ export const faqCopy:Record<LanguageCode,Copy>={
       ]},
       {title:"Payments and event changes",items:[
         {q:"Does TicketTreat accept card payments?",a:"Not during the current pilot. For priced events, any payment is made directly to the organizer, not through TicketTreat. Never enter payment-card details into a TicketTreat support message."},
-        {q:"When will I receive a ticket for a paid event?",a:"An organizer-direct payment request can hold a place for up to 24 hours. The organizer must confirm payment before the QR ticket becomes active. If payment is not confirmed in time, the reservation can expire."},
+        {q:"When will I receive a ticket for a paid event?",a:"For priced events in the current pilot, a QR ticket is issued immediately after successful registration. TicketTreat does not collect or verify payment; arrange any payment separately with the organizer."},
         {q:"What happens if an event is cancelled or I need a refund?",a:"Check the event notice and contact the organizer or contractual seller about an event cancellation, payment or refund. TicketTreat support can help with platform or account issues, but cannot refund money paid directly to an organizer."}
       ]},
       {title:"Support and privacy",items:[
@@ -42,7 +42,6 @@ export const faqCopy:Record<LanguageCode,Copy>={
       {title:"Регистрация и аккаунт",items:[
         {q:"Как зарегистрироваться на мероприятие?",a:"Открой страницу мероприятия и выбери регистрацию. Бесплатный билет можно получить после входа в аккаунт или быстрой регистрации по имени, email и одноразовому коду."},
         {q:"Что делать, если код подтверждения не пришёл?",a:"Проверь папку «Спам», правильность email и попробуй запросить новый код, если такая кнопка доступна. Если письмо всё равно не приходит, обратись в поддержку."},
-        {q:"Нужен ли Telegram для TicketTreat?",a:"Нет. Регистрироваться и просматривать билеты можно на сайте. Telegram необязателен; при желании его можно привязать к существующему аккаунту."}
       ]},
       {title:"Билеты и вход",items:[
         {q:"Где найти мой билет?",a:"Открой «Мои билеты» в том же аккаунте, через который регистрировался. Подтверждение также может прийти на email."},
@@ -70,7 +69,6 @@ export const faqCopy:Record<LanguageCode,Copy>={
       {title:"Registrace a účet",items:[
         {q:"Jak se přihlásit na akci?",a:"Otevřete stránku akce a vyberte registraci. Pro bezplatnou vstupenku se můžete přihlásit ke svému účtu nebo využít rychlou registraci se jménem, e-mailem a jednorázovým kódem."},
         {q:"Co když mi nedorazil ověřovací kód?",a:"Zkontrolujte složku Spam, správnost e-mailové adresy a případně požádejte o nový kód. Pokud zpráva stále nedorazí, kontaktujte podporu."},
-        {q:"Musím mít Telegram?",a:"Ne. Registrace a vstupenky jsou dostupné také na webu. Telegram je volitelný a lze ho propojit s existujícím účtem."}
       ]},
       {title:"Vstupenky a vstup",items:[
         {q:"Kde najdu svou vstupenku?",a:"Přejděte do sekce Moje vstupenky a použijte stejný účet nebo ověřenou identitu jako při registraci. Potvrzení může přijít také e-mailem."},
@@ -80,7 +78,7 @@ export const faqCopy:Record<LanguageCode,Copy>={
       ]},
       {title:"Platby a zrušení akce",items:[
         {q:"Lze platit kartou přes TicketTreat?",a:"Zatím ne. Během pilotního provozu se případné platby za placené akce řeší přímo s pořadatelem, nikoli přes TicketTreat. Platební údaje neposílejte do podpory."},
-        {q:"Kdy dostanu vstupenku na placenou akci?",a:"Žádost o místo s platbou pořadateli může držet rezervaci až 24 hodin. QR vstupenka se aktivuje až po potvrzení platby pořadatelem. Bez potvrzení rezervace může vypršet."},
+        {q:"Kdy dostanu vstupenku na placenou akci?",a:"V aktuálním pilotním provozu obdržíte QR vstupenku na placenou akci hned po úspěšné registraci. TicketTreat platby nevybírá ani neověřuje; případnou platbu řešte přímo s pořadatelem."},
         {q:"Co když se akce zruší nebo chci vrátit peníze?",a:"Informace o změnách a vrácení peněz vám poskytne pořadatel či smluvní prodávající. Podpora TicketTreat řeší technické problémy platformy, nevrací ale platby zaslané přímo pořadateli."}
       ]},
       {title:"Podpora a soukromí",items:[
@@ -98,7 +96,6 @@ export const faqCopy:Record<LanguageCode,Copy>={
       {title:"Реєстрація та акаунт",items:[
         {q:"Як зареєструватися на подію?",a:"Відкрий сторінку події та обери реєстрацію. Безкоштовний квиток доступний після входу до акаунта або швидкої реєстрації з ім'ям, email та одноразовим кодом."},
         {q:"Що робити, якщо код підтвердження не надійшов?",a:"Перевір папку «Спам», правильність email і за можливості запитай новий код. Якщо листа немає, звернися до підтримки."},
-        {q:"Чи потрібен Telegram?",a:"Ні. Реєструватися та переглядати квитки можна на сайті. Telegram необов'язковий — за бажанням його можна прив'язати до свого акаунта."}
       ]},
       {title:"Квитки та вхід",items:[
         {q:"Де знайти мій квиток?",a:"Відкрий «Мої квитки» у тому самому акаунті чи з тією самою підтвердженою ідентифікацією, що під час реєстрації. Підтвердження також може прийти на email."},

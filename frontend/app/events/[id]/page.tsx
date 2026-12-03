@@ -52,15 +52,18 @@ function structuredEvent(event:TicketTreatEvent):Record<string,unknown>|null {
     url,
     location:eventPlace(event),
     ...(event.description?{description:event.description}:{}),
-    ...(event.organizer_profiles?.length?{organizer:event.organizer_profiles.map(p=>({"@type":"Organization",name:p.display_name,url:`${origin}/organizers/${p.slug}`}))}
-      :event.organizer_profile?{organizer:{"@type":"Organization",name:event.organizer_profile.display_name,
+    ...(event.organizer_profile?{organizer:{"@type":"Organization",name:event.organizer_profile.display_name,
       url:`${origin}/organizers/${event.organizer_profile.slug}`}}
       :event.organizer?{organizer:{"@type":"Organization",name:event.organizer}}:{}),
   };
   const image=seoImageUrl(event.image_url);
   if(image)result.image=image;
-  if(Number(event.price||0)===0)result.offers={
-    "@type":"Offer",url,price:"0",priceCurrency:event.currency||"CZK",
+  // Event offers describe the organizer's advertised ticket price; TicketTreat
+  // does not process payments. Include free and priced tickets alike.
+  const advertisedPrice=Number(event.price??0);
+  if(Number.isFinite(advertisedPrice)&&advertisedPrice>=0)result.offers={
+    "@type":"Offer",url,price:advertisedPrice,
+    priceCurrency:/^[A-Z]{3}$/.test(event.currency||"")?event.currency:"CZK",
     availability:event.spots_left===0?"https://schema.org/SoldOut":"https://schema.org/InStock",
   };
   return result;
@@ -78,6 +81,6 @@ export default async function EventPage({params,searchParams}:Props){
     {schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{
       __html:JSON.stringify(schema).replace(/</g,"\\u003c"),
     }}/>}
-    <EventDetailClient initialEvent={event}/>
+    <EventDetailClient key={event.id} initialEvent={event}/>
   </>;
 }

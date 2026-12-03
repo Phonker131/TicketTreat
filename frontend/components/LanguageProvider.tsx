@@ -25,31 +25,37 @@ const LanguageContext =
 const LANGUAGE_KEY = "tickettreat_interface_language";
 const LEGACY_LANGUAGE_KEY = "crowdly_interface_language";
 
+/* Only Czech and English are offered. Unsupported saved/Telegram/browser
+   preferences fall back to English; legacy locale URLs redirect server-side. */
+function offered(language: LanguageCode | null): LanguageCode | null {
+  return language === "en" || language === "cs" ? language : null;
+}
+
 function getInitialLanguage(): LanguageCode {
   if (typeof window === "undefined") {
-    return "ru";
+    return "en";
   }
 
   // A shareable language URL takes precedence over old localStorage choices.
-  const localeMatch=window.location.pathname.match(/^\/(cs|en|uk)(?:\/faq)?\/?$/);
+  const localeMatch=window.location.pathname.match(/^\/(cs|en)(?:\/faq)?\/?$/);
   if(localeMatch){
     const fromPath=normalizeLanguage(localeMatch[1]);
     if(fromPath)return fromPath;
   }
-  const queryLanguage = normalizeLanguage(
+  const queryLanguage = offered(normalizeLanguage(
     new URLSearchParams(
       window.location.search,
     ).get("lang"),
-  );
+  ));
 
   if (queryLanguage) {
     return queryLanguage;
   }
 
-  const stored = normalizeLanguage(
+  const stored = offered(normalizeLanguage(
     window.localStorage.getItem(LANGUAGE_KEY) ||
     window.localStorage.getItem(LEGACY_LANGUAGE_KEY),
-  );
+  ));
 
   if (stored) {
     window.localStorage.setItem(LANGUAGE_KEY, stored);
@@ -57,20 +63,20 @@ function getInitialLanguage(): LanguageCode {
     return stored;
   }
 
-  const telegramLanguage = normalizeLanguage(
+  const telegramLanguage = offered(normalizeLanguage(
     getTelegramWebApp()
       ?.initDataUnsafe
       ?.user
       ?.language_code,
-  );
+  ));
 
   if (telegramLanguage) {
     return telegramLanguage;
   }
 
   return (
-    normalizeLanguage(window.navigator.language) ||
-    "ru"
+    offered(normalizeLanguage(window.navigator.language)) ||
+    "en"
   );
 }
 
@@ -79,8 +85,7 @@ export function LanguageProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [language, setLanguageState] =
-    useState<LanguageCode>("ru");
+  const [language, setLanguageState] = useState<LanguageCode>("en");
 
   useEffect(() => {
     setLanguageState(getInitialLanguage());

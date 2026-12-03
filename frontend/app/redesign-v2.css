@@ -1,0 +1,885 @@
+/* =====================================================================================
+   Redesign v2 (17.11.2026): poster-first and quiet, after DICE and Superlocal.
+   The interface stays black, paper and grey; the organizers' posters bring the colour.
+   One sans for the interface, the condensed display face only for big headlines and dates.
+   ===================================================================================== */
+
+/* ---------- home: the ticket tear hero ---------- */
+html body .app-shell.tt-night-home{overflow-x:clip}
+html body .tt-night-hero.tt-tear{position:relative;display:block!important;height:210svh;min-height:0!important;padding:0!important;padding-inline:0!important;
+ margin:0 calc(50% - 50vw)!important;max-width:none!important;overflow:visible!important;background:none!important;box-shadow:none!important;border:0!important;align-content:normal!important;justify-content:normal!important}
+/* The animated full-viewport sheet is decorative. It overlaps the floating
+   header during the hero's sticky scroll; only the ticket and CTAs should
+   capture taps, otherwise the theme/menu controls can become unclickable. */
+html body .tt-tear-stage{position:sticky;top:0;height:100svh;overflow:hidden;display:grid;place-items:center;isolation:isolate;pointer-events:none}
+html body .tt-tear-stage :is(.tt-tear-ticket-wrap,.tt-tear-actions-wrap){pointer-events:auto}
+html body .tt-tear-bg{position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%}
+html body .tt-tear-bg[data-fallback]{background:radial-gradient(120% 70% at 50% 110%,#FC734D 0,#0B3A52 45%,#02070A 75%)}
+html[data-theme="light"] body .tt-tear-bg[data-fallback]{background:radial-gradient(120% 70% at 50% 110%,#FC734D 0,#7FC6EA 45%,#F0EBE1 75%)}
+
+/* the poster sheet that tears: paper on the night in dark theme, ink on paper in light theme */
+html body .tt-tear-half{position:absolute;inset:0;z-index:3;will-change:transform;transform-origin:50% 100%}
+html body .tt-tear-sheet-inner{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:var(--tp-fg);color:var(--tp-bg)}
+html body .tt-tear-line{margin:0;max-width:32ch;font:600 clamp(15px,1.5vw,19px)/1.35 var(--u);color:inherit;opacity:.82}
+html body .tt-tear-word{margin:0!important;font:900 clamp(104px,25vw,330px)/.8 var(--d)!important;letter-spacing:-.01em!important;text-transform:uppercase;color:inherit!important;text-shadow:.045em .045em 0 var(--tom)!important;white-space:nowrap}
+html body .tt-tear-perf{position:absolute;top:0;bottom:0;left:50%;border-left:3px dashed currentColor;opacity:.22;transform:translateX(-50%)}
+html body .tt-tear-notch{position:absolute;left:50%;width:46px;height:46px;border-radius:50%;background:var(--tp-bg);transform:translateX(-50%)}
+html body .tt-tear-notch.is-top{top:-23px}
+html body .tt-tear-notch.is-bottom{bottom:-23px}
+
+/* the ticket that rises from behind */
+html body .tt-tear-ticket-wrap{position:relative;z-index:1;width:min(92vw,640px);perspective:1200px}
+html body .tt-tk{transform-style:preserve-3d}
+html body .tt-tk-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 136px;overflow:hidden;border-radius:22px;background:var(--paper);color:var(--ink);text-decoration:none;
+ box-shadow:0 40px 90px -30px rgba(0,0,0,.75);
+ -webkit-mask:radial-gradient(circle 15px at calc(100% - 136px) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 15px at calc(100% - 136px) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;
+ mask:radial-gradient(circle 15px at calc(100% - 136px) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 15px at calc(100% - 136px) 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+html body .tt-tk-main{display:grid;align-content:center;gap:8px;min-width:0;padding:24px 22px 24px 26px;border-left:12px solid var(--yel)}
+html body .tt-tk-admit{font:700 12px/1 var(--m);letter-spacing:.14em;text-transform:uppercase;color:#4f575d}
+html body .tt-tk-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:900 clamp(34px,4.6vw,58px)/.9 var(--d);text-transform:uppercase;color:var(--ink)}
+html body .tt-tk-meta{font:500 14px/1.35 var(--u);color:#3b4349}
+html body .tt-tk-price{font:700 15px/1 var(--u);font-variant-numeric:tabular-nums}
+html body .tt-tk-stub{display:grid;place-items:center;align-content:center;gap:10px;padding:16px 12px;border-left:2px dashed rgba(2,7,10,.28)}
+html body .tt-tk-qr{width:96px!important;height:96px!important}
+html body .tt-tk-code{font:700 12px/1 var(--m);letter-spacing:.06em}
+html body .tt-tk-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%) 0 0/260% 100% no-repeat;mix-blend-mode:soft-light}
+html body .tt-tk-card:focus-visible{outline:3px solid var(--tp-fg);outline-offset:4px}
+@media (max-width:560px){
+ html body .tt-tk-card{grid-template-columns:minmax(0,1fr) 104px;
+  -webkit-mask:radial-gradient(circle 13px at calc(100% - 104px) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 13px at calc(100% - 104px) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;
+  mask:radial-gradient(circle 13px at calc(100% - 104px) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 13px at calc(100% - 104px) 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+ html body .tt-tk-main{padding:18px 14px 18px 18px;border-left-width:8px}
+ html body .tt-tk-title{font-size:30px}
+ html body .tt-tk-meta{font-size:13px}
+ html body .tt-tk-qr{width:76px!important;height:76px!important}
+}
+
+/* the two buttons appear once the ticket is up */
+html body .tt-tear-actions-wrap{position:absolute;left:16px;right:16px;bottom:clamp(110px,14svh,150px);z-index:2;display:flex;justify-content:center}
+html body .tt-tear-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+html body .tt-tear-actions .button{width:auto!important}
+html body .tt-tear .button-secondary{background:color-mix(in srgb,var(--tp-bg) 70%,transparent)!important}
+
+
+html body .tt-rail{list-style:none;display:grid;grid-auto-flow:column;grid-auto-columns:clamp(210px,64vw,280px);gap:14px;
+ margin:clamp(28px,4vw,48px) -16px 0;padding:0 16px 8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none}
+html body .tt-rail::-webkit-scrollbar{display:none}
+html body .tt-rail>li{scroll-snap-align:start;min-width:0}
+@media (min-width:1000px){
+ html body .tt-rail{grid-auto-columns:calc((100% - 4*18px)/5);gap:18px;margin-inline:0;padding-inline:0;scroll-padding-inline:0}
+}
+html body .tt-rail-card{display:grid;align-content:start;gap:4px;color:var(--tp-fg);text-decoration:none;-webkit-tap-highlight-color:transparent}
+html body .tt-rail-poster{display:block;aspect-ratio:4/5;border-radius:12px;overflow:hidden;background:var(--tp-surf);margin-bottom:8px}
+html body .tt-rail-poster>img,html body .tt-rail-poster>.tt-poster-art{display:block;width:100%;height:100%;object-fit:cover;filter:none!important;transition:transform .5s cubic-bezier(.32,.72,0,1)}
+html body .tt-rail-card:hover .tt-rail-poster>img{transform:scale(1.03)}
+html body .tt-rail-card:focus-visible{outline:3px solid var(--tp-fg);outline-offset:4px;border-radius:12px}
+html body .tt-rail-date{font:500 13px/1.3 var(--u);color:var(--tp-mute)}
+html body .tt-rail-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:700 17px/1.22 var(--u);color:var(--tp-fg)}
+html body .tt-rail-meta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:400 14px/1.35 var(--u);color:var(--tp-mute)}
+html body .tt-rail.is-loading .tt-rail-poster{animation:tt-pulse 1.4s ease-in-out infinite alternate}
+@keyframes tt-pulse{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){html body .tt-rail.is-loading .tt-rail-poster{animation:none}html body .tt-rail-poster>img{transition:none}}
+
+/* ---------- events section: quiet controls ---------- */
+html body .tt-night-events{padding-top:clamp(40px,6vw,80px)!important}
+html body .tt-night-events .section-heading h2{font:900 clamp(40px,7vw,72px)/.9 var(--d)!important;letter-spacing:0!important}
+html body .tt-night-events .tp-seg{background:transparent!important;box-shadow:0 0 0 1px var(--tp-line)!important}
+html body .tt-night-events .tp-seg .tp-seg-pill{background:var(--tp-fg)!important;box-shadow:none!important}
+html body .tt-night-events .tp-seg button{color:var(--tp-mute)!important;font-weight:600!important}
+html body .tt-night-events .tp-seg button[aria-pressed="true"]{color:var(--tp-bg)!important}
+html body .tt-night-events .tp-seg-count{background:var(--tp-surf2)!important;color:var(--tp-fg)!important}
+html body .tt-night-events .tp-seg button[aria-pressed="true"] .tp-seg-count{background:var(--tp-bg)!important;color:var(--tp-fg)!important}
+html body .tt-night-events .tp-mood{min-height:44px!important;padding:0 15px!important;border:0!important;border-radius:999px!important;background:transparent!important;
+ box-shadow:0 0 0 1px var(--tp-line)!important;color:var(--tp-fg)!important;font:500 14px/1 var(--u)!important}
+html body .tt-night-events .tp-mood svg{display:none!important}
+html body .tt-night-events .tp-mood[aria-pressed="true"]{background:var(--tp-fg)!important;color:var(--tp-bg)!important;box-shadow:none!important}
+@media (min-width:1000px){
+ html body .tt-night-events .tt-discovery-controls{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:16px;margin:20px 0 8px!important}
+ html body .tt-night-events .tp-seg{width:auto!important;min-width:360px}
+ html body .tt-night-events .tp-moods{display:flex!important;flex-wrap:wrap;gap:8px;justify-content:flex-end;-webkit-mask-image:none!important;mask-image:none!important}
+}
+
+/* ---------- the departure board ---------- */
+html body .tt-board{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--tp-line)}
+html body .tt-board-row{position:relative;display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--tp-line)}
+html body .tt-board-link{flex:1;min-width:0;display:grid;grid-template-columns:48px 60px minmax(0,1fr);grid-template-areas:"date thumb main" "date thumb side";
+ column-gap:14px;row-gap:6px;align-items:center;padding:14px 0;color:var(--tp-fg);text-decoration:none;-webkit-tap-highlight-color:transparent}
+html body .tt-board-link:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px;border-radius:12px}
+html body .tt-board-date{grid-area:date;display:grid;justify-items:center;align-content:center;line-height:1}
+html body .tt-board-date b{font:900 40px/.86 var(--d);color:var(--tp-fg)}
+html body .tt-board-date small{margin-top:4px;font:600 13px/1 var(--u);color:var(--tp-mute);text-transform:capitalize}
+html body .tt-board-thumb{grid-area:thumb;display:block;width:60px;aspect-ratio:4/5;border-radius:8px;overflow:hidden;background:var(--tp-surf)}
+html body .tt-board-thumb>img,html body .tt-board-thumb>.tt-poster-art{display:block;width:100%;height:100%;object-fit:cover;filter:none!important}
+html body .tt-board-main{grid-area:main;display:grid;gap:3px;min-width:0;align-self:end}
+html body .tt-board-main strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:700 16px/1.25 var(--u)}
+html body .tt-board-main span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:400 14px/1.35 var(--u);color:var(--tp-mute)}
+html body .tt-board-side{grid-area:side;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;align-self:start}
+html body .tt-board-price{font:700 14px/1.2 var(--u);font-variant-numeric:tabular-nums}
+html body .tt-board-status{font:500 13px/1.2 var(--u);color:var(--tp-mute)}
+html body .tt-board-status.is-few{color:var(--tp-fg);font-weight:700}
+html body .tt-board-status.is-sold{color:var(--tp-fg);text-decoration:line-through}
+html body .tt-board-save{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--tp-mute);cursor:pointer}
+html body .tt-board-save:hover{color:var(--tp-fg)}
+html body .tt-board-save[aria-pressed="true"]{color:var(--yel)}
+html body .tt-board-save:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px}
+@media (min-width:760px){
+ html body .tt-board-link{grid-template-columns:72px 72px minmax(0,1fr) auto;grid-template-areas:"date thumb main side";column-gap:20px;padding:16px 8px;border-radius:14px;transition:background-color .2s}
+ html body .tt-board-link:hover{background:var(--tp-surf)}
+ html body .tt-board-date b{font-size:52px}
+ html body .tt-board-thumb{width:72px}
+ html body .tt-board-main{align-self:center}
+ html body .tt-board-main strong{font-size:18px}
+ html body .tt-board-side{flex-direction:column;align-items:flex-end;align-self:center;text-align:right}
+ html body .tt-board-price{font-size:16px}
+}
+
+/* ---------- event page ---------- */
+html body main.ev2 .event-hero{display:block!important;margin:0 0 18px!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+html body main.ev2 .ev2-media{max-width:min(100%,300px);margin:0 auto 22px}
+html body main.ev2 .event-image{display:block;width:100%!important;max-width:none!important;height:auto!important;aspect-ratio:4/5;object-fit:cover;
+ border:0!important;border-radius:14px!important;box-shadow:none!important;transform:none!important;filter:none!important;margin:0!important}
+html body main.ev2 .event-hero-copy{display:block!important;padding:0!important}
+html body main.ev2 .ev2-date{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+html body main.ev2 .ev2-date b{font:900 64px/.8 var(--d);color:var(--tp-fg)}
+html body main.ev2 .ev2-date span{display:grid;gap:4px}
+html body main.ev2 .ev2-date strong{font:900 26px/.9 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+html body main.ev2 .ev2-date small{font:500 14px/1.2 var(--u);color:var(--tp-mute);text-transform:capitalize}
+html body main.ev2 .event-badges:empty{display:none}
+html body main.ev2 .event-hero h1{margin:0!important;font:900 clamp(42px,11vw,64px)/.9 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)!important;overflow-wrap:break-word}
+html body main.ev2 .ev2-where{margin:10px 0 0;font:500 15px/1.4 var(--u);color:var(--tp-mute)}
+html body main.ev2 .tp-ecard-tags{margin:14px 0 0!important}
+
+/* booking: price, one button, the payment note in small type */
+html body main.ev2 .ev2-book{position:static!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 16px;margin:0 0 16px!important;
+ padding:16px 18px!important;border:0!important;border-radius:18px!important;background:var(--tp-surf)!important;box-shadow:0 0 0 1px var(--tp-line)!important;backdrop-filter:none!important}
+html body main.ev2 .ev2-book-price strong{display:block;font:700 22px/1.1 var(--u);color:var(--tp-fg);font-variant-numeric:tabular-nums}
+html body main.ev2 .ev2-book-price span{display:block;margin-top:4px;font:500 13px/1.2 var(--u);color:var(--tp-mute)}
+html body main.ev2 .ev2-book .button{min-width:170px;justify-content:center}
+html body main.ev2 .ev2-book-note{grid-column:1 / -1;margin:0!important;font:400 13px/1.45 var(--u)!important;color:var(--tp-mute)!important;max-width:none!important}
+
+/* facts: one quiet list */
+html body main.ev2 .detail-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;margin:0 0 28px!important;padding:2px 18px!important;
+ border-radius:18px!important;background:var(--tp-surf)!important;box-shadow:0 0 0 1px var(--tp-line)!important}
+html body main.ev2 .detail-item{display:flex!important;flex-direction:row!important;align-items:baseline!important;justify-content:space-between!important;gap:16px!important;min-height:0!important;
+ padding:12px 0!important;border:0!important;border-bottom:1px solid var(--tp-line)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+html body main.ev2 .detail-item:last-child{border-bottom:0!important}
+html body main.ev2 .detail-item span{flex:none;font:500 14px/1.3 var(--u)!important;letter-spacing:0!important;text-transform:none!important;color:var(--tp-mute)!important}
+html body main.ev2 .detail-item strong{font:600 15px/1.35 var(--u)!important;text-align:right;color:var(--tp-fg)!important}
+html body main.ev2 .detail-item .tt-organizer-link{min-height:0!important}
+
+/* text sections: plain sans headings, readable body */
+html body main.ev2 .ev2-about{margin:0 0 28px}
+html body main.ev2 :is(.ev2-about h2,.panel>h2,details>summary,.tt-chat-inline-head h2){margin:0 0 12px!important;font:700 20px/1.25 var(--u)!important;text-transform:none!important;letter-spacing:0!important;color:var(--tp-fg)!important}
+html body main.ev2 .event-description{margin:0!important;max-width:68ch!important;font:400 16px/1.65 var(--u)!important;color:var(--tp-fg)!important}
+html body main.ev2 .panel{margin:0 0 20px!important;padding:18px!important;border-radius:18px!important;box-shadow:0 0 0 1px var(--tp-line)!important}
+
+/* phone: a booking bar at the bottom instead of the tab bar */
+html body main.ev2 .ev2-bar{display:none}
+@media (max-width:999px){
+ /* Reserve space after the footer, including taller translated or zoomed bars. */
+ html body:has(main.ev2 .ev2-bar){padding-bottom:calc(var(--event-booking-bar-height, 104px) + max(10px, env(safe-area-inset-bottom)) + 16px)!important}
+ html body main.ev2 .ev2-book .button{display:none!important}
+ html body main.ev2 .ev2-book{grid-template-columns:minmax(0,1fr)}
+ html body main.ev2 .ev2-bar{position:fixed;z-index:95;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 10px 10px 18px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1px var(--tp-line),0 18px 40px -14px rgba(2,7,10,.55)}
+ html body main.ev2 .ev2-bar strong{display:block;font:700 18px/1.1 var(--u);color:var(--tp-fg);font-variant-numeric:tabular-nums}
+ html body main.ev2 .ev2-bar small{display:block;margin-top:3px;font:500 12px/1.2 var(--u);color:var(--tp-mute)}
+ html body main.ev2 .ev2-bar .button{flex:none;min-width:150px;justify-content:center}
+}
+@media (max-width:480px){
+ html body main.ev2 .ev2-bar>span{min-width:0}
+ html body main.ev2 .ev2-bar strong{overflow-wrap:anywhere}
+ html body main.ev2 .ev2-bar .button{min-width:0;flex:0 1 auto;text-align:center;white-space:normal;line-height:1.2}
+}
+
+/* desktop: the poster stays on the left while the details scroll on the right */
+@media (min-width:1000px){
+ html body main.ev2{display:grid!important;grid-template-columns:minmax(0,440px) minmax(0,1fr);column-gap:clamp(40px,5vw,80px);row-gap:0;align-items:start;padding-top:24px!important}
+ html body main.ev2>*{grid-column:2;min-width:0}
+ html body main.ev2>.back-link{grid-column:1 / -1;margin:0 0 20px!important}
+ html body main.ev2>.event-hero{display:contents!important}
+ html body main.ev2 .ev2-media{grid-column:1;grid-row:2 / span 40;position:relative;align-self:stretch;max-width:440px;margin:0}
+ /* the column stretches over the details; the poster sticks inside it, so it stops where the details end */
+ html body main.ev2 .ev2-media>:is(.event-image,button){position:sticky!important;top:96px}
+ html body main.ev2 .event-hero-copy{grid-column:2;margin:0 0 26px!important}
+ html body main.ev2 .ev2-date b{font-size:96px}
+ html body main.ev2 .ev2-date strong{font-size:34px}
+ html body main.ev2 .event-hero h1{font-size:clamp(56px,5vw,88px)!important}
+ html body main.ev2>.tp-faq{grid-column:1 / -1;margin-top:40px}
+}
+
+/* ---------- organizer page: the same board, plain sans heading inside the profile card ---------- */
+html body .tt-organizer-description h2{margin:0 0 10px!important;font:700 20px/1.25 var(--u)!important;text-transform:none!important;letter-spacing:0!important}
+html body .tt-organizer-section>h2{margin:0 0 8px!important;font:900 clamp(36px,6vw,56px)/.92 var(--d)!important;text-transform:uppercase}
+
+/* ---------- sign in: the form on the left, the night picture on the right (desktop) ---------- */
+html body .tt-login-art{display:none}
+@media (min-width:960px){
+ html body .app-shell main.page.auth-container:has(> .tt-login-art){display:grid!important;grid-template-columns:minmax(0,460px) minmax(0,1fr);column-gap:clamp(40px,5vw,72px);align-items:start;max-width:var(--maxw,1240px)!important;margin-inline:auto!important}
+ html body .app-shell main.page.auth-container:has(> .tt-login-art)>*{grid-column:1;min-width:0}
+ html body .app-shell main.page.auth-container>.tt-login-art{grid-column:2;grid-row:1 / span 40;position:sticky;top:96px;display:block;height:min(660px,calc(100svh - 128px));min-height:520px;border-radius:28px;overflow:hidden;isolation:isolate;box-shadow:0 0 0 1px var(--tp-line)}
+}
+html body .tt-login-wave{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0}
+html body .tt-login-wave[data-fallback]{background:radial-gradient(120% 70% at 50% 110%,#FC734D 0,#0B3A52 45%,#02070A 75%)}
+/* the art is a column: a small copy of the profile in the middle, the line at the bottom */
+@media (min-width:960px){
+ html body .app-shell main.page.auth-container>.tt-login-art{display:flex;flex-direction:column;gap:18px;padding:clamp(22px,2.6vw,34px);box-sizing:border-box}
+}
+html body .tt-lp{position:relative;z-index:2;align-self:center;width:min(100%,410px);margin:auto 0;display:grid;gap:8px;padding:16px 16px 18px;border-radius:24px;box-sizing:border-box;
+ background:color-mix(in srgb,var(--tp-surf) 84%,transparent);border:1px solid var(--tp-line);box-shadow:0 40px 80px -36px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--tp-fg)}
+html body .tt-lp-label{margin:0 0 4px;font:600 12px/1 var(--m);letter-spacing:.06em;text-transform:uppercase;color:var(--tp-mute)}
+html body .tt-lp-user{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--tp-line)}
+html body .tt-lp-user b{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--tom);color:var(--ink);font:800 17px/1 var(--u)}
+html body .tt-lp-user div{display:grid;gap:3px;min-width:0}
+html body .tt-lp-user strong{font:700 17px/1.1 var(--u)}
+html body .tt-lp-user small{font:500 12px/1 var(--u);color:var(--tp-mute)}
+html body .tt-lp-user em{margin-left:auto;padding:6px 10px;border-radius:999px;background:var(--tp-surf2);font:700 12px/1 var(--u);font-style:normal;white-space:nowrap}
+html body .tt-lp-h{margin:6px 0 0;font:900 20px/1 var(--d);text-transform:uppercase}
+html body .tt-lp-ticket{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:16px;border:1px solid var(--tp-line);background:var(--tp-bg)}
+html body .tt-lp-thumb{flex:none;width:40px;aspect-ratio:4/5;border-radius:8px;overflow:hidden;background:var(--tp-surf2)}
+html body .tt-lp-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+html body .tt-lp-ticket>div{display:grid;gap:4px;min-width:0;flex:1}
+html body .tt-lp-ticket strong{font:700 15px/1.15 var(--u);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .tt-lp-ticket small{font:500 12px/1.2 var(--u);color:var(--tp-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .tt-lp-qr{flex:none;display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border-radius:999px;border:1px solid var(--tp-line);font:700 12px/1 var(--u)}
+html body .tt-lp-level{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:16px;border:1px solid var(--tp-line)}
+html body .tt-lp-level>div{display:grid;gap:4px;min-width:0}
+html body .tt-lp-level strong{font:900 22px/.95 var(--d);text-transform:uppercase}
+html body .tt-lp-level small{font:500 12px/1.25 var(--u);color:var(--tp-mute)}
+html body .tt-lp-track{flex:none;position:relative;display:flex;gap:14px;align-items:center}
+html body .tt-lp-track::before{content:"";position:absolute;left:5px;right:5px;top:50%;height:2px;margin-top:-1px;background:linear-gradient(90deg,var(--tom) 0 45%,var(--tp-line) 45%)}
+html body .tt-lp-track i{position:relative;width:12px;height:12px;border-radius:50%;border:2px solid var(--tp-line);background:var(--tp-surf);box-sizing:border-box}
+html body .tt-lp-track i.on{border-color:var(--tom);background:var(--tom)}
+html body .tt-login-art-copy{position:relative;z-index:2;color:var(--tp-fg)}
+html body .tt-login-art-copy p{margin:0 0 8px;font:900 clamp(30px,2.8vw,44px)/.92 var(--d);text-transform:uppercase}
+html body .tt-login-art-copy span{display:block;max-width:44ch;font:400 15px/1.5 var(--u);color:var(--tp-mute)}
+@media (min-width:960px) and (max-height:720px){
+ html body .tt-lp{gap:6px;padding:12px 14px 14px}
+ html body .tt-lp-label{display:none}
+ html body .tt-lp-ticket{padding:6px 10px 6px 6px}
+ html body .tt-lp-thumb{width:34px}
+ html body .tt-login-art-copy p{font-size:clamp(28px,2.4vw,38px)}
+ html body .tt-login-art-copy span{font-size:14px}
+}
+
+/* =====================================================================================
+   ORGANIZER DASHBOARD (after DashSpace): sidebar, stat cards with icons, a registrations
+   chart and the events as table rows with posters. In the site's own colours.
+   ===================================================================================== */
+html body .app-shell:has(.tt-dash){--ad-bg:var(--tp-surf);--ad-fg:var(--tp-fg);--ad-line:var(--tp-line);--ad-shade:var(--tp-surf2)}
+html body main.page.tt-dash-page{max-width:1400px!important}
+html body .tt-dash{display:block}
+html body .tt-dash-icon{flex:none;width:20px;height:20px}
+@media (min-width:1000px){
+ html body .tt-dash{display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px;align-items:start}
+ html body .tt-dash-side{position:sticky;top:96px;padding:12px;border-radius:20px;background:var(--tp-surf);box-shadow:0 0 0 1px var(--tp-line)}
+ html body .tt-dash-side .tp-admin-nav{display:grid!important;gap:2px;margin:0!important;padding:0!important}
+ html body .tt-dash-side .tp-admin-nav a{display:flex!important;width:100%;min-height:42px!important;padding:0 12px!important;gap:12px;border:0!important;border-radius:12px!important;background:transparent!important;color:var(--tp-mute)!important;font:600 14px/1.2 var(--u)!important;white-space:normal}
+ html body .tt-dash-side .tp-admin-nav a:hover{background:var(--tp-surf2)!important;color:var(--tp-fg)!important}
+ html body .tt-dash-side .tp-admin-nav a[aria-current="page"]{background:var(--tp-surf2)!important;color:var(--tp-fg)!important;box-shadow:inset 3px 0 0 var(--tom)}
+ html body .tt-dash-side .tp-admin-nav a[aria-current="page"] .tt-dash-icon{color:var(--tom)}
+ html body .tt-dash-side .tp-admin-nav .tp-badge{margin-left:auto}
+}
+@media (max-width:999px){
+ html body .tt-dash-side .tp-admin-nav a{gap:8px}
+ html body .tt-dash-side .tp-admin-nav a[aria-current="page"]{background:var(--tp-fg)!important;color:var(--tp-bg)!important;border-color:var(--tp-fg)!important}
+}
+
+/* top: title on the left, the two actions on the right */
+html body .tt-dash-main .tp-admin-top{align-items:center!important;margin:0 0 20px!important}
+html body .tt-dash-main .tp-admin-top h1{margin:8px 0 6px!important;font-size:clamp(36px,4vw,56px)!important}
+
+/* stat cards */
+html body .tt-dash-main .tp-admin-summary{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important;margin:0 0 16px!important}
+@media (max-width:999px){html body .tt-dash-main .tp-admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}}
+html body .tt-dash-main .tp-admin-summary>div{position:relative;display:grid!important;grid-template-columns:auto;align-content:start;gap:6px!important;padding:18px!important;border:0!important;border-radius:18px!important;background:var(--tp-surf)!important;box-shadow:0 0 0 1px var(--tp-line)!important}
+html body .tt-dash-main .tp-admin-summary .tt-dash-icon{width:40px;height:40px;padding:9px;margin-bottom:10px;border-radius:12px;background:var(--tp-surf2);color:var(--tp-fg);box-sizing:border-box}
+html body .tt-dash-main .tp-admin-summary strong{font:700 30px/1.05 var(--u)!important;letter-spacing:-.01em!important;font-variant-numeric:tabular-nums;color:var(--tp-fg)!important}
+html body .tt-dash-main .tp-admin-summary .is-next strong{font-size:18px!important;line-height:1.2!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html body .tt-dash-main .tp-admin-summary span{font:500 13px/1.35 var(--u)!important;color:var(--tp-mute)!important;opacity:1!important}
+
+/* registrations chart */
+html body .tt-dash-chart{margin:0 0 16px;padding:18px 18px 14px;border-radius:18px;background:var(--tp-surf);box-shadow:0 0 0 1px var(--tp-line)}
+html body .tt-dash-chart h2{margin:0 0 14px!important;font:700 17px/1.3 var(--u)!important;text-transform:none!important;letter-spacing:0!important;color:var(--tp-fg)}
+html body .tt-dash-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);gap:12px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+html body .tt-dash-bar{display:grid;grid-template-rows:auto 160px auto;gap:6px;min-width:0;color:var(--tp-fg);text-decoration:none}
+html body .tt-dash-bar b{font:700 13px/1 var(--u);font-variant-numeric:tabular-nums;text-align:center}
+html body .tt-dash-bar-track{position:relative;display:block;border-radius:10px;background:var(--tp-surf2);overflow:hidden}
+html body .tt-dash-bar-track i{position:absolute;left:0;right:0;bottom:0;border-radius:10px;background:var(--tom);transition:height .6s cubic-bezier(.32,.72,0,1)}
+html body .tt-dash-bar:hover .tt-dash-bar-track i{background:var(--yel)}
+html body .tt-dash-bar small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 12px/1.2 var(--u);color:var(--tp-mute);text-align:center}
+@media (max-width:999px){html body .tt-dash-bar{grid-template-rows:auto 120px auto}}
+
+/* events as table rows with posters */
+html body .tt-dash-main .tp-admin-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;border-radius:18px;background:var(--tp-surf);box-shadow:0 0 0 1px var(--tp-line);overflow:hidden}
+html body .tt-dash-main .tp-admin-card{display:grid!important;grid-template-columns:56px 48px minmax(0,1fr);grid-template-areas:"date thumb title" "date thumb meta" "date thumb status" "date thumb guests";
+ column-gap:14px;row-gap:4px;align-items:center;min-height:0!important;padding:14px 16px!important;border:0!important;border-bottom:1px solid var(--tp-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--tp-fg)!important}
+html body .tt-dash-main .tp-admin-card:last-child{border-bottom:0!important}
+html body .tt-dash-main .tp-admin-card:hover{background:var(--tp-surf2)!important;transform:none!important}
+html body .tt-dash-main .tp-admin-card .tp-ecard-date{grid-area:date;position:static!important;display:grid;justify-items:center;align-content:center;width:56px;height:60px;padding:0!important;border-radius:12px!important;background:var(--tp-surf2)!important;box-shadow:none!important;color:var(--tp-fg)!important}
+html body .tt-dash-main .tp-admin-card .tp-ecard-date strong{font:900 26px/.9 var(--d)!important}
+html body .tt-dash-main .tp-admin-card .tp-ecard-date span{font:600 12px/1 var(--u)!important;color:var(--tp-mute)!important}
+html body .tt-dash-thumb{grid-area:thumb;display:block;width:48px;aspect-ratio:4/5;border-radius:8px;overflow:hidden;background:var(--tp-surf2)}
+html body .tt-dash-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+html body .tt-dash-main .tp-admin-card h3{grid-area:title;margin:0!important;font:700 16px/1.25 var(--u)!important;text-transform:none!important;letter-spacing:0!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html body .tt-dash-main .tp-admin-card>p{grid-area:meta;margin:0!important;font:400 13px/1.35 var(--u)!important;color:var(--tp-mute)!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html body .tt-dash-main .tp-admin-card .tp-status{grid-area:status;justify-self:start}
+html body .tt-dash-main .tp-admin-card .tp-admin-guests{grid-area:guests;display:grid;gap:6px;margin:0!important}
+@media (min-width:1000px){
+ html body .tt-dash-main .tp-admin-card{grid-template-columns:60px 52px minmax(0,1fr) 150px 180px;grid-template-areas:"date thumb title status guests" "date thumb meta status guests";padding:14px 20px!important}
+ html body .tt-dash-main .tp-admin-card .tp-status{align-self:center}
+}
+@media (max-width:999px){
+ html body .tt-dash-main .tp-admin-summary>div{padding:14px!important}
+ html body .tt-dash-main .tp-admin-summary .tt-dash-icon{width:34px;height:34px;padding:7px;margin-bottom:6px;border-radius:10px}
+ html body .tt-dash-main .tp-admin-summary strong{font-size:24px!important}
+}
+
+/* both halves of the torn sheet must be identical: the h1 copy must not pick up the old hero headline rules */
+html body .tt-night-hero.tt-tear :is(h1,p).tt-tear-word{display:block!important;max-width:none!important;width:auto!important;margin:0!important;font:900 clamp(104px,25vw,330px)/.8 var(--d)!important;font-stretch:normal!important;letter-spacing:-.01em!important;text-transform:uppercase!important;color:inherit!important;text-shadow:.045em .045em 0 var(--tom)!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important}
+html body .tt-night-hero.tt-tear p.tt-tear-line{display:block!important;margin:0!important;max-width:32ch!important;font:600 clamp(15px,1.5vw,19px)/1.35 var(--u)!important;color:inherit!important;opacity:.82;text-align:center!important}
+
+/* =====================================================================================
+   The hero ticket v3: a tall boarding-pass style ticket, bright gradient front in the brand
+   blue and coral, a paper back with the QR and a scanner line. Turns over in 3D.
+   ===================================================================================== */
+html body .tt-tear-ticket-wrap{width:auto!important;perspective:1400px}
+html body .tt-tk3{position:relative;width:clamp(230px,min(62vw,31svh),320px);aspect-ratio:9/16;transform-style:preserve-3d;will-change:transform}
+html body .tt-tk3-face{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;-webkit-backface-visibility:hidden;backface-visibility:hidden;
+ box-shadow:0 40px 90px -30px rgba(0,0,0,.75);
+ -webkit-mask:radial-gradient(circle 13px at 0 74%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 13px at 100% 74%,#0000 97%,#000) right/51% 100% no-repeat;
+ mask:radial-gradient(circle 13px at 0 74%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 13px at 100% 74%,#0000 97%,#000) right/51% 100% no-repeat}
+
+/* front */
+html body .tt-tk3-face.is-front{padding:18px 18px 0;color:var(--ink);
+ background:radial-gradient(90% 60% at 100% 0%,rgba(255,255,255,.35) 0,transparent 60%),linear-gradient(162deg,#0297DE 0%,#53B3EA 24%,#C9A6C9 50%,#F7967A 74%,#FC734D 100%)}
+html body .tt-tk3-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+html body .tt-tk3-brand{display:inline-block;padding:6px 9px 5px;background:var(--ink);color:var(--paper);font:900 19px/1 var(--d);letter-spacing:.02em;text-transform:uppercase}
+html body .tt-tk3-vbar{display:flex;gap:4px;align-items:stretch;height:96px;padding:6px;background:var(--paper)}
+html body .tt-tk3-vbar i{width:30px;background:repeating-linear-gradient(0deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 12px,var(--ink) 12px 13px,transparent 13px 16px)}
+html body .tt-tk3-vbar small{writing-mode:vertical-rl;font:700 10px/1 var(--m);letter-spacing:.08em;color:var(--ink)}
+html body .tt-tk3-no{margin-top:auto;font:700 12px/1 var(--m);letter-spacing:.08em}
+html body .tt-tk3-title{margin-top:6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:900 clamp(34px,4.4svh,46px)/.86 var(--d);text-transform:uppercase;letter-spacing:-.005em}
+html body .tt-tk3-rule{display:flex;justify-content:flex-end;margin-top:8px;padding-top:4px;border-top:2px solid var(--ink)}
+html body .tt-tk3-rule b{font:700 11px/1 var(--m)}
+html body .tt-tk3-sub{margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:900 22px/1 var(--d);text-transform:uppercase}
+html body .tt-tk3-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:12px 0 0}
+html body .tt-tk3-fields div{min-width:0}
+html body .tt-tk3-fields dt{font:700 12px/1.1 var(--u)}
+html body .tt-tk3-fields dd{margin:2px 0 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 12px/1.2 var(--u);color:rgba(2,7,10,.72)}
+html body .tt-tk3-perf{height:0;margin:14px -18px 0;border-top:2px dashed rgba(2,7,10,.35)}
+html body .tt-tk3-hbar{display:block;height:15%;margin:12px -18px 0;background:var(--paper) repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 12px,var(--ink) 12px 13px,transparent 13px 17px) 18px 12px/calc(100% - 36px) calc(100% - 24px) no-repeat}
+
+/* back */
+html body .tt-tk3-face.is-back{transform:rotateY(180deg);align-items:center;justify-content:center;gap:12px;padding:20px;background:var(--paper);color:var(--ink);text-align:center}
+html body .tt-tk3-face.is-back .tt-tk3-brand{position:absolute;top:18px;left:18px}
+html body .tt-tk3-qr{position:relative;width:78%;aspect-ratio:1;padding:10px;border-radius:16px;background:#fff;box-shadow:0 0 0 2px var(--ink);overflow:hidden}
+html body .tt-tk3-qrsvg{display:block;width:100%!important;height:100%!important}
+html body .tt-tk3-scan{position:absolute;left:6px;right:6px;top:8%;height:3px;border-radius:3px;background:var(--yel);box-shadow:0 0 14px 4px color-mix(in srgb,var(--yel) 60%,transparent);animation:tt-scan 2.4s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes tt-scan{from{top:8%}to{top:90%}}
+html body .tt-tk3-code{font:900 30px/1 var(--d);letter-spacing:.04em}
+html body .tt-tk3-show{font:500 13px/1.35 var(--u);color:#3b4349;max-width:24ch}
+html body .tt-tk3-open{position:relative;z-index:3;font:700 13px/1 var(--u);color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+/* the whole ticket turns on a tap; the link on the back stays clickable above this layer */
+html body .tt-tk3-turn{position:absolute;inset:0;z-index:2;border:0;border-radius:22px;background:transparent;cursor:pointer}
+html body .tt-tk3-turn:focus-visible{outline:3px solid var(--tp-fg);outline-offset:4px}
+html body .tt-tk3 .tt-tk-shine{z-index:1}
+@media (prefers-reduced-motion:reduce){html body .tt-tk3-scan{animation:none;top:48%}}
+html body .tt-tk3-open{position:absolute!important;bottom:18px;left:0;right:0;text-align:center}
+html body .tt-tk3-face.is-back{padding-bottom:48px}
+html body .tt-tk3-turn[aria-pressed="true"]{bottom:52px}
+html body main section.tt-v12-screen.tt-night-events{padding-bottom:0!important}
+
+/* ---------- hero ticket, layout pass: the ticket and the buttons sit in one column, never on top of each other ---------- */
+html body .tt-tear:not(.is-still) .tt-tear-stage{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,2.4svh,26px);padding:78px 16px 28px;box-sizing:border-box}
+@media (max-width:760px){html body .tt-tear:not(.is-still) .tt-tear-stage{padding:72px 16px 108px}}
+html body .tt-tear-actions-wrap{position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;z-index:2}
+/* the ticket takes its height from the screen, so it always fits with the buttons under it */
+html body .tt-tk3{height:clamp(320px,calc(100svh - 236px),580px)!important;width:auto!important;aspect-ratio:9/16;container-type:size}
+@media (max-width:760px){html body .tt-tk3{height:clamp(300px,calc(100svh - 300px),540px)!important}}
+/* everything inside scales with the ticket */
+html body .tt-tk3-face.is-front{padding:4.2cqh 4.2cqh 0}
+html body .tt-tk3-brand{font-size:clamp(13px,4cqh,20px);padding:1.3cqh 1.8cqh 1.1cqh}
+html body .tt-tk3-vbar{height:18cqh;padding:1.2cqh}
+html body .tt-tk3-vbar i{width:6cqh}
+html body .tt-tk3-title{font-size:clamp(24px,8.2cqh,48px);-webkit-line-clamp:2}
+html body .tt-tk3-sub{font-size:clamp(14px,4.4cqh,24px)}
+html body .tt-tk3-no,html body .tt-tk3-rule b{font-size:clamp(10px,2.3cqh,12px)}
+html body .tt-tk3-fields{margin-top:2.4cqh;gap:1.2cqh 2.4cqh}
+html body .tt-tk3-fields dt,html body .tt-tk3-fields dd{font-size:clamp(11px,2.5cqh,13px)}
+html body .tt-tk3-perf{margin:2.6cqh -4.2cqh 0}
+html body .tt-tk3-hbar{height:14cqh;margin:2.4cqh -4.2cqh 0}
+html body .tt-tk3-face.is-back{gap:2.2cqh;padding:9cqh 4cqh 10cqh}
+html body .tt-tk3-face.is-back .tt-tk3-brand{top:4cqh;left:4cqh}
+html body .tt-tk3-qr{width:min(78%,52cqh)}
+html body .tt-tk3-code{font-size:clamp(20px,6cqh,32px)}
+html body .tt-tk3-show{font-size:clamp(12px,2.6cqh,14px)}
+html body .tt-tk3-open{bottom:3.6cqh}
+html body .tt-tk3-turn[aria-pressed="true"]{bottom:9cqh}
+
+/* =====================================================================================
+   Feed as one block: the event cards in a single row that scrolls sideways,
+   every card whole (poster 4:5, info, footer) and the footers lined up.
+   ===================================================================================== */
+html body .tt-night-events .event-grid.tt-feed-row{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:clamp(236px,72vw,290px);
+ gap:16px!important;margin:16px -16px 0!important;padding:4px 16px 14px!important;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;align-items:stretch!important}
+html body .tt-night-events .event-grid.tt-feed-row::-webkit-scrollbar{display:none}
+html body .tt-night-events .event-grid.tt-feed-row>*{scroll-snap-align:start;min-width:0}
+@media (min-width:1000px){
+ html body .tt-night-events .event-grid.tt-feed-row{grid-auto-columns:calc((100% - 3*20px)/4);gap:20px!important;margin:18px 0 0!important;padding:4px 0 14px!important;scroll-padding-inline:0;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+}
+/* the card: the poster in its own format, then the facts, the footer pinned to the bottom */
+html body .tt-feed-row .event-card.tp-ecard{display:flex!important;flex-direction:column;height:100%}
+html body .tt-feed-row .tp-ecard-media{aspect-ratio:4/5!important;height:auto!important}
+html body .tt-feed-row .tp-ecard-body{display:flex!important;flex-direction:column;flex:1;gap:6px!important;padding:14px 16px 16px!important}
+html body .tt-feed-row .tp-ecard-when{margin:0!important;font:600 13px/1.3 var(--u)!important;letter-spacing:0!important;text-transform:none!important;color:var(--ec-mute)!important}
+html body .tt-feed-row .tp-ecard-title{min-height:0!important;margin:0!important;font-size:clamp(24px,2.1vw,30px)!important;line-height:.95!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html body .tt-feed-row .tp-ecard-place{margin:0!important;font-size:14px!important}
+html body .tt-feed-row .tp-ecard-tags{margin:2px 0 0!important;gap:6px!important}
+html body .tt-feed-row .tp-ecard-tags li{padding:5px 10px!important;font-size:12px!important}
+html body .tt-feed-row .tp-ecard-foot{margin-top:auto!important;padding-top:12px!important;display:flex!important;align-items:center;justify-content:space-between;gap:10px}
+html body .tt-feed-row .tp-ecard-foot>*{min-height:40px!important;height:40px;display:inline-flex!important;align-items:center;margin:0!important}
+html body .tt-feed-row .tp-ecard-foot .status{padding:0 12px!important;border-radius:999px!important;font:600 13px/1 var(--u)!important}
+html body .tt-feed-row .tp-ecard-foot .button{padding:0 18px!important;font-size:14px!important}
+@media (hover:hover){html body .tt-feed-row .event-card.tp-ecard:hover{transform:none!important}}
+
+/* =====================================================================================
+   Swipe card: the picture box always has the poster's own format (4:5), so the poster
+   fills it with no empty strip; the card size follows the screen height.
+   ===================================================================================== */
+html body .tt-night-events .tp-deck-img{height:auto!important;max-height:none!important;aspect-ratio:4/5!important}
+html body .tt-night-events .tp-deck-img>img{width:100%!important;height:100%!important;object-fit:cover!important;object-position:center!important}
+@media (min-width:1000px){
+ html body .tt-night-events .tp-deck-stage,html body .tt-night-events:has(.tp-deck) .tp-deck-stage{width:clamp(260px,calc((100svh - 330px)*.8 + 20px),380px)!important}
+}
+
+/* feed row on phones: the full card, not the old compact row (poster 118px on the left) */
+@media (max-width:640px){
+ html body .app-shell .tt-feed-row .event-card.tp-ecard{display:flex!important;flex-direction:column;padding:0!important;gap:0!important;border-radius:22px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-media{width:100%!important;border-radius:0!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-body{padding:12px 14px 14px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-when{font-size:13px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-title{font-size:26px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-date strong{font-size:22px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-date span{font-size:12px!important}
+ html body .app-shell .tt-feed-row .event-card.tp-ecard .tp-ecard-price{font-size:13px!important;padding:7px 10px!important}
+}
+/* the date tile, organizer and languages stay visible in the feed row */
+html body .tt-night-home .tt-feed-row .event-card.tp-ecard .tp-ecard-media .tp-ecard-date{display:grid!important}
+html body .tt-night-home .tt-feed-row .tt-event-organizer-link{display:inline!important;min-height:0!important;margin:0!important;font-size:inherit!important;color:var(--ec-fg)!important;text-decoration:none!important;font-weight:700!important}
+/* the whole card fits the screen: the column width follows the screen height on short screens */
+html body .tt-night-events .event-grid.tt-feed-row{grid-auto-columns:min(clamp(236px,72vw,290px),calc((100svh - 330px)*.8))}
+@media (min-width:1000px){
+ /* Reserve space for the heading, filters, card details and the "show more" control.
+    The old 230px minimum made the cards taller than a 600px laptop viewport. */
+ html body .tt-night-events .event-grid.tt-feed-row{grid-auto-columns:min(calc((100% - 3*20px)/4),clamp(170px,calc((100svh - 410px)*.8),280px))}
+}
+/* Allow mouse-wheel/trackpad deltas without snapping back. Keep the old soft
+   edge treatment, and fade only the sides that have more cards to reveal. */
+@media (min-width:900px) and (any-hover:hover){
+ html body .tt-night-events .event-grid.tt-feed-row{
+  scroll-snap-type:none;scroll-behavior:auto
+ }
+ html body .tt-night-events .event-grid.tt-feed-row[data-scroll-edge="start"]{
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)
+ }
+ html body .tt-night-events .event-grid.tt-feed-row[data-scroll-edge="middle"]{
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 40px,#000 calc(100% - 40px),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 40px,#000 calc(100% - 40px),transparent)
+ }
+ html body .tt-night-events .event-grid.tt-feed-row[data-scroll-edge="end"]{
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 40px);
+  mask-image:linear-gradient(to right,transparent,#000 40px)
+ }
+ html body .tt-night-events .event-grid.tt-feed-row[data-scroll-edge="none"]{
+  -webkit-mask-image:none;mask-image:none
+ }
+}
+.tt-night-events .tt-discovery-pagination{
+ display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+ gap:12px 20px;margin:24px 0 12px
+}
+.tt-night-events .tt-discovery-pagination p{
+ margin:0;color:var(--tp-mute);font:600 14px/1.4 var(--u)
+}
+.tt-night-events .tt-discovery-pagination .button{min-height:44px}
+
+/* =====================================================================================
+   Rewards in one block: title and buttons, the four levels on one line, the three rules.
+   ===================================================================================== */
+html body .tt-rw{display:grid;gap:clamp(14px,2.4svh,22px);margin:0;padding:clamp(4px,1.4svh,14px) 0 0}
+html body .tt-rw-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;flex-wrap:wrap}
+html body .tt-rw-head h2{margin:0;font:900 clamp(46px,6.2vw,88px)/.86 var(--d);text-transform:uppercase;letter-spacing:0;color:var(--tp-fg)}
+html body .tt-rw-head p{margin:10px 0 0;max-width:46ch;font:500 clamp(15px,1.25vw,17px)/1.45 var(--u);color:var(--tp-mute);text-wrap:pretty}
+html body .tt-rw-actions{display:flex;gap:10px;flex-wrap:wrap}
+html body .tt-rw-card{padding:clamp(18px,3svh,30px) clamp(18px,3vw,36px) clamp(18px,2.6svh,26px)!important;border-radius:28px!important;background:var(--tp-surf)!important;border:1px solid var(--tp-line)!important;box-shadow:none!important;margin:0!important}
+html body .tt-rw-progress{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 clamp(18px,3svh,28px);font:600 15px/1.35 var(--u);color:var(--tp-fg)}
+html body .tt-rw-progress span{padding:5px 10px;border-radius:999px;border:1px solid var(--tp-line);font:600 12px/1 var(--u);color:var(--tp-mute)}
+
+/* the track */
+html body .tt-rt{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+html body .tt-rt-stop{position:relative;padding:40px 18px 0 0;min-width:0}
+html body .tt-rt-stop:not(:last-child)::before,html body .tt-rt-stop:not(:last-child)::after{content:"";position:absolute;top:11px;left:12px;height:2px;border-radius:2px}
+html body .tt-rt-stop:not(:last-child)::before{width:100%;background:var(--tp-line)}
+html body .tt-rt-stop:not(:last-child)::after{width:calc(100% * var(--fill,0));background:var(--tom)}
+html body .tt-rt-dot{position:absolute;z-index:1;top:0;left:0;width:24px;height:24px;border-radius:50%;box-sizing:border-box;border:2px solid var(--tp-line);background:var(--tp-surf)}
+html body .tt-rt-stop.is-reached .tt-rt-dot{border-color:var(--tom);background:var(--tom)}
+html body .tt-rt-stop.is-current .tt-rt-dot{box-shadow:0 0 0 6px color-mix(in srgb,var(--tom) 24%,transparent)}
+html body .tt-rt-here{position:absolute;top:2px;left:36px;padding:4px 9px;border-radius:999px;background:var(--tom);color:var(--ink);font:700 11px/1.1 var(--u);white-space:nowrap}
+html body .tt-rt-body{display:grid;gap:5px;justify-items:start}
+html body .tt-rt-body small{font:600 12px/1 var(--m);letter-spacing:.04em;text-transform:uppercase;color:var(--tp-mute)}
+html body .tt-rt-body strong{font:900 clamp(26px,2.5vw,36px)/.9 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+html body .tt-rt-body span{font:500 14px/1.35 var(--u);color:var(--tp-fg);text-wrap:pretty}
+html body .tt-rt-body .tt-rt-description{font-size:12px;color:var(--tp-mute);overflow-wrap:anywhere}
+html body .tt-rt-body em{margin-top:3px;padding:5px 9px;border-radius:999px;font:700 11px/1 var(--u);font-style:normal}
+html body .tt-rt-body em.is-live{background:color-mix(in srgb,var(--tom) 18%,transparent);color:var(--tom)}
+html body .tt-rt-body em.is-soon{border:1px solid var(--tp-line);color:var(--tp-mute)}
+html body .tt-rt-stop:not(.is-reached) .tt-rt-body strong{color:var(--tp-mute)}
+
+/* the rules */
+html body .tt-rw-rules h3{margin:0 0 10px;font:700 13px/1 var(--m);letter-spacing:.06em;text-transform:uppercase;color:var(--tp-mute)}
+html body .tt-rw-rules ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html body .tt-rw-rules li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:18px;border:1px solid var(--tp-line);font:500 14px/1.4 var(--u);color:var(--tp-fg)}
+html body .tt-rw-rules li b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--tp-fg);color:var(--tp-bg);font:800 13px/1 var(--u)}
+
+/* signed in: one card per organizer, full width */
+html body .tt-rw-grid{grid-template-columns:1fr!important;gap:14px!important}
+html body .tt-rw-studio-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:clamp(16px,2.6svh,24px)}
+html body .tt-rw-studio-head h2{margin:0;font:900 clamp(28px,2.6vw,38px)/.92 var(--d);text-transform:uppercase}
+html body .tt-rw-studio-head .tt-rw-progress{margin:8px 0 0}
+html body .tt-rw-studio + .tt-rw-rules,html body .tt-rw-grid + .tt-rw-rules{margin-top:18px}
+
+@media (max-width:760px){
+ html body .tt-rw-head{align-items:flex-start}
+ html body .tt-rw-actions{width:100%}
+ html body .tt-rw-actions .button{flex:1}
+ html body .tt-rt{grid-template-columns:1fr}
+ html body .tt-rt-stop{padding:0 0 18px 40px}
+ html body .tt-rt-stop:last-child{padding-bottom:0}
+ html body .tt-rt-stop:not(:last-child)::before,html body .tt-rt-stop:not(:last-child)::after{top:12px;left:11px;width:2px!important;height:100%}
+ html body .tt-rt-stop:not(:last-child)::after{height:calc(100% * var(--fill,0))}
+ html body .tt-rt-here{position:static;order:-1;justify-self:start;margin:0 0 6px}
+ html body .tt-rt-stop.is-current{display:grid}
+ html body .tt-rt-body{grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline}
+ html body .tt-rt-body small{grid-column:1 / -1}
+ html body .tt-rt-body strong{font-size:26px}
+ html body .tt-rt-body span{grid-column:1 / -1}
+ html body .tt-rt-body em{grid-column:2;grid-row:2;justify-self:start;margin:0}
+ html body .tt-rw-rules ol{grid-template-columns:1fr;gap:8px}
+ html body .tt-rw-rules li{padding:11px 13px}
+}
+
+/* =====================================================================================
+   Organizer gallery: drop zone with progress, photos with the cover marked.
+   ===================================================================================== */
+html body .tt-gal-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+html body .tt-gal-head h2{margin:0}
+html body .tt-gal-count{font:600 13px/1 var(--m);color:var(--tp-mute)}
+html body .tt-gal-drop{position:relative;display:grid;justify-items:center;gap:8px;padding:30px 18px;border:1.5px dashed var(--tp-line);border-radius:20px;text-align:center;cursor:pointer;color:var(--tp-fg);transition:border-color .2s,background-color .2s}
+html body .tt-gal-drop:hover,html body .tt-gal-drop.is-over{border-color:var(--tom);background:color-mix(in srgb,var(--tom) 8%,transparent)}
+html body .tt-gal-drop:focus-within{outline:2px solid var(--tom);outline-offset:3px}
+html body .tt-gal-drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+html body .tt-gal-drop input:disabled{cursor:not-allowed}
+html body .tt-gal-drop.is-busy{cursor:progress}
+html body .tt-gal-drop svg{color:var(--tom)}
+html body .tt-gal-drop strong{font:700 16px/1.3 var(--u)}
+html body .tt-gal-drop small{max-width:46ch;font:500 13px/1.45 var(--u);color:var(--tp-mute)}
+html body .tt-gal-progress{width:min(280px,80%);height:6px;border-radius:99px;background:var(--tp-line);overflow:hidden}
+html body .tt-gal-progress i{display:block;height:100%;border-radius:inherit;background:var(--tom);transition:width .35s var(--spring)}
+html body .tt-gal-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important;gap:14px!important;margin-top:4px!important}
+html body .tt-gal-grid>div{position:relative;display:grid;gap:8px;align-content:start}
+html body .tt-gal-grid img{display:block;width:100%;aspect-ratio:3/2;height:auto;object-fit:cover;border-radius:14px}
+html body .tt-gal-grid>.is-cover img{outline:2px solid var(--tom);outline-offset:2px}
+html body .tt-gal-cover{position:absolute;top:8px;left:8px;padding:5px 9px;border-radius:99px;background:var(--tom);color:var(--ink);font:700 11px/1 var(--u)}
+html body .tt-gal-grid .admin-event-actions{display:flex!important;flex-wrap:wrap;gap:6px!important;margin:0!important}
+html body .tt-gal-grid .admin-event-actions .button{min-height:36px!important;padding:0 11px!important;font-size:13px!important}
+
+/* header menu: with the Organizer item there are 8 links, keep each on one line */
+html body .topbar #tt-primary-nav a{white-space:nowrap}
+html body .topbar #tt-primary-nav{column-gap:clamp(2px,.5vw,10px)!important}
+/* rewards: the "you are here" label sits above the line, not on it */
+html body .tt-rt{padding-top:30px}
+html body .tt-rt-here{top:-30px;left:0}
+@media (max-width:760px){html body .tt-rt{padding-top:0}}
+/* gallery: four small buttons fit one row under each photo */
+html body .tt-gal-grid{grid-template-columns:repeat(auto-fill,minmax(232px,1fr))!important}
+html body .tt-gal-grid .admin-event-actions{flex-wrap:wrap!important}
+html body .tt-gal-grid .admin-event-actions .button{flex:none;padding:0 10px!important}
+html body .tt-gal-grid .admin-event-actions .button:nth-child(3){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* rewards on phones: the visit count sits in the dot, each level is two short lines */
+@media (max-width:760px){
+ html body .tt-rw{gap:14px}
+ html body .tt-rw-head h2{font-size:46px}
+ html body .tt-rw-head p{margin-top:6px;font-size:15px}
+ html body .tt-rw-card{padding:16px 16px 14px!important;border-radius:22px!important}
+ html body .tt-rw-progress{margin-bottom:14px;font-size:14px}
+ html body .tt-rt-stop{padding:0 0 12px 42px}
+ html body .tt-rt-stop:not(:last-child)::before,html body .tt-rt-stop:not(:last-child)::after{top:14px;left:13px}
+ html body .tt-rt-dot{width:28px;height:28px;display:grid;place-items:center}
+ html body .tt-rt-dot::before{content:attr(data-at);font:800 11px/1 var(--u);color:var(--tp-mute)}
+ html body .tt-rt-stop.is-reached .tt-rt-dot::before{color:var(--ink)}
+ html body .tt-rt-here{position:absolute;top:2px;right:0;left:auto;margin:0}
+ html body .tt-rt-stop.is-current{display:block}
+ html body .tt-rt-body{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px}
+ html body .tt-rt-body small{display:none}
+ html body .tt-rt-body strong{font-size:24px;line-height:1}
+ html body .tt-rt-body span{flex-basis:100%;font-size:14px}
+ html body .tt-rw-rules h3{margin-bottom:6px}
+ html body .tt-rw-rules ol{gap:6px}
+ html body .tt-rw-rules li{padding:0;border:0;border-radius:0;font-size:13.5px;gap:10px}
+ html body .tt-rw-rules li b{width:22px;height:22px;font-size:12px}
+}
+/* the smallest phones (320 px): logo and the three header buttons stay on one row */
+@media (max-width:340px){
+ html body .topbar-inner{padding-left:12px!important;column-gap:4px!important}
+ html body .topbar-inner .topbar-actions{gap:4px!important}
+}
+/* dashboard chart on phones: four events fit without sideways scrolling */
+@media (max-width:480px){html body .tt-dash-bars{grid-auto-columns:minmax(52px,1fr);gap:8px}}
+/* tablets (700 to 999 px): the event page in two columns too, the poster on the left */
+@media (min-width:700px) and (max-width:999px){
+ html body main.ev2{display:grid!important;grid-template-columns:minmax(0,300px) minmax(0,1fr);column-gap:32px;row-gap:0;align-items:start}
+ html body main.ev2>*{grid-column:2;min-width:0}
+ html body main.ev2>.back-link{grid-column:1 / -1;margin:0 0 16px!important}
+ html body main.ev2>.event-hero{display:contents!important}
+ html body main.ev2 .ev2-media{grid-column:1;grid-row:2 / span 40;position:relative;align-self:stretch;max-width:300px;margin:0}
+ html body main.ev2 .ev2-media>:is(.event-image,button){position:sticky!important;top:88px}
+ html body main.ev2 .event-hero-copy{grid-column:2;margin:0 0 20px!important}
+ html body main.ev2>.tp-faq{grid-column:1 / -1;margin-top:32px}
+}
+
+/* =====================================================================================
+   Rewards scale, two more sizes: "small" (event and organizer pages) and "stack"
+   (top to bottom, for narrow organizer cards).
+   ===================================================================================== */
+html body .tt-rt.is-small{padding-top:26px}
+html body .tt-rt.is-small .tt-rt-here{top:-26px}
+html body .tt-rt.is-small .tt-rt-stop{padding:34px 12px 0 0}
+html body .tt-rt.is-small .tt-rt-body strong{font-size:clamp(20px,1.7vw,26px)}
+html body .tt-rt.is-small .tt-rt-body span{font-size:13px}
+html body .tt-rt.is-stack{display:grid;grid-template-columns:1fr;padding:0}
+html body .tt-rt.is-stack .tt-rt-stop{padding:0 0 10px 34px}
+html body .tt-rt.is-stack .tt-rt-stop:last-child{padding-bottom:0}
+html body .tt-rt.is-stack .tt-rt-stop:not(:last-child)::before,html body .tt-rt.is-stack .tt-rt-stop:not(:last-child)::after{top:11px;left:10px;width:2px!important;height:100%}
+html body .tt-rt.is-stack .tt-rt-stop:not(:last-child)::after{height:calc(100% * var(--fill,0))}
+html body .tt-rt.is-stack .tt-rt-dot{width:22px;height:22px;display:grid;place-items:center}
+html body .tt-rt.is-stack .tt-rt-dot::before{content:attr(data-at);font:800 10px/1 var(--u);color:var(--tp-mute)}
+html body .tt-rt.is-stack .tt-rt-stop.is-reached .tt-rt-dot::before{color:var(--ink)}
+html body .tt-rt.is-stack .tt-rt-stop.is-current .tt-rt-dot{box-shadow:0 0 0 4px color-mix(in srgb,var(--tom) 24%,transparent)}
+html body .tt-rt.is-stack .tt-rt-here{position:absolute;top:0;right:0;left:auto;font-size:10px;padding:3px 7px}
+html body .tt-rt.is-stack .tt-rt-body{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+html body .tt-rt.is-stack .tt-rt-body small{display:none}
+html body .tt-rt.is-stack .tt-rt-body strong{font-size:18px;line-height:1.05}
+html body .tt-rt.is-stack .tt-rt-body span{flex-basis:100%;font-size:13px;line-height:1.3}
+html body .tt-rt.is-stack .tt-rt-body em{order:2;margin:0;padding:3px 7px;font-size:10px}
+
+/* the plate on the event page and the organizer page */
+html body .tt-rw-plate{margin:0 0 22px;padding:18px 20px 16px;border-radius:24px;background:var(--tp-surf);border:1px solid var(--tp-line)}
+html body .tt-rw-plate-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 16px;margin-bottom:6px}
+html body .tt-rw-plate-head h2{margin:0!important;font:700 18px/1.25 var(--u)!important;text-transform:none!important;letter-spacing:0!important;color:var(--tp-fg)}
+html body .tt-rw-plate-head .tt-rw-progress{margin:6px 0 0;font-size:14px;color:var(--tp-mute)}
+html body .tt-rw-plate-level{flex:none;padding:7px 12px;border-radius:999px;font:800 13px/1 var(--u);font-style:normal;background:var(--paper);color:var(--ink)}
+html body .tt-rw-plate-level.is-regular{background:var(--yel);color:var(--ink)}
+html body .tt-rw-plate-level.is-insider{background:var(--tom);color:var(--ink)}
+html body .tt-rw-plate-level.is-vip{background:var(--plum,#5b2a86);color:var(--paper)}
+html body .tt-rw-plate .tt-rt{margin-top:14px}
+html body .tt-rw-plate-foot{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--tp-line);font:500 13px/1.4 var(--u);color:var(--tp-mute)}
+html body .tt-rw-plate-foot span:empty{display:none}
+html body .tt-rw-plate-foot .button{min-height:40px;padding:0 16px}
+html body .tt-rw-plate-link{margin-left:auto;font:700 13px/1 var(--u);color:var(--tp-fg)!important;text-decoration:underline;text-underline-offset:3px}
+html body main.tt-organizer-public>.tt-rw-plate{margin:24px 0 8px}
+
+/* inside the organizer cards on /organizers */
+html body .tt-rw-note{width:100%;margin-top:6px;padding-top:12px;border-top:1px solid var(--tp-line)}
+html body .tt-rw-note-h{margin:0 0 4px!important;font:700 12px/1.2 var(--m)!important;letter-spacing:.05em;text-transform:uppercase;color:var(--tp-mute)!important;-webkit-line-clamp:unset!important;display:block!important}
+html body .tt-rw-note-progress{margin:0 0 10px!important;font:600 13px/1.3 var(--u)!important;color:var(--tp-fg)!important;display:block!important}
+html body .tt-rw-note .tt-rt{margin-top:8px}
+
+/* organizer dashboard: guests by level */
+html body .tt-guest-levels h2{margin:0 0 6px}
+html body .tt-guest-levels ol{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+html body .tt-guest-levels li{display:grid;align-content:start;justify-items:start;gap:5px;padding:16px;border-radius:18px;border:1px solid var(--tp-line);background:var(--tp-bg)}
+html body .tt-guest-levels small{font:600 11px/1 var(--m);letter-spacing:.05em;text-transform:uppercase;color:var(--tp-mute)}
+html body .tt-guest-levels strong{font:900 26px/.95 var(--d);text-transform:uppercase}
+html body .tt-guest-levels span{font:500 13px/1.35 var(--u)}
+html body .tt-guest-levels em{padding:4px 8px;border-radius:999px;font:700 11px/1 var(--u);font-style:normal}
+html body .tt-guest-levels em.is-live{background:color-mix(in srgb,var(--tom) 18%,transparent);color:var(--tom)}
+html body .tt-guest-levels em.is-soon{border:1px solid var(--tp-line);color:var(--tp-mute)}
+html body .tt-guest-levels b{margin-top:6px;display:flex;align-items:baseline;gap:6px;font:900 40px/1 var(--d);font-variant-numeric:tabular-nums}
+html body .tt-guest-levels b i{font:600 13px/1 var(--u);font-style:normal;color:var(--tp-mute)}
+@media (max-width:900px){html body .tt-guest-levels ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:420px){html body .tt-guest-levels ol{grid-template-columns:1fr}}
+
+/* =====================================================================================
+   Participant profile: a pass card on top, then next ticket, levels, where you've been
+   and the "I want an event like this" form.
+   ===================================================================================== */
+html body .tt-ph-tabs{display:flex;gap:6px;margin:16px 0 14px;overflow-x:auto;scrollbar-width:none;padding:2px}
+html body .tt-ph-tabs::-webkit-scrollbar{display:none}
+html body .tt-ph-tabs .button{flex:none;min-height:42px;padding:0 16px;font-size:14px}
+
+html body .tt-ph{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+html body .tt-ph-card{margin:0;padding:20px;border-radius:24px;background:var(--tp-surf);border:1px solid var(--tp-line);min-width:0}
+html body .tt-ph-card h2{display:flex;align-items:baseline;gap:8px;margin:0 0 14px!important;font:900 26px/1 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)}
+html body .tt-ph-card h2 small{font:700 14px/1 var(--u);color:var(--tp-mute)}
+html body .tt-ph-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+html body .tt-ph-card-head a{font:700 13px/1 var(--u);color:var(--tp-fg);text-decoration:underline;text-underline-offset:3px}
+html body .tt-ph-muted{margin:0;font:500 14px/1.45 var(--u);color:var(--tp-mute)}
+html body .tt-ph-next{grid-column:1}
+html body .tt-ph-levels{grid-column:2;grid-row:1 / span 2}
+html body .tt-ph-been{grid-column:1}
+html body .tt-ph-wish{grid-column:2}
+html body .tt-ph-ticket{display:flex;align-items:center;gap:16px}
+html body .tt-ph-poster{flex:none;position:relative;display:block;width:88px;aspect-ratio:4/5;border-radius:12px;overflow:hidden;background:var(--tp-surf2)}
+html body .tt-ph-poster img{display:block;width:100%;height:100%;object-fit:cover}
+html body .tt-ph-poster i{position:absolute;inset:0;display:grid;place-items:center;font:900 26px/1 var(--d);font-style:normal;color:var(--tp-mute)}
+html body .tt-ph-ticket-body{flex:1;min-width:0;display:grid;gap:4px}
+html body .tt-ph-date{display:flex;align-items:center;gap:8px;margin:0}
+html body .tt-ph-date b{font:900 40px/.85 var(--d)}
+html body .tt-ph-date span{font:700 12px/1.2 var(--u);text-transform:uppercase;color:var(--tp-mute)}
+html body .tt-ph-ticket-body strong{font:900 24px/1 var(--d);text-transform:uppercase;overflow-wrap:anywhere}
+html body .tt-ph-ticket-body>span{font:500 13px/1.3 var(--u);color:var(--tp-mute)}
+html body .tt-ph-ticket .button{flex:none}
+html body .tt-ph-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+html body .tt-ph-empty p{margin:0;color:var(--tp-mute)}
+html body .tt-ph-levels ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+html body .tt-ph-been ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:14px}
+html body .tt-ph-been li{display:grid;gap:4px;align-content:start;min-width:0}
+html body .tt-ph-been .tt-ph-poster{width:100%}
+html body .tt-ph-been li strong{font:700 14px/1.2 var(--u);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html body .tt-ph-been li span{font:500 12px/1.3 var(--u);color:var(--tp-mute)}
+html body .tt-ph-been>.button{margin-top:14px}
+html body .tt-ph-wish{display:grid;gap:10px}
+html body .tt-ph-wish h2{margin-bottom:0!important}
+html body .tt-ph-wish textarea,html body .tt-ph-wish input{width:100%;box-sizing:border-box}
+html body .tt-ph-wish .button{justify-self:start}
+html body .tt-ph-error{margin:0;font:600 13px/1.4 var(--u);color:var(--yel)}
+html body .tt-ph-sent{display:grid;gap:10px;justify-items:start}
+html body .tt-ph-sent p{margin:0;font:600 15px/1.4 var(--u)}
+html body .tt-ph-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+
+@media (max-width:860px){
+ html body .tt-ph{grid-template-columns:1fr}
+ html body .tt-ph>*{grid-column:1!important;grid-row:auto!important}
+}
+@media (max-width:560px){
+ html body .tt-ph-card{padding:16px;border-radius:20px}
+ html body .tt-ph-ticket{flex-wrap:wrap}
+ html body .tt-ph-ticket .button{width:100%;justify-content:center}
+ html body .tt-ph-poster{width:72px}
+ html body .tt-ph-been ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html body .tt-ph-wish .button{justify-self:stretch}
+ html body .tt-rw-plate{padding:16px}
+}
+/* on phones the small scale goes top to bottom like the big one */
+@media (max-width:760px){
+ html body .tt-rt.is-small{padding-top:0}
+ html body .tt-rt.is-small .tt-rt-here{top:2px}
+ html body .tt-rt.is-small .tt-rt-stop{padding:0 0 12px 42px}
+ html body .tt-rt.is-small .tt-rt-stop:last-child{padding-bottom:0}
+}
+/* profile overview: two independent columns on wide screens, one column in reading order on narrow ones */
+html body .tt-ph-col{display:grid;gap:16px;align-content:start;min-width:0}
+html body .tt-ph>.tt-ph-col>*{grid-column:auto!important;grid-row:auto!important}
+@media (max-width:860px){
+ html body .tt-ph-col{display:contents}
+ html body .tt-ph-next{order:1}html body .tt-ph-levels{order:2}html body .tt-ph-been{order:3}html body .tt-ph-wish{order:4}
+}
+/* the plate's scale goes top to bottom whenever the plate itself is narrow (tablet columns, phones) */
+html body .tt-rw-plate{container-type:inline-size}
+@container (max-width:560px){
+ .tt-rw-plate .tt-rt.is-small{display:grid;grid-template-columns:1fr;padding:0}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-stop{padding:0 0 12px 40px}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-stop:last-child{padding-bottom:0}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-stop:not(:last-child)::before,.tt-rw-plate .tt-rt.is-small .tt-rt-stop:not(:last-child)::after{top:13px;left:12px;width:2px!important;height:100%}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-stop:not(:last-child)::after{height:calc(100% * var(--fill,0))}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-dot{width:26px;height:26px;display:grid;place-items:center}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-dot::before{content:attr(data-at);font:800 11px/1 var(--u);color:var(--tp-mute)}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-stop.is-reached .tt-rt-dot::before{color:var(--ink)}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-here{position:absolute;top:2px;right:0;left:auto}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-body{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-body small{display:none}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-body strong{font-size:22px;line-height:1}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-body span{flex-basis:100%;font-size:13px}
+ .tt-rw-plate .tt-rt.is-small .tt-rt-body em{order:2;margin:0}
+}
+/* profile: the big date never touches the title under it */
+html body .tt-ph-date{margin-bottom:4px}
+/* event page: the big date keeps a little air above the title */
+html body main.ev2 .ev2-date{margin-bottom:10px!important}
+
+/* =====================================================================================
+   Profile ticket: identity and numbers on the gradient, a dark stub with the level.
+   Each level has its own colour (--lv), used by the stub and the level rows.
+   ===================================================================================== */
+html body .tt-ph-stub,html body .tt-ph-levels li{--lv:var(--paper)}
+html body :is(.tt-ph-stub,.tt-ph-levels li).is-regular{--lv:var(--yel)}
+html body :is(.tt-ph-stub,.tt-ph-levels li).is-insider{--lv:var(--tom)}
+html body :is(.tt-ph-stub,.tt-ph-levels li).is-vip{--lv:#B58CF0}
+html body .tt-ph-pass{--stub:260px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) var(--stub);margin:0 0 6px;border-radius:26px;overflow:hidden;color:var(--ink);
+ background:radial-gradient(70% 120% at 0% 0%,rgba(255,255,255,.3) 0,transparent 55%),linear-gradient(112deg,#0297DE 0%,#53B3EA 30%,#C9A6C9 62%,#F7967A 88%,#FC734D 100%);
+ -webkit-mask:radial-gradient(circle 11px at calc(100% - var(--stub)) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 11px at calc(100% - var(--stub)) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;
+ mask:radial-gradient(circle 11px at calc(100% - var(--stub)) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 11px at calc(100% - var(--stub)) 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+html body .tt-ph-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id stats" "meta stats";align-items:center;gap:12px 32px;padding:22px 28px;min-width:0}
+html body .tt-ph-id{grid-area:id;display:flex;align-items:center;gap:16px;min-width:0}
+html body .tt-ph-avatar{flex:none;display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--ink);color:var(--paper);font:900 28px/1 var(--d)}
+html body .tt-ph-id>div{min-width:0;flex:1}
+html body .tt-ph-id h1{margin:0!important;font:900 clamp(32px,3.6vw,52px)/.9 var(--d)!important;text-transform:uppercase;color:var(--ink)!important;overflow-wrap:anywhere}
+html body .tt-ph-id p{margin:6px 0 0;font:500 14px/1.3 var(--u);color:rgba(2,7,10,.72);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .tt-ph-meta{grid-area:meta;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font:600 13px/1.3 var(--u);color:rgba(2,7,10,.8)}
+html body .tt-ph-role{padding:6px 10px;border-radius:999px;background:rgba(240,235,225,.78);color:var(--ink)}
+html body .tt-ph-stats{grid-area:stats;display:flex;gap:28px;margin:0;padding:0 0 0 28px;border-left:2px dashed rgba(2,7,10,.28);align-self:stretch;align-items:center}
+html body .tt-ph-stats div{display:grid;gap:6px}
+html body .tt-ph-stats dt{font:700 11px/1.1 var(--m);letter-spacing:.06em;text-transform:uppercase;color:rgba(2,7,10,.66);white-space:nowrap}
+html body .tt-ph-stats dd{margin:0;font:900 44px/.9 var(--d);font-variant-numeric:tabular-nums}
+html body .tt-ph-stub{display:grid;align-content:center;gap:8px;padding:20px 24px;background:var(--ink);color:var(--paper)}
+html body .tt-ph-stub small{font:700 11px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;color:rgba(240,235,225,.6)}
+html body .tt-ph-stub strong{font:900 40px/.9 var(--d);text-transform:uppercase;color:var(--lv)}
+html body .tt-ph-bar{display:block;height:8px;border-radius:99px;background:rgba(240,235,225,.16);overflow:hidden}
+html body .tt-ph-bar i{display:block;height:100%;border-radius:inherit;background:var(--lv)}
+html body .tt-ph-stub p{margin:0;font:500 13px/1.35 var(--u);color:rgba(240,235,225,.78)}
+
+/* levels with each organizer: coloured rows, a thick bar and the next perk */
+html body .tt-ph-levels ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+html body .tt-ph-levels li{display:grid;gap:10px;padding:16px;border-radius:18px;border:1px solid color-mix(in srgb,var(--lv) 38%,transparent);
+ background:linear-gradient(135deg,color-mix(in srgb,var(--lv) 20%,var(--tp-surf)) 0%,var(--tp-surf) 70%)}
+html body .tt-ph-lv-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+html body .tt-ph-lv-top strong{font:700 15px/1.2 var(--u);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .tt-ph-lv-top em{flex:none;font:900 22px/1 var(--d);font-style:normal;text-transform:uppercase;color:var(--lv)}
+html body .tt-ph-lv-bar{display:block;height:10px;border-radius:99px;background:color-mix(in srgb,var(--tp-fg) 12%,transparent);overflow:hidden}
+html body .tt-ph-lv-bar i{display:block;height:100%;border-radius:inherit;background:var(--lv)}
+html body .tt-ph-lv-foot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font:500 13px/1.3 var(--u);color:var(--tp-mute)}
+html body .tt-ph-lv-foot b{font:900 20px/1 var(--d);color:var(--tp-fg);font-variant-numeric:tabular-nums}
+html body .tt-ph-lv-foot span{text-align:right}
+/* light theme: the newcomer colour must read on paper */
+html[data-theme="light"] body :is(.tt-ph-levels li){--lv:var(--ink)}
+html[data-theme="light"] body .tt-ph-levels li.is-regular{--lv:#E2552E}
+html[data-theme="light"] body .tt-ph-levels li.is-insider{--lv:var(--tom)}
+html[data-theme="light"] body .tt-ph-levels li.is-vip{--lv:#6A3FB0}
+
+@media (max-width:1100px){
+ html body .tt-ph-main{grid-template-columns:1fr;grid-template-areas:"id" "meta" "stats"}
+ html body .tt-ph-stats{padding:14px 0 0;border-left:0;border-top:2px dashed rgba(2,7,10,.28);gap:24px}
+}
+@media (max-width:640px){
+ html body .tt-ph-pass{grid-template-columns:1fr;-webkit-mask:none;mask:none;border-radius:24px}
+ html body .tt-ph-main{padding:18px 18px 16px;gap:12px}
+ html body .tt-ph-avatar{width:50px;height:50px;font-size:23px}
+ html body .tt-ph-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ html body .tt-ph-stats dd{font-size:34px}
+ html body .tt-ph-stats dt{white-space:normal}
+ html body .tt-ph-stub{padding:16px 18px;grid-template-columns:auto 1fr;align-items:center;gap:6px 14px}
+ html body .tt-ph-stub small{grid-column:1 / -1}
+ html body .tt-ph-stub strong{font-size:32px}
+ html body .tt-ph-stub p{grid-column:1 / -1}
+}
+/* dark theme: the stub is a deep blue-black so it never melts into the page */
+html:not([data-theme="light"]) body .tt-ph-stub{background:color-mix(in srgb,var(--ink) 82%,var(--tom) 18%)}
+
+/* Reduce Motion: the ticket sides cross-fade, so the back face lies flat and is never hidden by backface rules */
+html body .tt-tk3.is-fade .tt-tk3-face.is-back{transform:none!important;-webkit-backface-visibility:visible!important;backface-visibility:visible!important}
+/* Reduce Motion: the faded sheet stays in place, so it must not catch taps meant for the ticket */
+html body .tt-tear.is-soft .tt-tear-half{pointer-events:none}

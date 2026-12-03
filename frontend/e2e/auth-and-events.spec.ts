@@ -6,9 +6,70 @@ test("catalogue renders upcoming events through the live FastAPI gateway",async(
   await page.goto("/");
   await expect(page.getByText("CI browser free event").first()).toBeVisible();
   await expect(page.locator("header .wordmark")).toHaveAttribute("aria-label","TicketTreat");
-  await expect(page.locator(".tt-night-kicker").first()).toContainText("TICKETTREAT");
-  await expect(page.getByRole("heading",{level:1})).toBeVisible();
+  await expect(page.locator(".tt-tear h1#tt-night-title")).toBeVisible();
 });
+
+test("Telegram account linking requires unchecked-by-default consent",async({page})=>{
+  // The provider response is mocked here; no forged initData is sent to an API
+  // outside the disposable Playwright environment.
+  // Next.js loads the official Telegram SDK before hydration. Replace that
+  // script in this isolated E2E test; a window init-script gets overwritten.
+  await page.route("**/telegram-web-app.js",route=>route.fulfill({
+    status:200,contentType:"application/javascript",
+    body:"window.Telegram={WebApp:{initData:'ci-placeholder-signed-launch',ready:function(){},expand:function(){},setHeaderColor:function(){},setBackgroundColor:function(){}}};",
+  }));
+  await page.route("**/api/gateway/api/v1/telegram/auth",route=>
+    route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+      guest:{id:888,access_token:"",first_name:"CI Telegram",email:null,telegram_id:888},
+      telegram:{id:888,first_name:"CI Telegram",username:null},
+      accounts_linked:false,bot_registrations:[],legacy_reconciliation:{},
+    })}));
+  await page.goto("/profile?lang=en");
+  await expect(page.locator(".telegram-verified-profile")).toBeVisible();
+  const consent=page.getByRole("checkbox",{name:/After signing in, connect this verified account/i});
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await expect(consent).toBeChecked();
+});
+
+test("password signup requests OTP and never creates account without mailbox proof",async({page})=>{
+  let requests=0;
+  let submittedCode="";
+  await page.route("**/api/gateway/api/v1/auth/quick/request",route=>{
+    requests++;
+    return route.fulfill({
+      status:200,contentType:"application/json",
+      body:JSON.stringify({status:"if_eligible_code_sent"}),
+    });
+  });
+  await page.route("**/api/gateway/api/v1/auth/signup",route=>{
+    submittedCode=(route.request().postDataJSON() as {email_code:string}).email_code;
+    return route.fulfill({
+      status:400,contentType:"application/json",
+      body:JSON.stringify({detail:"invalid_or_expired_code"}),
+    });
+  });
+  await page.goto("/profile?lang=en");
+  await page.locator(".auth-tabs button").first().click();
+  const form=page.locator("form.panel.form-stack").filter({
+    has:page.locator('input[autocomplete="new-password"]'),
+  }).first();
+  await form.locator('input[autocomplete="given-name"]').fill("Verified");
+  await form.locator('input[autocomplete="family-name"]').fill("Person");
+  await form.locator('input[type="email"]').fill("signup-otp-ci@example.invalid");
+  await form.locator('input[type="password"]').fill("strong-enough-ci-password-2026");
+  const privacy=form.getByRole("checkbox",{name:"I accept registration terms"});
+  await expect(privacy).not.toBeChecked();
+  await privacy.check();
+  await form.getByRole("button",{name:"Send verification code"}).click();
+  await expect.poll(()=>requests).toBe(1);
+  const code=form.getByRole("textbox",{name:"8-digit email verification code"});
+  await expect(code).toBeVisible();
+  await code.fill("12345678");
+  await form.getByRole("button",{name:"Verify email and create account"}).click();
+  await expect.poll(()=>submittedCode).toBe("12345678");
+});
+
 
 test("login uses HttpOnly cookie, not browser-stored bearer credentials",async({page})=>{
   await page.goto("/profile");
@@ -17,12 +78,15 @@ test("login uses HttpOnly cookie, not browser-stored bearer credentials",async({
   await page.locator('form input[type="password"]').first().fill("Browser-only-testing-passphrase-2026");
   await page.locator('form button[type="submit"]').first().click();
 
-  await expect.poll(async()=>page.evaluate(()=>localStorage.getItem("tickettreat_web_auth"))).toBe("browser-session");
+  // Login may replace the route during hydration; a destroyed JS context is
+  // transient, not a failed cookie/session handoff.
+  await expect.poll(async()=>page.evaluate(()=>localStorage.getItem("tickettreat_web_auth")).catch(()=>null)).toBe("browser-session");
   // A user with the pre-rename browser marker retains the HttpOnly session.
-  await page.evaluate(()=>{
+  await expect.poll(async()=>page.evaluate(()=>{
     localStorage.setItem("crowdly_demo_web_auth","browser-session");
     localStorage.removeItem("tickettreat_web_auth");
-  });
+    return true;
+  }).catch(()=>false)).toBe(true);
   await page.reload();
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem("tickettreat_web_auth"))).toBe("browser-session");
   expect(await page.evaluate(()=>localStorage.getItem("crowdly_demo_web_auth"))).toBeNull();
@@ -59,6 +123,10 @@ test("login uses HttpOnly cookie, not browser-stored bearer credentials",async({
   await expect(page.locator(".tt-ticket-front")).toBeHidden();
   await expect(page.locator(".tt-ticket-back .tt-pass-qr img")).toBeVisible();
   await expect(page.locator(".tt-ticket-back")).toHaveCSS("transform","none");
+  // Telegram's specific-ticket shortcut must land on the QR side directly.
+  await page.goto(page.url().split("?")[0]+"?show=qr");
+  await expect(page.locator(".tt-ticket-front")).toBeHidden();
+  await expect(page.locator(".tt-ticket-back .tt-pass-qr img")).toBeVisible();
   await page.getByRole("button",{name:/Назад к билету|Back to ticket|Zpět ke vstupence|Назад до квитка/}).click();
   await expect(page.locator(".tt-ticket-front")).toBeVisible();
   page.once("dialog",d=>d.accept());
@@ -119,7 +187,9 @@ test("Google linking explains missing TicketTreat password instead of silently d
   await page.locator('form input[type="email"]').first().fill("browser-e2e@example.invalid");
   await page.locator('form input[type="password"]').first().fill("Browser-only-testing-passphrase-2026");
   await page.locator('form button[type="submit"]').first().click();
-  await expect(page.locator(".profile-overview")).toBeVisible();
+  await expect(page.locator(".tt-ph-pass")).toBeVisible();
+  // Linked identity providers now live under the Connections profile tab.
+  await page.locator("#profile-tab-connections").click();
   const button=page.getByRole("button",{name:/Link Google account|Привязать Google|Propojit účet Google|Прив’язати Google/});
   await expect(button).toBeEnabled();
   await button.click();
@@ -149,8 +219,7 @@ test("public event can be shared with a canonical URL without needing external a
   await expect(page.getByRole("status")).toContainText("Event link copied.");
   expect(await page.evaluate(()=>(window as unknown as {__ttSharedLink?:string}).__ttSharedLink))
     .toBe(`https://tickettreat.eu/events/${eventId}`);
-  await expect(page.getByRole("link",{name:"Share event: Telegram"}))
-    .toHaveAttribute("href",new RegExp("^https://t\\.me/share/url\\?"));
+  await expect(page.getByRole("link",{name:"Share event: Telegram"})).toHaveCount(0);
   await expect(page.getByRole("link",{name:"Share event: WhatsApp"}))
     .toHaveAttribute("href",new RegExp("^https://wa\\.me/\\?"));
 });

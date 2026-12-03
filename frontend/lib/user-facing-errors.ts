@@ -3,18 +3,50 @@ import type {LanguageCode} from "@/lib/types";
 /** User-facing text only: never expose raw backend error codes or internal details.
  * Keep operational errors separate from mistakes the visitor can correct.
  */
-const MESSAGES: Record<string,Record<LanguageCode,string>> = {
-  "verified_organizer_required": {"en":"A verified organizer account with two-factor authentication is required.","cs":"Je potřeba ověřený účet pořadatele s dvoufaktorovým ověřením.","ru":"Нужен подтверждённый аккаунт организатора с двухфакторной защитой.","uk":"Потрібен підтверджений акаунт організатора з двофакторним захистом."},
-  "published_other_organizer_required": {"en":"Choose another organizer with a published public profile.","cs":"Vyberte jiného pořadatele se zveřejněným profilem.","ru":"Выбери другую организацию с опубликованным профилем.","uk":"Оберіть іншого організатора з опублікованим профілем."},
-  "published_organizer_profile_required": {"en":"Publish your organizer profile before accepting this invitation.","cs":"Před přijetím pozvánky zveřejněte svůj profil pořadatele.","ru":"Опубликуй профиль организатора перед принятием приглашения.","uk":"Опублікуйте профіль організатора перед прийняттям запрошення."},
-  "organizer_already_collaborating": {"en":"This organizer is already a co-organizer.","cs":"Tento pořadatel už na akci spolupracuje.","ru":"Эта организация уже участвует в мероприятии.","uk":"Цей організатор уже співпрацює на події."},
-  "organizer_already_invited": {"en":"An invitation is already waiting for this organizer.","cs":"Tento pořadatel už má nevyřízenou pozvánku.","ru":"Этой организации уже отправлено приглашение.","uk":"Цьому організатору вже надіслано запрошення."},
-  "collaboration_limit_reached": {"en":"This event has reached its co-organizer limit.","cs":"Akce už dosáhla limitu spolupořadatelů.","ru":"Достигнут лимит соорганизаторов мероприятия.","uk":"Досягнуто ліміту співорганізаторів."},
-  "collaboration_invitation_cooldown": {"en":"Wait 24 hours before inviting this organizer again.","cs":"Před opětovným pozváním počkejte 24 hodin.","ru":"Подожди 24 часа перед повторным приглашением.","uk":"Зачекайте 24 години перед повторним запрошенням."},
-  "collaboration_invitation_rate_limited": {"en":"Too many invitations for this event today. Try again tomorrow.","cs":"Pro tuto akci bylo dnes odesláno příliš mnoho pozvánek. Zkuste to zítra.","ru":"Сегодня отправлено слишком много приглашений. Повтори завтра.","uk":"Сьогодні надіслано забагато запрошень. Спробуйте завтра."},
-  "paid_reservations_must_be_resolved_first": {"en":"Resolve existing payment requests before adding a co-organizer.","cs":"Před přidáním spolupořadatele vyřešte stávající platební rezervace.","ru":"Сначала закрой существующие платные бронирования.","uk":"Спочатку завершіть наявні платні бронювання."},
-  "existing_paid_event_tickets_must_be_resolved_first": {"en":"This paid event has existing tickets. Resolve the financial arrangement first.","cs":"Placená akce už má vstupenky. Nejdříve vyřešte platební podmínky.","ru":"На платное мероприятие уже есть билеты. Сначала согласуйте финансовые условия.","uk":"Платна подія вже має квитки. Спочатку узгодьте фінансові умови."},
-  "collaboration_payments_not_enabled": {"en":"Paid booking for this joint event is temporarily unavailable.","cs":"Placená rezervace pro tuto společnou akci je dočasně nedostupná.","ru":"Платные бронирования для этого совместного мероприятия пока недоступны.","uk":"Платні бронювання для цієї спільної події тимчасово недоступні."},
+const MESSAGES: Record<string,Record<LanguageCode,string>> = { 
+  "chat_daily_limit": {en:"You reached today's chat message limit. Try again tomorrow.",cs:"Dnes jste dosáhli limitu zpráv. Zkuste to zítra.",ru:"Вы достигли дневного лимита сообщений. Попробуйте завтра.",uk:"Ви досягли денного ліміту повідомлень. Спробуйте завтра."},
+  "chat_slow_down": {en:"You're sending messages too quickly. Try again in a moment.",cs:"Zprávy odesíláte příliš rychle. Zkuste to za chvíli.",ru:"Вы отправляете сообщения слишком часто. Повторите чуть позже.",uk:"Ви надсилаєте повідомлення надто часто. Спробуйте трохи пізніше."},
+  "chat_invalid_message": {en:"Write 2-2000 characters to send a message.",cs:"Napište zprávu dlouhou 2-2000 znaků.",ru:"Сообщение должно содержать от 2 до 2000 символов.",uk:"Повідомлення має містити від 2 до 2000 символів."},
+  "conversation_closed": {en:"This conversation is closed. The organizer can reopen it.",cs:"Konverzace je uzavřená. Pořadatel ji může znovu otevřít.",ru:"Диалог закрыт. Организатор может открыть его заново.",uk:"Діалог закрито. Організатор може відкрити його знову."},
+  "organizer_chat_unavailable": {en:"Chat is not available for this event yet.",cs:"Chat pro tuto akci zatím není dostupný.",ru:"Чат этого события пока недоступен.",uk:"Чат цієї події поки недоступний."},
+  "conversation_not_found": {en:"This conversation was not found or is no longer accessible.",cs:"Konverzace nebyla nalezena nebo k ní nemáte přístup.",ru:"Диалог не найден или больше недоступен.",uk:"Діалог не знайдено або він більше недоступний."},
+
+  "checked_in_ticket_cannot_be_removed":{
+    "en":"This guest has already checked in. Their visit must stay in the event history.",
+    "cs":"Host již prošel odbavením. Jeho návštěva musí zůstat v historii akce.",
+    "ru":"Гость уже прошёл check-in. Его посещение должно остаться в истории мероприятия.",
+    "uk":"Гість уже пройшов check-in. Його відвідування має залишитися в історії події."
+  },
+  "participant_removal_reason_required":{
+    "en":"Explain the removal in at least eight characters.",
+    "cs":"Uveďte důvod odebrání alespoň osmi znaky.",
+    "ru":"Укажи причину отписки минимум из восьми символов.",
+    "uk":"Укажи причину видалення щонайменше з восьми символів."
+  },
+  "waitlist_entry_not_active":{
+    "en":"This guest is no longer waiting. Refresh the event participants.",
+    "cs":"Host již nečeká. Obnovte seznam účastníků.",
+    "ru":"Гость больше не находится в очереди. Обнови список участников.",
+    "uk":"Гість більше не перебуває в черзі. Онови список учасників."
+  },
+  "participant_has_active_ticket":{
+    "en":"This guest already has an active ticket. Remove their ticket instead of the waitlist entry.",
+    "cs":"Host již má platnou vstupenku. Odeberte registraci podle vstupenky.",
+    "ru":"У гостя уже есть активный билет. Отпиши его через билет, а не лист ожидания.",
+    "uk":"Гість уже має активний квиток. Видали його реєстрацію через квиток."
+  },
+  "ticket_not_active":{
+    "en":"This ticket is already inactive. Refresh the participants list.",
+    "cs":"Vstupenka již není aktivní. Obnovte seznam účastníků.",
+    "ru":"Этот билет уже неактивен. Обнови список участников.",
+    "uk":"Цей квиток уже неактивний. Онови список учасників."
+  },
+
+  "confirmed_checkin_required":{"en":"You can award a guest only after a verified QR check-in.","cs":"Hosta lze odměnit až po potvrzeném QR odbavení.","ru":"Выдать награду можно только после подтверждённого QR check-in.","uk":"Нагороду можна видати лише після підтвердженого QR check-in."},
+  "reward_already_awarded_for_ticket":{"en":"This reward has already been granted for that ticket.","cs":"Tato odměna již byla pro vstupenku udělena.","ru":"Эта награда уже выдана по данному билету.","uk":"Цю нагороду вже видано за цим квитком."},
+  "reward_not_owned_by_event_organizer":{"en":"The reward and event belong to different organizers.","cs":"Odměna a akce patří různým pořadatelům.","ru":"Награда и событие относятся к разным организаторам.","uk":"Нагорода та подія належать різним організаторам."},
+  "reward_already_revoked":{"en":"This award was already revoked.","cs":"Tato odměna již byla odebrána.","ru":"Эта награда уже была отменена.","uk":"Цю нагороду вже було скасовано."},
+
   "poster_read_failed": {"en":"Couldn't read the poster file. Choose the image again or use another JPG, PNG or WebP.","cs":"Obrázek plakátu se nepodařilo načíst. Vyberte jej znovu nebo použijte jiný soubor JPG, PNG či WebP.","ru":"Не удалось прочитать изображение постера. Выбери файл заново или попробуй другой JPG, PNG либо WebP.","uk":"Не вдалося прочитати афішу. Обери файл ще раз або спробуй інший JPG, PNG чи WebP."},
   "poster_too_large": {"en":"The poster exceeds 4 MB. Compress the image and upload it again.","cs":"Plakát přesahuje 4 MB. Zmenšete soubor a nahrajte jej znovu.","ru":"Постер больше 4 МБ. Сожми изображение и загрузи его заново.","uk":"Афіша більша за 4 МБ. Стисни зображення та завантаж його знову."},
   "invalid_poster_type": {"en":"Choose a JPG, PNG or WebP poster. Other file formats aren't supported.","cs":"Vyberte plakát JPG, PNG nebo WebP. Jiné formáty nejsou podporovány.","ru":"Выбери постер в формате JPG, PNG или WebP. Другие форматы не поддерживаются.","uk":"Обери афішу у форматі JPG, PNG або WebP. Інші формати не підтримуються."},
@@ -31,6 +63,24 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "cs": "Tuto akci může provést jen hlavní správce. Přihlaste se administrátorským účtem a potvrďte MFA.",
     "ru": "Действие доступно только главному администратору. Войди в административный аккаунт и подтверди MFA.",
     "uk": "Дія доступна лише головному адміністратору. Увійди в адміністративний акаунт і підтвердь MFA."
+  },
+  "account_banned": {
+    "en": "This TicketTreat account has been blocked by an administrator. If you believe this is a mistake, contact TicketTreat support.",
+    "cs": "Tento účet TicketTreat byl zablokován správcem. Pokud jde o omyl, kontaktujte podporu TicketTreat.",
+    "ru": "Этот аккаунт TicketTreat заблокирован администратором. Если считаешь это ошибкой, свяжись с поддержкой TicketTreat.",
+    "uk": "Цей акаунт TicketTreat заблоковано адміністратором. Якщо це помилка, звернися до підтримки TicketTreat."
+  },
+  "disposable_email_not_allowed": {
+    "en": "Temporary or disposable email addresses can't be used to create TicketTreat accounts. Please use a permanent email address.",
+    "cs": "Pro registraci do TicketTreat nelze použít dočasný ani jednorázový e-mail. Použijte prosím trvalou e-mailovou adresu.",
+    "ru": "Для регистрации в TicketTreat нельзя использовать временную почту. Укажи постоянный email.",
+    "uk": "Для реєстрації в TicketTreat не можна використовувати тимчасову пошту. Укажи постійну email-адресу."
+  },
+  "signup_email_filter_unavailable": {
+    "en": "Email registration is temporarily unavailable. Please try again later.",
+    "cs": "Registrace e-mailem je dočasně nedostupná. Zkuste to prosím později.",
+    "ru": "Регистрация по email временно недоступна. Попробуй позже.",
+    "uk": "Реєстрація за email тимчасово недоступна. Спробуй пізніше."
   },
   "ticket_already_checked_in": {
     "en": "This ticket was already scanned. Check the attendee's record; do not admit them twice.",
@@ -86,6 +136,18 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "ru": "Аккаунт с таким email уже существует. Войди или восстанови пароль.",
     "uk": "Акаунт із цією поштою вже існує. Увійди або віднови пароль."
   },
+  "already_authenticated_use_account_settings": {
+    "en": "You're already signed in. Add an email or connect another sign-in method in your existing TicketTreat profile instead of creating a second account.",
+    "cs": "Již jsi přihlášený/á. Přidej e-mail nebo další způsob přihlášení ve svém stávajícím profilu TicketTreat, nevytvářej nový účet.",
+    "ru": "Ты уже вошёл в TicketTreat. Добавь email или привяжи другой способ входа в существующем профиле вместо создания второго аккаунта.",
+    "uk": "Ти вже увійшов до TicketTreat. Додай email або прив'яжи інший спосіб входу в наявному профілі замість створення другого акаунта."
+  },
+  "telegram_identity_exists_use_sign_in": {
+    "en": "You already have a TicketTreat account. Sign in to your existing account or contact support to recover access without losing tickets.",
+    "cs": "Účet TicketTreat již máte. Přihlaste se ke stávajícímu účtu nebo kontaktujte podporu, abyste nepřišli o vstupenky.",
+    "ru": "У тебя уже есть аккаунт TicketTreat. Войди в него или обратись в поддержку.",
+    "uk": "У тебе вже є акаунт TicketTreat. Увійди або звернися до підтримки."
+  },
   "email_verification_required": {
     "en": "Verify your email in Profile first. Check your inbox and spam folder for the code.",
     "cs": "Nejprve ověřte e-mail v Profilu. Kód hledejte i ve spamu.",
@@ -99,10 +161,10 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Поточний пароль неправильний. Спробуй знову або віднови його в профілі."
   },
   "mfa_enrollment_required": {
-    "en": "Set up two-factor authentication in Profile → Account security, then return here.",
-    "cs": "Nastavte dvoufaktorové ověření v Profil → Zabezpečení účtu a vraťte se sem.",
-    "ru": "Настрой двухфакторную защиту в «Профиль → Безопасность аккаунта» и вернись сюда.",
-    "uk": "Налаштуй двофакторний захист у «Профіль → Безпека акаунта» та повернися сюди."
+    "en": "Set up two-factor authentication in your profile, section Account security, then return here.",
+    "cs": "Nastavte dvoufaktorové ověření v profilu v sekci Zabezpečení účtu a vraťte se sem.",
+    "ru": "Настрой двухфакторную защиту в профиле, раздел «Безопасность аккаунта», и вернись сюда.",
+    "uk": "Налаштуй двофакторний захист у профілі, розділ «Безпека акаунта», та повернися сюди."
   },
   "organizer_only_mfa_devices": {
     "en":"Multiple authenticators are available only to organizer accounts, not global administrators.",
@@ -170,11 +232,23 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "ru": "Все места заняты. Если доступен лист ожидания, запишись в него.",
     "uk": "Усі місця зайняті. Якщо доступний список очікування, запишися."
   },
+  "paid_events_disabled": {
+    "en":"Paid events and organizer payment confirmations are temporarily disabled. Only free events can be created or booked.",
+    "cs":"Placené akce a potvrzování plateb pořadatelem jsou dočasně vypnuté. Nyní lze vytvářet a rezervovat pouze bezplatné akce.",
+    "ru":"Платные мероприятия и подтверждение оплаты организатором временно отключены. Сейчас можно создавать и бронировать только бесплатные события.",
+    "uk":"Платні події та підтвердження оплати організатором тимчасово вимкнено. Зараз можна створювати та бронювати лише безкоштовні події."
+  },
   "only_unpublished_drafts_can_be_deleted": {
     "en":"Only an unpublished, uncancelled draft can be deleted. Published or scheduled events must be managed through cancellation.",
     "cs":"Smazat lze pouze nezveřejněný a nezrušený koncept. Zveřejněné nebo plánované akce je nutné řešit zrušením.",
     "ru":"Удалить можно только неопубликованный и неотменённый черновик. Для опубликованных и запланированных мероприятий используй отмену.",
     "uk":"Видалити можна лише неопубліковану й нескасовану чернетку. Опубліковані та заплановані події потрібно скасовувати."
+  },
+  "event_has_history_cannot_delete": {
+    "en":"This event has registration, ticket, payment, waitlist or notification history and cannot be permanently deleted. Keep it cancelled to preserve records.",
+    "cs":"Tato akce má historii registrací, vstupenek, plateb, čekací listiny nebo oznámení, proto ji nelze trvale smazat. Ponechte ji zrušenou.",
+    "ru":"У мероприятия есть история регистраций, билетов, платежей, очереди или уведомлений. Удалять его из базы нельзя, оставь его отменённым.",
+    "uk":"Подія має історію реєстрацій, квитків, платежів, черги або сповіщень. Видаляти її з бази не можна, залиш її скасованою."
   },
   "draft_has_activity_cannot_delete": {
     "en":"This draft has a registration, ticket, waitlist, payment request or notification history and cannot be permanently deleted.",
@@ -201,10 +275,10 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Реєстрацію закрито: подія вже розпочалася."
   },
   "already_registered_via_bot": {
-    "en": "You already joined through Telegram. Open My tickets to view your registration.",
-    "cs": "Již jste se přihlásili přes Telegram. Registraci najdete v Moje vstupenky.",
-    "ru": "Ты уже зарегистрирован через Telegram. Открой «Мои билеты».",
-    "uk": "Ти вже зареєстрований через Telegram. Відкрий «Мої квитки»."
+    "en": "You are already registered. Open My tickets to view your registration.",
+    "cs": "Již jste registrováni. Registraci najdete v sekci Moje vstupenky.",
+    "ru": "Ты уже зарегистрирован. Открой «Мои билеты».",
+    "uk": "Ти вже зареєстрований. Відкрий «Мої квитки»."
   },
   "already_registered": {
     "en": "You're already registered. Check My tickets instead of booking again.",
@@ -237,16 +311,22 @@ const MESSAGES: Record<string,Record<LanguageCode,string>> = {
     "uk": "Ця пошта вже використовується. Увійди в наявний акаунт і прив’яжи Google у профілі."
   },
   "telegram_auth_expired": {
-    "en": "The Telegram login has expired. Reopen TicketTreat from the Telegram bot.",
-    "cs": "Přihlášení přes Telegram vypršelo. Otevřete TicketTreat znovu z bota.",
-    "ru": "Вход через Telegram истёк. Открой TicketTreat заново из бота.",
-    "uk": "Вхід через Telegram протермінований. Відкрий TicketTreat знову з бота."
+    "en": "Your session has expired. Sign in again or reopen the original app.",
+    "cs": "Platnost relace vypršela. Přihlaste se znovu nebo otevřete původní aplikaci.",
+    "ru": "Сессия истекла. Войди заново или открой исходное приложение.",
+    "uk": "Сеанс завершився. Увійди знову або відкрий початковий застосунок."
+  },
+  "invalid_telegram_init_data": {
+    "en": "Authorization has expired. Reopen the original app or sign in again.",
+    "cs": "Platnost ověření vypršela. Otevřete původní aplikaci nebo se přihlaste znovu.",
+    "ru": "Авторизация истекла. Войди заново или открой исходное приложение.",
+    "uk": "Авторизація завершилася. Увійди знову або відкрий початковий застосунок."
   },
   "telegram_link_expired": {
-    "en": "The Telegram link expired. Start linking again from your Profile.",
-    "cs": "Propojovací odkaz Telegramu vypršel. Začněte znovu v Profilu.",
-    "ru": "Ссылка для привязки Telegram истекла. Начни привязку заново в профиле.",
-    "uk": "Посилання для прив’язки Telegram протерміноване. Почни знову в профілі."
+    "en": "The account connection link expired. Reopen the original invitation or contact support.",
+    "cs": "Platnost odkazu vypršela. Otevřete původní pozvánku nebo kontaktujte podporu.",
+    "ru": "Ссылка истекла. Открой исходное приглашение или обратись в поддержку.",
+    "uk": "Посилання протерміноване. Відкрий початкове запрошення або звернися до підтримки."
   },
   "active_waitlist": {
     "en": "You are on an active waitlist. Check its status before trying to register again.",

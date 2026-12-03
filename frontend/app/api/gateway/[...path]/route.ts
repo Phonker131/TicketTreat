@@ -5,6 +5,8 @@
  * See docs/CRITICAL_CODE_AREAS.md. Comments are not access controls.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 
 /**
  * Same-origin backend gateway. Browser users never receive web bearer tokens.
@@ -18,6 +20,7 @@ if (!base || !/^https?:\/\//.test(base)) {
   throw new Error("BACKEND_API_URL must be explicitly configured");
 }
 const sessionPaths = new Set(["/demo/auth/login", "/demo/auth/signup", "/demo/auth/change-password", "/demo/auth/magic/confirm", "/demo/auth/quick/confirm", "/demo/auth/facebook/confirm"]);
+const signupPaths = new Set(["/demo/auth/signup", "/demo/auth/quick/request", "/demo/auth/quick/confirm"]);
 const logoutPaths = new Set(["/demo/auth/logout", "/demo/auth/logout-all"]);
 const supported = new Set(["GET","POST","PATCH","PUT","DELETE"]);
 const MAX_REQUEST_BYTES = 6_000_000;
@@ -65,8 +68,7 @@ async function gateway(req: NextRequest, context:{params:Promise<{path:string[]}
   // Evaluate every existing session/privilege guard against the same logical
   // handler path, regardless of the public API prefix used by the browser.
   const checked = relative.startsWith("/api/v1/") ? "/demo/" + relative.slice("/api/v1/".length) : relative;
-  if (checked === "/demo/auth/google/finish") return NextResponse.json({detail:"path_not_allowed"},{status:404});
-  if (checked === "/demo/auth/facebook/finish") return NextResponse.json({detail:"path_not_allowed"},{status:404});
+  if (checked === "/demo/auth/google/finish" || checked === "/demo/auth/telegram/finish" || checked === "/demo/auth/facebook/finish") return NextResponse.json({detail:"path_not_allowed"},{status:404});
   if (!checked.startsWith("/demo/") && checked !== "/events" && !/^\/events\/\d+$/.test(checked) && checked !== "/") {
     return NextResponse.json({detail:"path_not_allowed"},{status:404});
   }
@@ -90,6 +92,17 @@ async function gateway(req: NextRequest, context:{params:Promise<{path:string[]}
   }
   const headers = new Headers();
   headers.set("Accept","application/json");
+  // Railway's public ingress replaces X-Real-IP with the real client address.
+  // Authenticate it for FastAPI rate limits: internal Railway traffic must
+  // never be able to spoof arbitrary forwarded-client headers.
+  // This is a fresh header set, so browser-supplied signatures are discarded.
+  const edgeIp = req.headers.get("x-real-ip");
+  const ipSecret = process.env.TICKETTREAT_GATEWAY_IP_SECRET || "";
+  if (ipSecret.length >= 32 && edgeIp && isIP(edgeIp)) {
+    headers.set("X-TicketTreat-Edge-IP", edgeIp);
+    headers.set("X-TicketTreat-Edge-Signature",
+      createHmac("sha256", ipSecret).update("tt-ip-v1:" + edgeIp).digest("hex"));
+  }
   const contentType = req.headers.get("content-type");
   if (contentType)headers.set("Content-Type",contentType);
   const auth = req.headers.get("authorization");
@@ -102,6 +115,23 @@ async function gateway(req: NextRequest, context:{params:Promise<{path:string[]}
   }else if(auth){
     // Legacy website sessions may not be forwarded: they must log in again.
     return NextResponse.json({detail:"please_login_again"},{status:401});
+  }
+  // Signing up cannot evade an existing website identity merely by omitting
+  // the optional client-side marker. The browser session is held in an
+  // HttpOnly cookie; forward it on the three account-creation endpoints so
+  // FastAPI can verify and reject a second registration with a stable 409.
+  // Never trust the cookie's presence alone as proof of authentication.
+  if (signupPaths.has(checked) && !headers.has("Authorization")) {
+    const existing=req.cookies.get(COOKIE)?.value;
+    if (existing) headers.set("Authorization","Bearer "+existing);
+  }
+  if (checked === "/demo/auth/telegram/browser/complete") {
+    // Do not forward any user-supplied browser proof header. The secret
+    // exists exclusively in this site's HttpOnly cookie.
+    const verifier=req.cookies.get("tt_telegram_browser_flow")?.value;
+    if(!verifier || !/^[A-Za-z0-9_-]{30,128}$/.test(verifier))
+      return NextResponse.json({detail:"telegram_browser_proof_required"},{status:401});
+    headers.set("X-Telegram-Browser-Token",verifier);
   }
   // HTML <img> cannot set an Authorization header. For exact media GET
   // paths only, forward the HttpOnly browser session so an event owner can
@@ -124,10 +154,10 @@ async function gateway(req: NextRequest, context:{params:Promise<{path:string[]}
   if (signedLaunch && signedLaunch.length <= 8192) {
     headers.set("X-Telegram-Init-Data", signedLaunch);
   }
-  if (checked === "/demo/auth/facebook/confirm") {
-    // Browser JS and supplied headers cannot read or replace this proof.
+  if(checked==="/demo/auth/facebook/confirm"){
+    // Never forward caller-supplied proof; only the HttpOnly cookie may authorize onboarding.
     const pendingProof=req.cookies.get("tt_facebook_pending")?.value;
-    if (!pendingProof || !/^[A-Za-z0-9_-]{40,128}$/.test(pendingProof))
+    if(!pendingProof || !/^[A-Za-z0-9_-]{40,128}$/.test(pendingProof))
       return NextResponse.json({detail:"facebook_pending_required"},{status:401});
     headers.set("X-Facebook-Pending-Proof",pendingProof);
   }
@@ -168,28 +198,84 @@ async function gateway(req: NextRequest, context:{params:Promise<{path:string[]}
     return response;
   }
   if (checked === "/demo/auth/facebook/start" && upstream.ok) {
-    const data = await upstream.json().catch(() => null);
-    if (!data || typeof data.browser_token !== "string" ||
-        !/^[A-Za-z0-9_-]{40,128}$/.test(data.browser_token) ||
-        typeof data.url !== "string")
+    const data=await upstream.json().catch(()=>null);
+    if(!data || typeof data.browser_token!=="string" ||
+       !/^[A-Za-z0-9_-]{40,128}$/.test(data.browser_token) || typeof data.url!=="string")
       return NextResponse.json({detail:"malformed_facebook_response"},{status:502});
     let authUrl:URL;
-    try {authUrl = new URL(data.url);} catch {
+    try{authUrl=new URL(data.url);}catch{return NextResponse.json({detail:"malformed_facebook_response"},{status:502});}
+    if(authUrl.origin!=="https://www.facebook.com" ||
+       !/^\/v[0-9]+\.[0-9]+\/dialog\/oauth$/.test(authUrl.pathname) ||
+       authUrl.searchParams.get("response_type")!=="code" ||
+       !/^[A-Za-z0-9_-]{40,128}$/.test(authUrl.searchParams.get("state")||"") ||
+       !process.env.FACEBOOK_APP_ID || authUrl.searchParams.get("client_id")!==process.env.FACEBOOK_APP_ID ||
+       !process.env.FACEBOOK_REDIRECT_URI || authUrl.searchParams.get("redirect_uri")!==process.env.FACEBOOK_REDIRECT_URI)
       return NextResponse.json({detail:"malformed_facebook_response"},{status:502});
-    }
-    const expectedId = process.env.FACEBOOK_APP_ID;
-    const expectedRedirect = process.env.FACEBOOK_REDIRECT_URI;
-    if (authUrl.origin !== "https://www.facebook.com" ||
-        !/^\/v[0-9]+\.[0-9]+\/dialog\/oauth$/.test(authUrl.pathname) ||
-        authUrl.searchParams.get("response_type") !== "code" ||
-        !/^[A-Za-z0-9_-]{40,128}$/.test(authUrl.searchParams.get("state") || "") ||
-        !expectedId || authUrl.searchParams.get("client_id") !== expectedId ||
-        !expectedRedirect || authUrl.searchParams.get("redirect_uri") !== expectedRedirect)
-      return NextResponse.json({detail:"malformed_facebook_response"},{status:502});
-    const response = NextResponse.json({url:data.url},{headers:{"Cache-Control":"private, no-store"}});
+    const response=NextResponse.json({url:data.url},{headers:{"Cache-Control":"private, no-store"}});
     response.cookies.set("tt_facebook_flow",data.browser_token,{
+      httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production"||req.nextUrl.protocol==="https:",
+      path:"/api/auth/facebook",maxAge:600,
+    });
+    return response;
+  }
+  if (checked === "/demo/auth/telegram/start" && upstream.ok) {
+    const data = await upstream.json().catch(() => null);
+    if (!data || typeof data.browser_token !== "string" ||
+        typeof data.url !== "string" || data.browser_token.length < 20 ||
+        data.browser_token.length > 128)
+      return NextResponse.json({detail:"malformed_telegram_login_response"},{status:502});
+    let authUrl:URL;
+    try {authUrl = new URL(data.url);} catch {
+      return NextResponse.json({detail:"malformed_telegram_login_response"},{status:502});
+    }
+    if(authUrl.origin!=="https://oauth.telegram.org" || authUrl.pathname!=="/auth")
+      return NextResponse.json({detail:"malformed_telegram_login_response"},{status:502});
+    const response = NextResponse.json({url:data.url},{headers:{"Cache-Control":"private, no-store"}});
+    response.cookies.set("tt_telegram_flow",data.browser_token,{
       httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production" || req.nextUrl.protocol==="https:",
-      path:"/api/auth/facebook",maxAge:600
+      path:"/api/auth/telegram",maxAge:600
+    });
+    return response;
+  }
+  if (checked === "/demo/auth/telegram/browser/start" && upstream.ok) {
+    const data=await upstream.json().catch(()=>null);
+    if (!data || typeof data.browser_token!=="string" ||
+        !/^[A-Za-z0-9_-]{30,128}$/.test(data.browser_token) ||
+        typeof data.challenge!=="string" ||
+        !/^[A-Za-z0-9_-]{30,100}$/.test(data.challenge) ||
+        typeof data.pin!=="string" || !/^[0-9]{6}$/.test(data.pin) ||
+        typeof data.bot_link!=="string" ||
+        data.bot_link!=="https://t.me/TicketTreatBot?start=login_"+data.challenge)
+      return NextResponse.json({detail:"malformed_telegram_browser_login"},{status:502});
+    const response=NextResponse.json({
+      challenge:data.challenge,bot_link:data.bot_link,pin:data.pin,expires_in_seconds:600
+    },{headers:{"Cache-Control":"private, no-store"}});
+    response.cookies.set("tt_telegram_browser_flow",data.browser_token,{
+      httpOnly:true,sameSite:"strict",
+      secure:process.env.NODE_ENV==="production"||req.nextUrl.protocol==="https:",
+      path:"/api/gateway",maxAge:600
+    });
+    return response;
+  }
+  if (checked === "/demo/auth/telegram/browser/complete" && upstream.ok) {
+    const data=await upstream.json().catch(()=>null);
+    if(data?.status==="pending")
+      return NextResponse.json({status:"pending"},{headers:{"Cache-Control":"private, no-store"}});
+    if(data?.status!=="authenticated" || typeof data.token!=="string" ||
+       data.token.length<30)
+      return NextResponse.json({detail:"malformed_telegram_browser_session"},{status:502});
+    const response=NextResponse.json({...data,token:MARKER},{
+      headers:{"Cache-Control":"private, no-store"}
+    });
+    response.cookies.set(COOKIE,data.token,{
+      httpOnly:true,sameSite:"strict",
+      secure:process.env.NODE_ENV==="production"||req.nextUrl.protocol==="https:",
+      path:"/api/gateway",maxAge:7*24*3600
+    });
+    response.cookies.set("tt_telegram_browser_flow","",{
+      httpOnly:true,sameSite:"strict",
+      secure:process.env.NODE_ENV==="production"||req.nextUrl.protocol==="https:",
+      path:"/api/gateway",maxAge:0
     });
     return response;
   }

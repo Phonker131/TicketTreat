@@ -42,8 +42,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Не настроены каналы доставки. Проверь Resend и Telegram.",
-    "Delivery providers are not configured. Check Resend and Telegram.",
-    "Kanály doručení nejsou nastaveny. Zkontroluj Resend a Telegram.",
+    "Delivery providers are not configured. Check the email and existing delivery channel.",
+    "Kanály doručení nejsou nastaveny. Zkontroluj e-mail a dřívější doručovací kanál.",
     "Канали доставки не налаштовано. Перевір Resend і Telegram."
   ],
   [
@@ -95,16 +95,16 @@ const translations: Array<[string,string,string,string]> = [
     "Введи SEND у полі підтвердження."
   ],
   [
-    "← Панель организатора",
-    "← Organizer dashboard",
-    "← Panel pořadatele",
-    "← Панель організатора"
+    "Панель организатора",
+    "Organizer dashboard",
+    "Panel pořadatele",
+    "Панель організатора"
   ],
   [
-    "📢 Рассылки",
-    "📢 Broadcasts",
-    "📢 Rozesílky",
-    "📢 Розсилки"
+    "Рассылки",
+    "Broadcasts",
+    "Rozesílky",
+    "Розсилки"
   ],
   [
     "Служебные объявления по платформе или отдельному ивенту.",
@@ -131,16 +131,16 @@ const translations: Array<[string,string,string,string]> = [
     "Аудиторія розсилки"
   ],
   [
-    "🌍 Всем пользователям",
-    "🌍 All users",
-    "🌍 Všem uživatelům",
-    "🌍 Усім користувачам"
+    "Всем пользователям",
+    "All users",
+    "Všem uživatelům",
+    "Усім користувачам"
   ],
   [
-    "🎟 Участникам ивента",
-    "🎟 Event attendees",
-    "🎟 Účastníkům akce",
-    "🎟 Учасникам події"
+    "Участникам ивента",
+    "Event attendees",
+    "Účastníkům akce",
+    "Учасникам події"
   ],
   [
     "Выбери мероприятие",
@@ -203,16 +203,16 @@ const translations: Array<[string,string,string,string]> = [
     "Напиши важливу інформацію для учасників…"
   ],
   [
-    "Ссылка на изображение (необязательно)",
-    "Image URL (optional)",
-    "Odkaz na obrázek (volitelné)",
-    "Посилання на зображення (необов’язково)"
+    "Загрузить изображение (необязательно)",
+    "Upload image (optional)",
+    "Nahrát obrázek (volitelné)",
+    "Завантажити зображення (необов’язково)"
   ],
   [
-    "Публичный HTTPS-адрес картинки для Telegram и email. Необязательно.",
-    "Public HTTPS image URL for Telegram and email. Optional.",
-    "Veřejná HTTPS adresa obrázku pro Telegram a e-mail. Volitelné.",
-    "Публічна HTTPS-адреса зображення для Telegram та email. Необов’язково."
+    "Выбери изображение с телефона или компьютера для Telegram и email.",
+    "Choose an image from your phone or computer for delivery.",
+    "Vyber obrázek z telefonu nebo počítače pro doručení.",
+    "Вибери зображення з телефона або комп’ютера для Telegram та email."
   ],
   [
     "Текст сообщения появится здесь.",
@@ -221,10 +221,10 @@ const translations: Array<[string,string,string,string]> = [
     "Тут з’явиться попередній перегляд повідомлення."
   ],
   [
-    "🖼 Изображение прикреплено",
-    "🖼 Image attached",
-    "🖼 Obrázek přiložen",
-    "🖼 Зображення додано"
+    "Изображение прикреплено",
+    "Image attached",
+    "Obrázek přiložen",
+    "Зображення додано"
   ],
   [
     "3. Проверка и отправка",
@@ -236,7 +236,7 @@ const translations: Array<[string,string,string,string]> = [
     "Сначала нажми «Посчитать получателей». После изменения заголовка или текста проверку аудитории нужно повторить. Для отправки требуется заголовок от 5 и текст от 20 символов.",
     "First calculate recipients. Repeat after editing the subject or message. Subject must have 5+ characters and message 20+.",
     "Nejprve spočítej příjemce. Po změně předmětu nebo textu kontrolu opakuj. Předmět musí mít alespoň 5 a zpráva 20 znaků.",
-    "Спочатку підрахуй отримувачів. Після зміни теми чи тексту перевірку повтори. Тема має містити від 5, текст — від 20 символів."
+    "Спочатку підрахуй отримувачів. Після зміни теми чи тексту перевірку повтори. Тема має містити від 5 символів, а текст від 20."
   ],
   [
     "Проверяем…",
@@ -245,10 +245,10 @@ const translations: Array<[string,string,string,string]> = [
     "Перевіряємо…"
   ],
   [
-    "👥 Посчитать получателей",
-    "👥 Calculate recipients",
-    "👥 Spočítat příjemce",
-    "👥 Підрахувати отримувачів"
+    "Посчитать получателей",
+    "Calculate recipients",
+    "Spočítat příjemce",
+    "Підрахувати отримувачів"
   ],
   [
     "Подключён",
@@ -264,8 +264,8 @@ const translations: Array<[string,string,string,string]> = [
   ],
   [
     "Бот недоступен",
-    "Bot unavailable",
-    "Bot není dostupný",
+    "Channel unavailable",
+    "Kanál není dostupný",
     "Бот недоступний"
   ],
   [
@@ -305,15 +305,15 @@ const translations: Array<[string,string,string,string]> = [
     "Надсилаємо…"
   ],
   [
-    "📢 Подтвердить рассылку",
-    "📢 Confirm broadcast",
-    "📢 Potvrdit rozesílku",
-    "📢 Підтвердити розсилку"
+    "Подтвердить рассылку",
+    "Confirm broadcast",
+    "Potvrdit rozesílku",
+    "Підтвердити розсилку"
   ],
   [
     "Рассылка запускается только после подтверждения. Количество сообщений по каналам может отличаться, а один человек может получить их в обоих каналах.",
-    "The broadcast starts only after confirmation. Channel counts may differ and a user may receive both email and Telegram.",
-    "Rozesílka začne až po potvrzení. Počty se mohou mezi kanály lišit a příjemce může dostat e-mail i Telegram.",
+    "The broadcast starts only after confirmation. Channel counts may differ and a user may receive messages via both configured channels.",
+    "Rozesílka začne až po potvrzení. Počty se mohou mezi kanály lišit a příjemce může dostat zprávu oběma nastavenými kanály.",
     "Розсилка починається лише після підтвердження. Кількість повідомлень каналами може різнитися, а людина може отримати і email, і Telegram."
   ],
   [
@@ -323,10 +323,10 @@ const translations: Array<[string,string,string,string]> = [
     "Історія розсилок"
   ],
   [
-    "↻ Обновить",
-    "↻ Refresh",
-    "↻ Obnovit",
-    "↻ Оновити"
+    "Обновить",
+    "Refresh",
+    "Obnovit",
+    "Оновити"
   ],
   [
     "История рассылок пока пустая.",

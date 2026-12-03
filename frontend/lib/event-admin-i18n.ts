@@ -7,6 +7,18 @@ import {adminTranslate} from "@/lib/admin-i18n";
  */
 const messages: Array<[string,string,string,string]> = [
   [
+    "Город",
+    "City",
+    "Město",
+    "Місто"
+  ],
+  [
+    "Площадка и улица с номером дома, например: Nerd Alert, Bulharská 924/26. По адресу Google покажет ивент на карте.",
+    "Venue and street with number, for example: Nerd Alert, Bulharská 924/26. Google uses the address to show the event on the map.",
+    "Místo a ulice s číslem, například: Nerd Alert, Bulharská 924/26. Podle adresy Google ukáže akci na mapě.",
+    "Майданчик і вулиця з номером, наприклад: Nerd Alert, Bulharská 924/26. За адресою Google покаже подію на мапі."
+  ],
+  [
     "Сначала войди в профиль.",
     "Sign in to your profile first.",
     "Nejprve se přihlas ke svému profilu.",
@@ -19,7 +31,19 @@ const messages: Array<[string,string,string,string]> = [
     "Афіша перевищує 4 МБ."
   ],
   [
-    "Формат постера — JPG, PNG или WebP.",
+    "Размер постера: 1080×1350 px (вертикальный 4:5), минимум 800×1000 px. Важное держите в центре, в ленте края могут обрезаться. Цвета остаются как в файле.",
+    "Poster size: 1080×1350 px (portrait 4:5), at least 800×1000 px. Keep key text in the centre, the feed may crop the edges. Colours stay exactly as in your file.",
+    "Velikost plakátu: 1080×1350 px (na výšku 4:5), minimálně 800×1000 px. Důležitý text držte uprostřed, v přehledu se okraje mohou oříznout. Barvy zůstanou jako v souboru.",
+    "Розмір афіші: 1080×1350 px (вертикальна 4:5), мінімум 800×1000 px. Важливе тримайте в центрі, у стрічці краї можуть обрізатися. Кольори залишаються як у файлі."
+  ],
+  [
+    "Фото галереи: от 1200 px по длинной стороне, горизонтальные 3:2 или 4:3 смотрятся лучше всего.",
+    "Gallery photos: at least 1200 px on the long side; landscape 3:2 or 4:3 looks best.",
+    "Fotky galerie: alespoň 1200 px na delší straně; nejlépe vypadají na šířku 3:2 nebo 4:3.",
+    "Фото галереї: від 1200 px по довшій стороні, горизонтальні 3:2 або 4:3 виглядають найкраще."
+  ],
+  [
+    "Формат постера: JPG, PNG или WebP.",
     "Poster format must be JPG, PNG or WebP.",
     "Plakát musí být ve formátu JPG, PNG nebo WebP.",
     "Формат афіші має бути JPG, PNG або WebP."
@@ -35,6 +59,12 @@ const messages: Array<[string,string,string,string]> = [
     "Changes saved.",
     "Změny uloženy.",
     "Зміни збережено."
+  ],
+  [
+    "Сохранить изменения",
+    "Save changes",
+    "Uložit změny",
+    "Зберегти зміни"
   ],
   [
     "Сессия завершилась. Войди в профиль и повтори попытку.",
@@ -301,10 +331,10 @@ const messages: Array<[string,string,string,string]> = [
     "Зберігаємо…"
   ],
   [
-    "Загружай фотографии с прошлых мероприятий (JPG, PNG, WebP; до 2 МБ каждая, максимум 8 включая HTTPS-ссылки). Файлы сохраняются на сервере TicketTreat.",
-    "Upload photos from previous events (JPG, PNG or WebP; max. 2 MB each and 8 including HTTPS links). Files are stored on TicketTreat.",
-    "Nahraj fotografie z minulých akcí (JPG, PNG či WebP; do 2 MB, maximálně 8 včetně odkazů HTTPS). Soubory se ukládají na TicketTreat.",
-    "Завантажуй фото з минулих подій (JPG, PNG або WebP; до 2 МБ, максимум 8 разом із HTTPS-посиланнями). Файли зберігаються на TicketTreat."
+    "Загружай до 8 фотографий с устройства (JPG, PNG или WebP, до 25 МБ каждая). Мы уменьшим их перед загрузкой.",
+    "Upload up to 8 photos from your device (JPG, PNG or WebP; up to 25 MB each). We resize them before upload.",
+    "Nahraj až 8 fotografií ze zařízení (JPG, PNG nebo WebP; do 25 MB každá). Před nahráním je zmenšíme.",
+    "Завантажуй до 8 фото з пристрою (JPG, PNG або WebP; до 25 МБ кожне). Ми зменшимо їх перед завантаженням."
   ],
   [
     "Добавить фотографии",
@@ -404,12 +434,12 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "Старые записи Telegram учитываются во вместимости, но не во всех QR-метриках.",
-    "Legacy Telegram registrations count toward occupancy, but not every QR metric.",
-    "Starší registrace z Telegramu se počítají do obsazenosti, ale ne do všech QR metrik.",
+    "Legacy registrations count toward occupancy, but not every QR metric.",
+    "Starší registrace se počítají do obsazenosti, ale ne do všech QR metrik.",
     "Старі реєстрації Telegram враховуються в заповненості, але не в усіх QR-показниках."
   ],
   [
-    "Закрыть регистрацию за N минут до начала (0 — до старта)",
+    "Закрыть регистрацию за N минут до начала (0 = до старта)",
     "Close registration N minutes before start (0 = until start)",
     "Uzavřít registraci N minut před začátkem (0 = až do začátku)",
     "Закрити реєстрацію за N хвилин до початку (0 = до старту)"
@@ -487,10 +517,10 @@ const messages: Array<[string,string,string,string]> = [
     "Акаунт №"
   ],
   [
-    "📢 Рассылка участникам этого ивента →",
-    "📢 Message event attendees →",
-    "📢 Zprávy účastníkům této akce →",
-    "📢 Повідомлення учасникам цієї події →"
+    "Рассылка участникам этого ивента",
+    "Message event attendees",
+    "Zprávy účastníkům této akce",
+    "Повідомлення учасникам цієї події"
   ],
   [
     "С подтверждённым email и действующим билетом:",
@@ -560,8 +590,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "В Telegram бот может написать только тем, кто ранее открыл чат с TicketTreat. Подтверждения входа и пароли по этому каналу не отправляются.",
-    "The Telegram bot can only message people who already started it. Login codes and passwords are never sent here.",
-    "Bot na Telegramu může psát jen lidem, kteří s ním již začali chat. Přihlašovací kódy ani hesla se takto neposílají.",
+    "The existing messaging channel reaches only previously connected recipients. Login codes and passwords are never sent here.",
+    "Dřívější doručovací kanál osloví jen dříve propojené příjemce. Přihlašovací kódy ani hesla se takto neposílají.",
     "Telegram-бот може писати лише користувачам, які раніше відкрили чат. Коди входу та паролі тут не надсилаються."
   ],
   [
@@ -643,10 +673,10 @@ const messages: Array<[string,string,string,string]> = [
     "Дій ще немає"
   ],
   [
-    "Заявки на платное мероприятие — подтверждение в течение 24 часов",
-    "Paid event requests — confirm within 24 hours",
-    "Žádosti o placenou akci — potvrdit do 24 hodin",
-    "Заявки на платну подію — підтвердження протягом 24 годин"
+    "Заявки на платное мероприятие: подтверждение в течение 24 часов",
+    "Paid event requests: confirm within 24 hours",
+    "Žádosti o placenou akci: potvrdit do 24 hodin",
+    "Заявки на платну подію: підтвердження протягом 24 годин"
   ],
   [
     "Деньги поступают напрямую организатору. Подтверждай заявку только после проверки фактического поступления. До подтверждения QR-билет не выдаётся. Не подтверждённые заявки автоматически истекают через 24 часа.",
@@ -799,10 +829,10 @@ const messages: Array<[string,string,string,string]> = [
     "Сканувати QR"
   ],
   [
-    "↓ Export CSV",
-    "↓ Export CSV",
-    "↓ Export CSV",
-    "↓ Експорт CSV"
+    "Export CSV",
+    "Export CSV",
+    "Export CSV",
+    "Експорт CSV"
   ],
   [
     "Черновик",
@@ -854,8 +884,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "доставок через email и/или Telegram.",
-    "deliveries via email and/or Telegram.",
-    "doručení e-mailem a/nebo Telegramem.",
+    "deliveries via email and/or the existing channel.",
+    "doručení e-mailem a/nebo dřívějším kanálem.",
     "доставок через email і/або Telegram."
   ],
   [
@@ -874,7 +904,7 @@ const messages: Array<[string,string,string,string]> = [
     "Максимум 4 МБ.",
     "Maximum file size is 4 MB.",
     "Maximální velikost je 4 MB.",
-    "Максимальний розмір — 4 МБ."
+    "Максимальний розмір: 4 МБ."
   ],
   [
     "Выберите JPG, PNG или WebP.",
@@ -949,16 +979,16 @@ const messages: Array<[string,string,string,string]> = [
     "Сканер квитків"
   ],
   [
-    "📷 Камера сканирует QR-код",
-    "📷 Camera scanning QR code",
-    "📷 Kamera skenuje QR kód",
-    "📷 Камера сканує QR-код"
+    "Камера сканирует QR-код",
+    "Camera scanning QR code",
+    "Kamera skenuje QR kód",
+    "Камера сканує QR-код"
   ],
   [
-    "Камера недоступна — используй ручной ввод",
-    "Camera unavailable — enter code manually",
-    "Kamera není dostupná — použij ruční zadání",
-    "Камера недоступна — введи код вручну"
+    "Камера недоступна, используй ручной ввод",
+    "Camera unavailable, enter the code manually",
+    "Kamera není dostupná, použij ruční zadání",
+    "Камера недоступна, введи код вручну"
   ],
   [
     "Подключение камеры…",
@@ -967,10 +997,10 @@ const messages: Array<[string,string,string,string]> = [
     "Підключення камери…"
   ],
   [
-    "QR-код билета — ручной ввод",
-    "Ticket QR code — manual entry",
-    "QR kód vstupenky — ruční zadání",
-    "QR-код квитка — ручне введення"
+    "QR-код билета: ручной ввод",
+    "Ticket QR code: manual entry",
+    "QR kód vstupenky: ruční zadání",
+    "QR-код квитка: ручне введення"
   ],
   [
     "Вставь токен из QR-кода",
@@ -985,10 +1015,10 @@ const messages: Array<[string,string,string,string]> = [
     "Камера активна"
   ],
   [
-    "↻ Перезапустить камеру",
-    "↻ Restart camera",
-    "↻ Restartovat kameru",
-    "↻ Перезапустити камеру"
+    "Перезапустить камеру",
+    "Restart camera",
+    "Restartovat kameru",
+    "Перезапустити камеру"
   ],
   [
     "Free",
@@ -1015,10 +1045,10 @@ const messages: Array<[string,string,string,string]> = [
     "Не вдалося прочитати афішу."
   ],
   [
-    "Максимальный размер постера — 4 МБ.",
+    "Максимальный размер постера: 4 МБ.",
     "Maximum poster size is 4 MB.",
     "Maximální velikost plakátu je 4 MB.",
-    "Максимальний розмір афіші — 4 МБ."
+    "Максимальний розмір афіші: 4 МБ."
   ],
   [
     "Только PNG, JPEG или WebP.",
@@ -1106,8 +1136,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "Permanent operation. If linked Telegram registrations, future events or retained financial records exist, the API refuses deletion for manual review.",
-    "Permanent operation. Linked Telegram registrations, upcoming events or retained financial records will block automatic erasure for manual review.",
-    "Nevratná operace. Propojené registrace Telegramu, budoucí akce nebo uchovávané finanční údaje mohou automatický výmaz zablokovat a vyžadovat ruční kontrolu.",
+    "Permanent operation. Linked legacy registrations, upcoming events or retained financial records will block automatic erasure for manual review.",
+    "Nevratná operace. Propojené starší registrace, budoucí akce nebo uchovávané finanční údaje mohou automatický výmaz zablokovat a vyžadovat ruční kontrolu.",
     "Незворотна дія. Пов’язані реєстрації Telegram, майбутні події або фінансові записи можуть заблокувати автоматичне видалення для ручної перевірки."
   ],
   [
@@ -1121,6 +1151,90 @@ const messages: Array<[string,string,string,string]> = [
     "Type ERASE to authorize",
     "Pro potvrzení zadej ERASE",
     "Для підтвердження введи ERASE"
+  ],
+  [
+    "Ссылка на площадку",
+    "Venue link",
+    "Odkaz na místo konání",
+    "Посилання на майданчик"
+  ],
+  [
+    "Сайт, Instagram или страница места на карте. Гости увидят кнопку «Сайт площадки» на странице ивента.",
+    "Website, Instagram or a map page of the venue. Guests see a “Venue website” button on the event page.",
+    "Web, Instagram nebo mapa místa. Hosté uvidí tlačítko „Web místa konání“ na stránce akce.",
+    "Сайт, Instagram або сторінка місця на мапі. Гості побачать кнопку «Сайт майданчика» на сторінці події."
+  ],
+  [
+    "Категории",
+    "Categories",
+    "Kategorie",
+    "Категорії"
+  ],
+  [
+    "По ним гости фильтруют афишу на главной. Можно выбрать несколько.",
+    "Guests filter the home page by these. Pick as many as apply.",
+    "Podle nich hosté filtrují akce na úvodní stránce. Lze vybrat více.",
+    "За ними гості фільтрують афішу на головній. Можна обрати кілька."
+  ],
+  [
+    "Постер",
+    "Poster",
+    "Plakát",
+    "Афіша"
+  ],
+  [
+    "Новый постер загружается на вкладке «Описание».",
+    "Upload a new poster on the Details tab.",
+    "Nový plakát nahrajete na kartě Údaje.",
+    "Нову афішу завантажуй на вкладці «Опис»."
+  ],
+  [
+    "Загружено фото: {n}.",
+    "Photos added: {n}.",
+    "Nahráno fotografií: {n}.",
+    "Завантажено фото: {n}."
+  ],
+  [
+    "Не получилось загрузить: {n}. Сохрани эти фото как JPG и попробуй ещё раз.",
+    "Could not upload: {n}. Save those photos as JPG and try again.",
+    "Nepodařilo se nahrát: {n}. Uložte tyto fotky jako JPG a zkuste to znovu.",
+    "Не вдалося завантажити: {n}. Збережи ці фото як JPG і спробуй ще раз."
+  ],
+  [
+    "В галерее максимум 8 фото, лишние не загружены: {n}.",
+    "The gallery holds 8 photos, so {n} were left out.",
+    "Galerie pojme 8 fotek, zbylé jsme nenahráli: {n}.",
+    "У галереї максимум 8 фото, зайві не завантажено: {n}."
+  ],
+  [
+    "Загружаем {done} из {total}…",
+    "Uploading {done} of {total}…",
+    "Nahráváme {done} z {total}…",
+    "Завантажуємо {done} з {total}…"
+  ],
+  [
+    "В галерее уже 8 фото. Удали одно, чтобы добавить новое.",
+    "The gallery already has 8 photos. Remove one to add another.",
+    "Galerie už má 8 fotek. Smažte jednu, abyste mohli přidat další.",
+    "У галереї вже 8 фото. Видали одне, щоб додати нове."
+  ],
+  [
+    "Перетащи фото сюда или нажми, чтобы выбрать",
+    "Drop photos here or click to choose",
+    "Přetáhněte fotky sem nebo klikněte a vyberte",
+    "Перетягни фото сюди або натисни, щоб вибрати"
+  ],
+  [
+    "Подойдут любые фото с телефона или камеры, размер уменьшим сами. Лучше всего смотрятся горизонтальные.",
+    "Any photos from a phone or camera work, we resize them for you. Landscape shots look best.",
+    "Hodí se jakékoli fotky z telefonu nebo fotoaparátu, velikost zmenšíme sami. Nejlépe vypadají fotky na šířku.",
+    "Підійдуть будь-які фото з телефона чи камери, розмір зменшимо самі. Найкраще виглядають горизонтальні."
+  ],
+  [
+    "Обложка",
+    "Cover",
+    "Obálka",
+    "Обкладинка"
   ]
 ];
 const dictionary = new Map(messages.map(([ru,en,cs,uk]) => [ru,{ru,en,cs,uk}] as const));
