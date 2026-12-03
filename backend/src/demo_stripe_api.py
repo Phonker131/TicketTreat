@@ -14,7 +14,7 @@ from datetime import timedelta, timezone
 from decimal import Decimal
 
 from fastapi import Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, text as sql_text
 from sqlalchemy.orm import Session
 from demo_stripe_pilot import config as pilot_config, scope as pilot_scope, budget as pilot_budget
@@ -22,7 +22,7 @@ from demo_stripe_pilot import config as pilot_config, scope as pilot_scope, budg
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_minor_units,
                                   validate_paid_session, verified_refund_delta)
 from demo_stripe_provider import (account_ready, create_session, embedded_session,
-                                  mode, retrieve_charge, retrieve_dispute,
+                                  mode, payout_destination_ready, retrieve_charge, retrieve_dispute,
                                   retrieve_session, signed_event)
 from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt,
                                    active_hold_count, aware, expire_event_holds, public_status, utcnow)
@@ -32,6 +32,7 @@ HOLD_MINUTES = 35  # Stripe Checkout expires_at is >= 30 minutes from creation.
 
 
 class CheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     language: str = Field(default="en", pattern=r"^(en|cs|ru|uk)$")
     source: str = Field(default="direct", pattern=r"^[a-z0-9_-]{1,40}$")
 
@@ -86,6 +87,9 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
             return False, "pilot_collaboration_not_supported"
         if not account_ready(profile.stripe_account_id):
             return False, "stripe_provider_not_ready"
+        if not payout_destination_ready(profile.stripe_account_id):
+            LOG.warning("stripe_pilot_payout_destination_unverified")
+            return False, "pilot_payout_destination_unverified"
     if checkout_mode == "test" and qa_relaxed_auth():
         # In the isolated sandbox, Stripe's current v2 merchant capabilities
         # are authoritative. A stale local snapshot must not force the tester
@@ -457,7 +461,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.post("/demo/me/events/{event_id}/stripe-checkout", status_code=201)
-    def checkout(event_id: int, payload: CheckoutRequest,
+    def checkout(event_id: int, payload: CheckoutRequest, response: Response,
                  x_event_invite: str | None = Header(default=None),
                  guest=Depends(guest_for), db: Session = Depends(get_db)):
         from demo_event_access import require_invite
@@ -466,6 +470,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         from demo_roles import EventOwnership
         from demo_finance import OrganizerFinanceProfile
 
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Pragma"] = "no-cache"
         if _config_mode() == "disabled":
             raise HTTPException(409, "stripe_checkout_disabled")
         event = db.query(main.Event).filter(main.Event.id == event_id).with_for_update().first()
@@ -566,6 +572,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         try:
             if not account_ready(row.connected_account):
                 raise StripeSandboxError("connected_account_not_ready")
+            if _config_mode() == "live" and not payout_destination_ready(row.connected_account):
+                raise StripeSandboxError("pilot_payout_destination_unverified")
             result = create_session(_expected(row), title=event.title,
                                     web_origin=os.getenv("STRIPE_PUBLIC_WEB_ORIGIN", ""),
                                     expires_at=int(aware(row.expires_at).timestamp()))
@@ -592,7 +600,13 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         # Never authenticate Stripe webhooks via browser/guest session.
         if _config_mode() == "disabled":
             raise HTTPException(404, "not_found")
-        raw = await request.body()
+        # Bound the actual streamed bytes before allocating the body buffer.
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 128 * 1024:
+                raise HTTPException(413, "stripe_webhook_too_large")
+            raw.extend(chunk)
+        raw = bytes(raw)
         try:
             signed = signed_event(raw, request.headers.get("stripe-signature", ""))
         except StripeSandboxError:
