@@ -29,12 +29,15 @@ def _int(value: object) -> bool:
 
 def normalize_balance_transaction(raw: object, *, live: bool) -> dict:
     """Fail closed on malformed amounts, nested objects and foreign modes."""
-    if not isinstance(raw, dict) or not _reference(raw.get("id"), "txn_"):
+    if not isinstance(raw, dict) or raw.get("object") != "balance_transaction" or not _reference(raw.get("id"), "txn_"):
         raise StripeSandboxError("stripe_balance_row_invalid")
     amount, fee, net = raw.get("amount"), raw.get("fee"), raw.get("net")
     currency, when = raw.get("currency"), raw.get("created")
     if (not all(_int(x) for x in (amount, fee, net)) or net != amount - fee or
-            currency not in {"czk", "eur"} or raw.get("livemode") is not live or
+            # Stripe BalanceTransaction does not normally expose livemode. The
+            # authenticated, mode-specific provider key and exact account header
+            # establish scope. Reject contradictory flags if present.
+            currency not in {"czk", "eur"} or ("livemode" in raw and raw["livemode"] is not live) or
             not _int(when) or not 1_500_000_000 <= when <= 4_102_444_800):
         raise StripeSandboxError("stripe_balance_row_invalid")
     kind = raw.get("reporting_category")
