@@ -123,7 +123,7 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
                                 OrganizerContractVersion.id.desc()).first()
     if latest is None or (checkout_mode == "live" and latest.version != required_version):
         return False, "organizer_agreement_unpublished"
-    from demo_econtracts import ContractEvidence, ContractSigningApproval, active_release, approved_identity, evidence_valid
+    from demo_econtracts import ContractEvidence, ContractSigningApproval, active_release, approved_identity, bound_evidence
     from demo_accounts import WebAccount
     versions = {v.language: v for v in published.filter(OrganizerContractVersion.version == latest.version).all()}
     cs, en = versions.get("cs"), versions.get("en")
@@ -136,9 +136,9 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
         return False, "organizer_agreement_approval_required"
     evidence = db.query(ContractEvidence).filter_by(owner_account_id=ownership.owner_account_id,
                                                    version=latest.version, approval_id=approval.id).first()
-    if evidence_valid(evidence):
+    if evidence:
         acceptance = db.get(OrganizerContractAcceptance, evidence.acceptance_id)
-        if (acceptance and acceptance.owner_account_id == ownership.owner_account_id
+        if (bound_evidence(evidence, acceptance, approval, cs, en) and acceptance and acceptance.owner_account_id == ownership.owner_account_id
                 and acceptance.signer_account_id == ownership.owner_account_id
                 and acceptance.contract_id == cs.id and acceptance.contract_sha256 == cs.sha256
                 and acceptance.signature_method == "web_mfa_ack"

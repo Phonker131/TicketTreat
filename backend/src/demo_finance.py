@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 
 from db.base import Base
 from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release,
-    approved_identity, canonical, digest as evidence_digest, evidence_valid, make_pdf)
+    approved_identity, canonical, digest as evidence_digest, evidence_valid, bound_evidence,
+    delivery_enabled, queue_contract_copy, make_pdf)
 
 PRAGUE = ZoneInfo("Europe/Prague")
 LOG = logging.getLogger("tickettreat.finance")
@@ -1425,7 +1426,7 @@ def install_finance_api(app, get_db):
     def signing_context(db, account, lock=False):
         from demo_accounts import _verified_email
         cs, en = contract_for(db, "cs"), contract_for(db, "en")
-        if qa_relaxed_auth() or not active_release(cs, en) or not _verified_email(db, account.id):
+        if qa_relaxed_auth() or not active_release(cs, en) or not delivery_enabled() or not _verified_email(db, account.id):
             return None
         q = db.query(ContractSigningApproval).filter_by(owner_account_id=account.id, version=cs.version)
         approval = (q.populate_existing().with_for_update() if lock else q).first()
@@ -1449,7 +1450,7 @@ def install_finance_api(app, get_db):
         cs, en, approval, identity = context
         contract = cs if language == "cs" else en
         existing = db.query(ContractEvidence).filter_by(owner_account_id=owner, version=cs.version).first()
-        if existing and not evidence_valid(existing):
+        if existing and not bound_evidence(existing, db.get(OrganizerContractAcceptance, existing.acceptance_id), approval, cs, en):
             raise HTTPException(409, "contract_integrity_check_failed")
         result = {"status": "published", "accepted": existing is not None, "history": history,
                   "contract": {"id": contract.id, "version": contract.version, "language": language,
@@ -1477,7 +1478,7 @@ def install_finance_api(app, get_db):
             raise HTTPException(409, "contract_version_not_current")
         existing = db.query(ContractEvidence).filter_by(owner_account_id=account.id, version=cs.version).first()
         if existing:
-            if not evidence_valid(existing):
+            if not bound_evidence(existing, db.get(OrganizerContractAcceptance, existing.acceptance_id), approval, cs, en):
                 raise HTTPException(409, "contract_integrity_check_failed")
             access_audit(db, request, account.id, account.id, "contract_already_accepted")
             return {"status": "already_accepted", "contract_id": cs.id, "evidence_id": existing.id}
@@ -1503,12 +1504,15 @@ def install_finance_api(app, get_db):
                                pdf_bytes=pdf, pdf_sha256=evidence_digest(pdf))
         db.add(row)
         db.flush()
+        queue_contract_copy(db, row, identity, chosen.language)
         access_audit(db, request, account.id, account.id, "contract_accepted")
         return {"status": "accepted", "contract_id": cs.id, "evidence_id": row.id, "signature_method": "web_mfa_ack"}
 
     @app.get("/demo/manage/finance/contract/archive/{evidence_id}")
     def contract_archive(evidence_id: int, request: Request, account=Depends(signed_in),
                          db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            raise HTTPException(403, "contract_archive_not_available_in_qa")
         owner = authorized_owner(db, account, None)
         row = db.query(ContractEvidence).filter_by(id=evidence_id, owner_account_id=owner).first()
         if row is None:

@@ -41,7 +41,7 @@ from demo_roles import EventOwnership
 from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                           OrganizerContractVersion, FinanceLedgerEntry,
                           FinanceDocument, FinanceDocumentPayload, contract_digest)
-from demo_econtracts import ContractEvidence, ContractSigningApproval, canonical, digest
+from demo_econtracts import ContractEvidence, ContractSigningApproval, DECLARATION, canonical, digest
 from demo_stripe_api import install_stripe_api
 from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent, active_hold_count
 from demo_stripe_sandbox import StripeSandboxError
@@ -107,7 +107,10 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                         reviewer_account_id=8, version="ci-test", cs_sha256=digest("Test agreement"),
                         en_sha256=digest("English test agreement"), identity_json=canonical(identity),
                         reviewed_at=datetime.now(timezone.utc)-timedelta(seconds=1)))
-            payload=canonical({"fixture":"synthetic"})
+            payload=canonical({"acceptance_id":1,"approval_id":1,"owner_account_id":self.owner_id,
+                               "signer_account_id":self.owner_id,"version":"ci-test",
+                               "cs_sha256":digest("Test agreement"),"en_sha256":digest("English test agreement"),
+                               "identity":identity,"method":"web_mfa_ack","language":"cs","declaration":DECLARATION["cs"]})
             db.add(ContractEvidence(id=1, acceptance_id=1, owner_account_id=self.owner_id, approval_id=1,
                         version="ci-test", evidence_json=payload, evidence_sha256=digest(payload),
                         pdf_bytes=b"%PDF-fixture", pdf_sha256=digest(b"%PDF-fixture")))

@@ -92,6 +92,66 @@ def evidence_valid(row):
     return bool(row and digest(row.evidence_json) == row.evidence_sha256
                 and digest(bytes(row.pdf_bytes)) == row.pdf_sha256)
 
+def bound_evidence(row, acceptance, approval, cs, en):
+    if not evidence_valid(row) or not acceptance or not approval or not cs or not en:
+        return False
+    try:
+        data = json.loads(row.evidence_json)
+        return bool(row.acceptance_id == acceptance.id and row.owner_account_id == acceptance.owner_account_id
+            and row.approval_id == approval.id and row.version == cs.version == en.version
+            and acceptance.contract_id == cs.id and acceptance.contract_sha256 == cs.sha256
+            and acceptance.signature_method == METHOD and acceptance.signer_account_id == approval.signer_account_id
+            and data["acceptance_id"] == acceptance.id and data["approval_id"] == approval.id
+            and data["owner_account_id"] == row.owner_account_id
+            and data["signer_account_id"] == acceptance.signer_account_id
+            and data["version"] == row.version and data["cs_sha256"] == cs.sha256 and data["en_sha256"] == en.sha256
+            and data["identity"] == json.loads(approval.identity_json)
+            and data["method"] == METHOD and data["declaration"] == DECLARATION[data["language"]])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+def delivery_enabled():
+    from demo_email import configured
+    return os.getenv("TT_ECONTRACT_EMAIL_APPROVED") == "YES" and configured()
+
+def queue_contract_copy(db, row, identity, language):
+    from demo_email import queue_email, EmailOutbox
+    if not delivery_enabled():
+        raise ValueError("contract_delivery_not_configured")
+    key = f"contract-copy:{row.id}"
+    queue_email(db, kind="contract_copy", event_key=key,
+                recipient=identity["signer_email"], notice_id=row.id, language=language)
+    db.flush()
+    if not db.query(EmailOutbox.id).filter_by(event_key=key).first():
+        raise ValueError("contract_copy_not_queued")
+
+def render_contract_copy(row, db):
+    import base64
+    from demo_accounts import WebAccount, _verified_email
+    if not delivery_enabled() or not row.notice_id or row.event_key != f"contract-copy:{row.notice_id}":
+        return None
+    evidence = db.get(ContractEvidence, row.notice_id)
+    if not evidence_valid(evidence):
+        return None
+    data = json.loads(evidence.evidence_json)
+    account = db.get(WebAccount, evidence.owner_account_id)
+    # Never redirect an executed document to an updated or unverified address.
+    if not account or not _verified_email(db, account.id) or not account.email:
+        return None
+    original = data["identity"]["signer_email"]
+    if original.casefold() != row.recipient.casefold() or account.email.casefold() != original.casefold():
+        return None
+    cs = row.language == "cs"
+    subject = "TicketTreat — potvrzení uzavření smlouvy" if cs else "TicketTreat — agreement acceptance confirmation"
+    message = ("V příloze je neměnná kopie smlouvy a potvrzení přijetí. Uložte ji. "
+               "Pokud nemáte přístup k účtu, kontaktujte podporu a ověřte totožnost a oprávnění."
+               if cs else "Attached is the agreement and acceptance evidence. Save your copy. "
+               "If you lose account access, contact support for identity and authority verification.")
+    return {"from": os.environ["EMAIL_FROM"].strip(), "to": [row.recipient],
+            "subject": subject, "text": message + "\\nhttps://tickettreat.eu/support",
+            "attachments": [{"filename": f"tickettreat-agreement-{evidence.id}.pdf",
+                             "content": base64.b64encode(bytes(evidence.pdf_bytes)).decode("ascii")}]}
+
 def make_pdf(snapshot, cs_body, en_body):
     from demo_finance_documents import _fonts, _paragraph
     from reportlab.lib.styles import ParagraphStyle
@@ -103,7 +163,12 @@ def make_pdf(snapshot, cs_body, en_body):
     story = [_paragraph("TicketTreat — potvrzení elektronického přijetí / electronic acceptance evidence", heading),
              _paragraph("Prosté elektronické přijetí s MFA; nejde o kvalifikovaný elektronický podpis ani časové razítko. / Not a qualified signature or timestamp.", regular)]
     for key, value in snapshot.items():
-        story.append(_paragraph(key + ": " + (canonical(value) if isinstance(value, dict) else str(value)), regular))
+        if key == "identity":
+            for label, item in value.items():
+                if label not in {"authority_reference", "operator_offer_reference"}:
+                    story.append(_paragraph(label + ": " + item, regular))
+        else:
+            story.append(_paragraph(key + ": " + str(value), regular))
         story.append(Spacer(1, 4))
     for title, body in (("České znění / Czech text", cs_body), ("English text / Anglické znění", en_body)):
         story.extend([PageBreak(), _paragraph(title, heading)])
