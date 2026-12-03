@@ -41,7 +41,7 @@ from demo_roles import EventOwnership
 from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                           OrganizerContractVersion, FinanceLedgerEntry,
                           FinanceDocument, FinanceDocumentPayload, contract_digest)
-from demo_econtracts import ContractEvidence, ContractSigningApproval, DECLARATION, canonical, digest
+from demo_econtracts import ContractEvidence, ContractSigningApproval, DECLARATION, canonical, digest, seal_for
 from demo_stripe_api import install_stripe_api
 from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent, active_hold_count
 from demo_stripe_sandbox import StripeSandboxError
@@ -73,6 +73,9 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.sessions = sessionmaker(bind=self.engine)
         self.guest_id = 2
         self.owner_id = 7
+        self.evidence_keys = patch.dict(os.environ, {"TT_ECONTRACT_EVIDENCE_KEYS_JSON":'{"ci":"'+"a"*64+'"}'})
+        self.evidence_keys.start()
+        self.addCleanup(self.evidence_keys.stop)
         with self.sessions.begin() as db:
             db.add(main.DemoGuest(id=self.guest_id, access_token=secrets.token_urlsafe(32),
                                   first_name="Buyer", email="buyer@example.invalid"))
@@ -110,10 +113,13 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             payload=canonical({"acceptance_id":1,"approval_id":1,"owner_account_id":self.owner_id,
                                "signer_account_id":self.owner_id,"version":"ci-test",
                                "cs_sha256":digest("Test agreement"),"en_sha256":digest("English test agreement"),
-                               "identity":identity,"method":"web_mfa_ack","language":"cs","declaration":DECLARATION["cs"]})
-            db.add(ContractEvidence(id=1, acceptance_id=1, owner_account_id=self.owner_id, approval_id=1,
+                               "identity":identity,"method":"web_mfa_ack","language":"cs","declaration":DECLARATION["cs"],
+                               "body_cs":"Test agreement","body_en":"English test agreement"})
+            evidence=ContractEvidence(id=1, acceptance_id=1, owner_account_id=self.owner_id, approval_id=1,
                         version="ci-test", evidence_json=payload, evidence_sha256=digest(payload),
-                        pdf_bytes=b"%PDF-fixture", pdf_sha256=digest(b"%PDF-fixture")))
+                        pdf_bytes=b"%PDF-fixture", pdf_sha256=digest(b"%PDF-fixture"),seal_key_id="ci")
+            evidence.seal_hmac=seal_for(evidence)
+            db.add(evidence)
         self.legal_switches = patch.dict(os.environ, {"TT_ECONTRACT_SIGNING_ENABLED":"YES",
             "TT_ECONTRACT_APPROVED_VERSION":"ci-test", "TT_ECONTRACT_CS_SHA256":digest("Test agreement"),
             "TT_ECONTRACT_EN_SHA256":digest("English test agreement")})

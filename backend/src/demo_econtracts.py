@@ -1,5 +1,7 @@
 """Evidence-backed private B2B electronic acceptance (not QES)."""
 import hashlib
+import hmac
+import re
 import io
 import json
 import os
@@ -40,6 +42,8 @@ class ContractEvidence(Base):
     evidence_sha256 = Column(String(64), nullable=False)
     pdf_bytes = Column(LargeBinary, nullable=False)
     pdf_sha256 = Column(String(64), nullable=False)
+    seal_key_id = Column(String(40), nullable=False)
+    seal_hmac = Column(String(64), nullable=False)
     __table_args__ = (UniqueConstraint("owner_account_id", "version", name="uq_contract_evidence_owner_version"),)
 
 def digest(value):
@@ -88,9 +92,42 @@ def approved_identity(approval, account, profile, cs, en):
     except (ValueError, TypeError, AttributeError):
         return None
 
+def seal_key(key_id):
+    # Keyring lives outside the database; keep retired verification keys until
+    # their approved archival period expires. Never log key material.
+    if not isinstance(key_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", key_id):
+        return None
+    try:
+        ring = json.loads(os.getenv("TT_ECONTRACT_EVIDENCE_KEYS_JSON", "{}"))
+        value = ring.get(key_id) if isinstance(ring, dict) else None
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+            return None
+        return bytes.fromhex(value)
+    except (ValueError, TypeError):
+        return None
+
+def current_seal_key_id():
+    key_id = os.getenv("TT_ECONTRACT_EVIDENCE_KEY_ID", "")
+    return key_id if seal_key(key_id) else None
+
+def seal_for(row):
+    key = seal_key(row.seal_key_id)
+    if not key:
+        raise ValueError("contract_archive_key_unavailable")
+    material = canonical({"domain":"tickettreat-contract-evidence-v1",
+        "acceptance_id":row.acceptance_id,"owner_account_id":row.owner_account_id,
+        "approval_id":row.approval_id,"version":row.version,
+        "evidence_sha256":row.evidence_sha256,"pdf_sha256":row.pdf_sha256,
+        "key_id":row.seal_key_id})
+    return hmac.new(key, material.encode("utf-8"), hashlib.sha256).hexdigest()
+
 def evidence_valid(row):
-    return bool(row and digest(row.evidence_json) == row.evidence_sha256
-                and digest(bytes(row.pdf_bytes)) == row.pdf_sha256)
+    try:
+        return bool(row and digest(row.evidence_json) == row.evidence_sha256
+                    and digest(bytes(row.pdf_bytes)) == row.pdf_sha256
+                    and hmac.compare_digest(seal_for(row), row.seal_hmac))
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 def bound_evidence(row, acceptance, approval, cs, en):
     if not evidence_valid(row) or not acceptance or not approval or not cs or not en:
@@ -106,7 +143,8 @@ def bound_evidence(row, acceptance, approval, cs, en):
             and data["signer_account_id"] == acceptance.signer_account_id
             and data["version"] == row.version and data["cs_sha256"] == cs.sha256 and data["en_sha256"] == en.sha256
             and data["identity"] == json.loads(approval.identity_json)
-            and data["method"] == METHOD and data["declaration"] == DECLARATION[data["language"]])
+            and data["method"] == METHOD and data["declaration"] == DECLARATION[data["language"]]
+            and digest(data["body_cs"]) == cs.sha256 and digest(data["body_en"]) == en.sha256)
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
 

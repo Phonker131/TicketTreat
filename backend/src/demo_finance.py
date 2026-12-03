@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from db.base import Base
 from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release,
     approved_identity, canonical, digest as evidence_digest, evidence_valid, bound_evidence,
-    delivery_enabled, queue_contract_copy, make_pdf)
+    delivery_enabled, queue_contract_copy, current_seal_key_id, seal_for, make_pdf)
 
 PRAGUE = ZoneInfo("Europe/Prague")
 LOG = logging.getLogger("tickettreat.finance")
@@ -1426,7 +1426,7 @@ def install_finance_api(app, get_db):
     def signing_context(db, account, lock=False):
         from demo_accounts import _verified_email
         cs, en = contract_for(db, "cs"), contract_for(db, "en")
-        if qa_relaxed_auth() or not active_release(cs, en) or not delivery_enabled() or not _verified_email(db, account.id):
+        if qa_relaxed_auth() or not active_release(cs, en) or not delivery_enabled() or not current_seal_key_id() or not _verified_email(db, account.id):
             return None
         q = db.query(ContractSigningApproval).filter_by(owner_account_id=account.id, version=cs.version)
         approval = (q.populate_existing().with_for_update() if lock else q).first()
@@ -1455,7 +1455,7 @@ def install_finance_api(app, get_db):
         result = {"status": "published", "accepted": existing is not None, "history": history,
                   "contract": {"id": contract.id, "version": contract.version, "language": language,
                                "body": contract.body, "sha256": contract.sha256,
-                               "approval_id": approval.id, "identity": identity,
+                               "approval_id": approval.id, "identity": {k:v for k,v in identity.items() if k not in {"authority_reference","operator_offer_reference"}},
                                "declaration": DECLARATION[language]}}
         access_audit(db, request, account.id, owner, "contract_viewed")
         return result
@@ -1497,11 +1497,13 @@ def install_finance_api(app, get_db):
                     "version": cs.version, "cs_sha256": cs.sha256, "en_sha256": en.sha256,
                     "language": chosen.language, "declaration": DECLARATION[chosen.language],
                     "method": "web_mfa_ack", "request_id": getattr(request.state, "incident_request_id", None)}
-        body = canonical(snapshot)
+        body = canonical({**snapshot, "body_cs": cs.body, "body_en": en.body})
         pdf = make_pdf(snapshot, cs.body, en.body)
         row = ContractEvidence(acceptance_id=record.id, owner_account_id=account.id, approval_id=approval.id,
                                version=cs.version, evidence_json=body, evidence_sha256=evidence_digest(body),
-                               pdf_bytes=pdf, pdf_sha256=evidence_digest(pdf))
+                               pdf_bytes=pdf, pdf_sha256=evidence_digest(pdf),
+                               seal_key_id=current_seal_key_id())
+        row.seal_hmac = seal_for(row)
         db.add(row)
         db.flush()
         queue_contract_copy(db, row, identity, chosen.language)
@@ -1523,3 +1525,23 @@ def install_finance_api(app, get_db):
         return Response(content=bytes(row.pdf_bytes), media_type="application/pdf", headers={
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
             "Content-Disposition": f'attachment; filename="tickettreat-agreement-{row.id}.pdf"'})
+
+    @app.get("/demo/manage/finance/contract/archive/{evidence_id}/source")
+    def contract_archive_source(evidence_id: int, request: Request, account=Depends(signed_in),
+                                db: Session = Depends(get_db)):
+        if qa_relaxed_auth():
+            raise HTTPException(403, "contract_archive_not_available_in_qa")
+        owner = authorized_owner(db, account, None)
+        row = db.query(ContractEvidence).filter_by(id=evidence_id, owner_account_id=owner).first()
+        if row is None:
+            raise HTTPException(404, "contract_not_found")
+        if not evidence_valid(row):
+            raise HTTPException(409, "contract_integrity_check_failed")
+        data = json.loads(row.evidence_json)
+        # Exact texts and public-facing metadata; keep internal authority evidence private.
+        data["identity"] = {k:v for k,v in data["identity"].items()
+                            if k not in {"authority_reference","operator_offer_reference"}}
+        data.pop("reviewer_account_id", None)
+        data.pop("request_id", None)
+        access_audit(db, request, account.id, owner, "contract_source_downloaded")
+        return {"source": data, "pdf_sha256": row.pdf_sha256}
