@@ -452,8 +452,11 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
     @app.get("/demo/me/payments/{attempt_id}/purchase-terms")
     def buyer_purchase_terms(attempt_id: str, response: Response, guest=Depends(guest_for), db: Session=Depends(get_db)):
         from demo_buyer_terms import copy_text
+        from demo_finance import FinanceLedgerEntry
         row=db.query(StripeCheckoutAttempt).filter_by(attempt_id=attempt_id,guest_id=guest.id).first()
         if not row or row.status not in {"paid","refunded","needs_review"}:
+            raise HTTPException(404,"purchase_terms_not_found")
+        if not db.query(FinanceLedgerEntry.id).filter_by(owner_account_id=row.owner_account_id,category="sale",order_reference=row.attempt_id).first():
             raise HTTPException(404,"purchase_terms_not_found")
         content=copy_text(row)
         if not content:
@@ -832,7 +835,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                             main.get_registered_count(db, row.event_id) - int(occupying) >= event.max_participants)
             from demo_buyer_terms import parse_snapshot, event_snapshot
             saved_terms=parse_snapshot(row)
-            material_change=bool(saved_terms and event and saved_terms["offer"]["event"] != event_snapshot(event,main.normalize_event_datetime(event.starts_at)))
+            material_change=bool(saved_terms and event and (not event.starts_at or saved_terms["offer"]["event"] != event_snapshot(event,main.normalize_event_datetime(event.starts_at))))
             missing_live_terms=mode()=="live" and not saved_terms
             reason = ("event_unavailable" if not event or event.is_cancelled or main.event_has_started(event)
                       else "hold_expired" if not occupying

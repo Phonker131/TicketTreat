@@ -31,6 +31,11 @@ REQUIRED_MIGRATIONS = (
     "20261129_stripe_organizer_onboarding.sql",
     "20261129_zz_stripe_provider_statement.sql",
     "20261129_zzz_finance_document_pdf_archive.sql",
+    "20261201_event_collaborations.sql",
+    "20261203_stripe_payout_security.sql",
+    "20261203_zz_stripe_attempt_identity.sql",
+    "20261203_zzz_econtract_evidence.sql",
+    "20261203_zzzz_buyer_terms_snapshot.sql",
 )
 REQUIRED_TABLES = frozenset({
     "tt_organizer_finance_profiles", "tt_finance_ledger",
@@ -39,6 +44,7 @@ REQUIRED_TABLES = frozenset({
     "tt_stripe_webhook_receipts", "tt_stripe_account_provisions",
     "tt_stripe_balance_evidence", "tt_stripe_reconciliation_runs",
     "tt_organizer_contract_versions", "tt_organizer_contract_acceptances",
+    "tt_contract_signing_approvals", "tt_contract_evidence", "tt_event_collaborations",
 })
 REQUIRED_TRIGGERS = frozenset({
     ("tt_finance_ledger", "tt_finance_ledger_immutable"),
@@ -50,6 +56,10 @@ REQUIRED_TRIGGERS = frozenset({
     ("tt_stripe_balance_evidence", "tt_stripe_balance_evidence_immutable"),
     ("tt_stripe_reconciliation_runs", "tt_stripe_reconciliation_runs_immutable"),
     ("tt_organizer_contract_acceptances", "tt_finance_contract_acceptance_immutable"),
+    ("tt_stripe_checkout_attempts", "tt_stripe_attempt_identity_protection"),
+    ("tt_stripe_checkout_attempts", "tt_buyer_terms_snapshot_guard_trigger"),
+    ("tt_contract_evidence", "tt_contract_evidence_immutable"),
+    ("tt_contract_signing_approvals", "tt_contract_approval_immutable"),
 })
 
 

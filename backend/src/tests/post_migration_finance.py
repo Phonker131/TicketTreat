@@ -174,7 +174,7 @@ class FinancePostMigrationIntegrity(unittest.TestCase):
             db.commit()
         for change in (
             "amount_minor=1", "currency='EUR'", "connected_account='acct_replacement'",
-            "seller_snapshot_json='{}'", "expires_at=expires_at+interval '1 hour'",
+            "seller_snapshot_json='{}'", "buyer_terms_snapshot_json='{}'", "expires_at=expires_at+interval '1 hour'",
         ):
             with self.subTest(change=change), SessionLocal() as db, self.assertRaises(DBAPIError):
                 db.execute(text("UPDATE tt_stripe_checkout_attempts SET "+change+" WHERE attempt_id=:key"),{"key":key})

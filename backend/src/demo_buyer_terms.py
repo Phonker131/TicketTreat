@@ -52,7 +52,7 @@ def verified_buyer_email(db, guest):
     from demo_accounts import WebAccount
     from demo_account_recovery import email_is_verified
     account = db.query(WebAccount).filter_by(guest_id=guest.id).first()
-    if not account or not account.email or not guest.email or account.email.lower() != guest.email.lower():
+    if not account or not account.email or not getattr(guest,"email",None) or account.email.lower() != guest.email.lower():
         return None
     return account.email.strip().lower() if email_is_verified(db, account.id) else None
 
@@ -71,6 +71,8 @@ def parse_snapshot(row):
         if digest(canonical({k:v for k,v in offer.items() if k!="quote_sha256"})) != checksum:
             return None
         if offer["event"]["event_id"] != row.event_id or offer["amount_minor"] != row.amount_minor or offer["currency"] != row.currency:
+            return None
+        if set(offer["release"]["terms"]) != {"cs","en"} or data["language"] not in {"cs","en"} or data["declaration"] != "buyer_reviewed_purchase_terms_v1":
             return None
         for term in offer["release"]["terms"].values():
             if digest(term["body"]) != term["sha256"]:
@@ -111,11 +113,14 @@ def queue_copy(db, row, guest):
 def render_copy(outbox,db):
     from demo_stripe_payments import StripeCheckoutAttempt
     from main import DemoGuest
+    from demo_finance import FinanceLedgerEntry
     match=re.fullmatch(r"buyer-contract:([a-f0-9]{32})",outbox.event_key or "")
     if not match or outbox.kind!="buyer_contract_copy":
         return None
     row=db.get(StripeCheckoutAttempt,match.group(1))
     if not row or row.guest_id!=outbox.guest_id or row.status not in {"paid","refunded","needs_review"}:
+        return None
+    if not db.query(FinanceLedgerEntry.id).filter_by(owner_account_id=row.owner_account_id,category="sale",order_reference=row.attempt_id).first():
         return None
     data=parse_snapshot(row)
     guest=db.get(DemoGuest,row.guest_id)
