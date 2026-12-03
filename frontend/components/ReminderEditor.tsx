@@ -23,9 +23,9 @@ const labels = {
     remove: "Удалить",
     message: "Сообщение от организатора",
     placeholder: "Например: Ждём вас на событии! Вход с 17:30, покажите билет на входе.",
-    hint: "Этот текст появится в каждом email-напоминании. В Telegram он отправляется один раз, в ближайший к событию выбранный момент. Только организационная информация, не реклама.",
-    email: "Email: все выбранные интервалы — только подтверждённым владельцам билетов.",
-    bot: "Telegram: одно напоминание — в ближайший к началу выбранный момент.",
+    hint: "Этот текст появится в каждом email-напоминании. В прежнем канале он отправляется один раз, в ближайший к событию выбранный момент. Только организационная информация, не реклама.",
+    email: "Email: все выбранные интервалы, только подтверждённым владельцам билетов.",
+    bot: "Прежний канал: одно напоминание, в ближайший к началу выбранный момент.",
     minutes: "минут",
     hours: "часов",
     days: "дней",
@@ -43,9 +43,9 @@ const labels = {
     remove: "Remove",
     message: "Message from the organizer",
     placeholder: "We look forward to seeing you! Doors open at 17:30. Please show your ticket.",
-    hint: "This message is included in every reminder email and one Telegram reminder at the closest selected time. Operational details only, no marketing.",
+    hint: "This message is included in every reminder email and one reminder via the previous channel at the closest selected time. Operational details only, no marketing.",
     email: "Email: all selected times, verified ticket holders only.",
-    bot: "Telegram: one reminder, using the closest selected time.",
+    bot: "Previous channel: one reminder, using the closest selected time.",
     minutes: "minutes",
     hours: "hours",
     days: "days",
@@ -63,9 +63,9 @@ const labels = {
     remove: "Odebrat",
     message: "Zpráva od pořadatele",
     placeholder: "Těšíme se na vás! Vstup od 17:30, připravte si vstupenku.",
-    hint: "Text se objeví v každém e-mailu a v jedné připomínce na Telegramu při nejbližším zvoleném čase. Pouze organizační informace, ne reklama.",
+    hint: "Text se objeví v každém e-mailu a v jedné připomínce v dřívějším kanálu při nejbližším zvoleném čase. Pouze organizační informace, ne reklama.",
     email: "E-mail: všechny zvolené časy, pouze ověření držitelé vstupenek.",
-    bot: "Telegram: jedna připomínka v nejbližším zvoleném čase.",
+    bot: "Dřívější kanál: jedna připomínka v nejbližším zvoleném čase.",
     minutes: "minut",
     hours: "hodin",
     days: "dní",
@@ -83,9 +83,9 @@ const labels = {
     remove: "Видалити",
     message: "Повідомлення від організатора",
     placeholder: "Чекаємо на вас! Вхід із 17:30, підготуйте квиток.",
-    hint: "Цей текст буде в кожному email та одному нагадуванні Telegram у найближчий до події вибраний час. Лише організаційна інформація, не реклама.",
+    hint: "Цей текст буде в кожному email та одному нагадуванні в попередньому каналі у найближчий до події вибраний час. Лише організаційна інформація, не реклама.",
     email: "Email: усі обрані інтервали, тільки підтверджені власники квитків.",
-    bot: "Telegram: одне нагадування в найближчий обраний час.",
+    bot: "Попередній канал: одне нагадування в найближчий обраний час.",
     minutes: "хвилин",
     hours: "годин",
     days: "днів",
@@ -143,7 +143,7 @@ export function ReminderEditor({minutes,onChange,message,onMessageChange,languag
       <button type="button" className="button button-outline" onClick={addCustom} disabled={minutes.length>=4}>{words.add}</button>
     </div>
     {validation&&<p role="alert" className="form-note" style={{color:"#ba3228"}}>{validation}</p>}
-    <div className="tt-reminder-heading">{words.selected} · {minutes.length}/4</div>
+    <div className="tt-reminder-heading">{words.selected}: {minutes.length}/4</div>
     <div className="tt-reminder-chips">
       {sorted.map(n=><span className="tt-reminder-scheduled" key={n}>⏰ {describe(n)}
         <button type="button" aria-label={`${words.remove}: ${describe(n)}`} onClick={()=>remove(n)}>×</button>

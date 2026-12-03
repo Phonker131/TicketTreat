@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 
 const API_URL = "/api/gateway";
+export type EventCategory={key:string;en:string;cs:string;active:boolean};
 function browserWebSession():boolean{
   if(typeof window==="undefined")return false;
   // The old marker remains readable for one-time migration to TicketTreat keys.
@@ -89,6 +90,22 @@ export function getEvents(
     `/events${includePast ? "?include_past=true" : ""}`,
     {signal},
   );
+}
+
+/** Public discovery catalog, including archived categories for existing events. */
+export function getEventCategories():Promise<EventCategory[]> {
+  return request("/demo/event-categories");
+}
+
+/** Only server-authorized global admins may alter the platform category catalog. */
+export function addEventCategory(en:string,cs:string):Promise<EventCategory[]> {
+  return request("/demo/manage/event-categories",{method:"POST",body:JSON.stringify({en,cs})});
+}
+export function setEventCategoryActive(key:string,active:boolean):Promise<EventCategory[]> {
+  return request(`/demo/manage/event-categories/${encodeURIComponent(key)}`,{method:"PUT",body:JSON.stringify({active})});
+}
+export function renameEventCategory(key:string,en:string,cs:string):Promise<EventCategory[]> {
+  return request(`/demo/manage/event-categories/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({en,cs})});
 }
 
 /** 256-bit invitation is sent in a header, never embedded in API query/log URLs. */
@@ -220,6 +237,8 @@ export function verifyDemoAdminKey(adminKey: string): Promise<{authenticated: bo
 
 export type WebRegistration = {
   email: string;
+  /** One-time email code independently proved by the recipient. */
+  email_code?: string;
   password: string;
   first_name: string;
   last_name: string;
@@ -315,6 +334,30 @@ export function saveOrganizerTelegramSettings(settings:Pick<OrganizerTelegramSet
   "registrations"|"cancellations"|"waitlist"|"messages">):Promise<OrganizerTelegramSettings> {
   return request("/demo/manage/telegram-notifications",{method:"PUT",body:JSON.stringify(settings)});
 }
+export type OrganizerTeamData = {
+  account_id:number;
+  can_invite:boolean;
+  members:Array<{account_id:number;email:string;name:string;status:"invited"|"active";notifications_enabled:boolean}>;
+  teams:Array<{owner_account_id:number;organization:string;status:"invited"|"active";notifications_enabled:boolean;expires_at:string|null}>;
+};
+export function getOrganizerTeams():Promise<OrganizerTeamData> {
+  return request("/demo/manage/teams");
+}
+export function inviteOrganizerMember(email:string):Promise<{status:string;account_id:number}> {
+  return request("/demo/manage/teams/invitations",{method:"POST",body:JSON.stringify({email})});
+}
+export function acceptOrganizerInvitation(ownerId:number):Promise<{status:string}> {
+  return request(`/demo/manage/teams/invitations/${ownerId}/accept`,{method:"POST"});
+}
+export function leaveOrganizerTeam(ownerId:number):Promise<{status:string}> {
+  return request(`/demo/manage/teams/${ownerId}/leave`,{method:"POST"});
+}
+export function revokeOrganizerMember(memberId:number):Promise<{status:string}> {
+  return request(`/demo/manage/teams/members/${memberId}`,{method:"DELETE"});
+}
+export function setOrganizerTeamNotifications(ownerId:number,enabled:boolean):Promise<{notifications_enabled:boolean}> {
+  return request(`/demo/manage/teams/${ownerId}/notifications`,{method:"PUT",body:JSON.stringify({enabled})});
+}
 export function saveOwnOrganizerProfile(profile:Pick<import("@/lib/types").EditableOrganizerProfile,
   "slug"|"display_name"|"bio"|"city"|"website_url"|"instagram"|"published">):
   Promise<import("@/lib/types").EditableOrganizerProfile> {
@@ -338,32 +381,6 @@ function accountHeaders(token: string): HeadersInit {
 
 export function getManageMe(token: string): Promise<import("@/lib/types").ManageIdentity> {
   return request("/demo/manage/me", {headers:accountHeaders(token)});
-}
-export type CollaborationRow={
-  event_id:number;organization_account_id:number;organizer_slug:string|null;
-  organizer_name:string;owner_organizer_name?:string;event_title?:string;
-  status:"invited"|"active"|"declined"|"revoked";
-  invited_at:string;expires_at:string|null;
-};
-export type CollaborationInbox={incoming:CollaborationRow[];outgoing:CollaborationRow[]};
-export function getCollaborationInbox(token:string):Promise<CollaborationInbox>{
-  return request("/demo/manage/collaborations",{headers:accountHeaders(token)});
-}
-export function inviteCoorganizer(token:string,eventId:number,organizerSlug:string):Promise<CollaborationRow>{
-  return request(`/demo/manage/events/${eventId}/collaborations`,{
-    method:"POST",headers:accountHeaders(token),body:JSON.stringify({organizer_slug:organizerSlug})});
-}
-export function acceptCollaboration(token:string,eventId:number):Promise<{status:string}>{
-  return request(`/demo/manage/collaborations/${eventId}/accept`,{
-    method:"POST",headers:accountHeaders(token)});
-}
-export function declineCollaboration(token:string,eventId:number):Promise<{status:string}>{
-  return request(`/demo/manage/collaborations/${eventId}/decline`,{
-    method:"POST",headers:accountHeaders(token)});
-}
-export function removeCollaboration(token:string,eventId:number,organizationId:number):Promise<{status:string}>{
-  return request(`/demo/manage/events/${eventId}/collaborations/${organizationId}`,{
-    method:"DELETE",headers:accountHeaders(token)});
 }
 export function getManageEvents(token: string): Promise<import("@/lib/types").ManageEvent[]> {
   return request("/demo/manage/events", {headers:accountHeaders(token)});
@@ -396,7 +413,7 @@ export function duplicateManageEvent(token:string,eventId:number,startsAt?:strin
 export function editManageEvent(token: string, eventId: number, payload: Record<string,unknown>): Promise<import("@/lib/types").ManageEvent> {
   return request(`/demo/manage/events/${eventId}`, {method:"PATCH",headers:accountHeaders(token),body:JSON.stringify(payload)});
 }
-/** Permanently remove only an owned, unused draft. The backend enforces eligibility. */
+/** Permanently remove an owned event without guest/booking/notification history. Server enforces eligibility. */
 export function deleteManageEvent(token:string,eventId:number):
   Promise<{status:"deleted";event_id:number}>{
   return request(`/demo/manage/events/${eventId}`,{
@@ -436,11 +453,36 @@ export function deleteManageGalleryPhoto(token:string,eventId:number,imageId:num
     method:"DELETE",headers:accountHeaders(token)
   });
 }
+export function deleteManageGalleryLink(token:string,eventId:number,url:string):Promise<{status:string}> {
+  return request(`/demo/manage/events/${eventId}/gallery/remove-link`,{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({url})
+  });
+}
+export function deleteManagePoster(token:string,eventId:number):Promise<{status:string}> {
+  return request(`/demo/manage/events/${eventId}/poster`,{method:"DELETE",headers:accountHeaders(token)});
+}
 export function getManageParticipants(token:string, eventId:number): Promise<AdminEventTickets> {
   return request(`/demo/manage/events/${eventId}/participants`,{headers:accountHeaders(token)});
 }
-export function checkInManagedTicket(token:string, qrToken:string):Promise<{status:string;ticket:DemoTicket}> {
-  return request(`/demo/manage/check-in`,{method:"POST",headers:accountHeaders(token),body:JSON.stringify({qr_token:qrToken})});
+export type OrganizerParticipantRemoval = {
+  status:"removed";event_id:number;ticket_id?:number;waitlist_id?:number;
+  promoted_ticket_id:number|null;manual_payment_followup_required?:boolean;
+};
+/** Audited organizer/global-admin participant withdrawal; checked-in tickets are immutable. */
+export function removeManageParticipant(token:string,eventId:number,ticketId:number,reason:string):
+  Promise<OrganizerParticipantRemoval>{
+  return request(`/demo/manage/events/${eventId}/participants/${ticketId}/remove`,{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({reason}),
+  });
+}
+export function removeManageWaitlistGuest(token:string,eventId:number,entryId:number,reason:string):
+  Promise<OrganizerParticipantRemoval>{
+  return request(`/demo/manage/events/${eventId}/waitlist/${entryId}/remove`,{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({reason}),
+  });
+}
+export function checkInManagedTicket(token:string, qrToken:string, eventId:number):Promise<{status:"checked_in"|"already_checked_in";ticket:DemoTicket}> {
+  return request(`/demo/manage/check-in`,{method:"POST",headers:accountHeaders(token),body:JSON.stringify({qr_token:qrToken,event_id:eventId})});
 }
 export async function exportManageParticipantsCsv(token:string,eventId:number):Promise<void> {
   const r=await fetch(`${API_URL}/demo/manage/events/${eventId}/participants.csv`,{
@@ -465,16 +507,38 @@ export function getManageAudit(token:string,eventId:number):Promise<{action:stri
 }
 
 export type ManagedAccount = {
-  account_id: number; email: string; name: string;
+  account_id: number; email: string|null; name: string;
   role: "participant" | "organizer" | "global_admin";
+  organizer_name?:string|null;
+  team_memberships?:Array<{
+    owner_account_id:number; organization:string; status:"active"|"invited";
+  }>;
+  merged_into_account_id?:number|null;
+  banned:boolean; ban_reason?:string|null; banned_at?:string|null;
 };
-export function getManagedAccounts(token:string):Promise<ManagedAccount[]> {
-  return request("/demo/manage/accounts",{headers:accountHeaders(token)});
+export function getManagedAccounts(token:string,includeMerged=false):Promise<ManagedAccount[]> {
+  return request(`/demo/manage/accounts${includeMerged?"?include_merged=true":""}`,
+    {headers:accountHeaders(token)});
 }
 export function setManagedAccountRole(token:string,accountId:number,role:"participant"|"organizer"):Promise<{account_id:number;role:string}> {
   return request(`/demo/manage/accounts/${accountId}/role`,{
     method:"PUT",headers:accountHeaders(token),body:JSON.stringify({role})
   });
+}
+/** Reversible global-admin-only account access moderation; server revokes all web sessions. */
+export function banManagedAccount(token:string,accountId:number,reason:string):Promise<{account_id:number;banned:true;ban_reason:string;banned_at:string}> {
+  return request(`/demo/manage/accounts/${accountId}/ban`,{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({reason})
+  });
+}
+export function unbanManagedAccount(token:string,accountId:number):Promise<{account_id:number;banned:false}> {
+  return request(`/demo/manage/accounts/${accountId}/ban`,{
+    method:"DELETE",headers:accountHeaders(token)
+  });
+}
+export type AccountBanHistory = {action:"ban"|"unban";reason:string;actor_account_id:number;created_at:string};
+export function getAccountBanHistory(token:string,accountId:number):Promise<AccountBanHistory[]> {
+  return request(`/demo/manage/accounts/${accountId}/ban-history`,{headers:accountHeaders(token)});
 }
 
 export type GlobalAdminDelegation = {account_id:number;email:string;granted_at:string};
@@ -529,6 +593,27 @@ export function authenticateTelegram(initData: string): Promise<TelegramAuthResu
 
 
 /** Confirmation of an already authenticated website account. */
+/** Bot-approved browser login uses separate browser-only cookie proof; the
+ * Telegram Mini App never learns the website session or verifier. */
+export function approveTelegramBrowserLogin(challenge:string,initData:string,pin:string):Promise<{status:"approved"}> {
+  return request("/demo/auth/telegram/browser/claim",{
+    method:"POST",body:JSON.stringify({challenge,init_data:initData,pin})
+  });
+}
+
+/** Telegram-first identities can add an email after proving its ownership.
+ * If the address already belongs to a website account, require two-proof linking. */
+export function requestTelegramEmailAttach(token:string,email:string):Promise<{status:string}> {
+  return request("/demo/auth/email/attach/request",{
+    method:"POST",headers:{Authorization:`Bearer ${token}`},body:JSON.stringify({email})
+  });
+}
+export function confirmTelegramEmailAttach(token:string,email:string,code:string):Promise<{email_verified:boolean}> {
+  return request("/demo/auth/email/attach/confirm",{
+    method:"POST",headers:{Authorization:`Bearer ${token}`},body:JSON.stringify({email,code})
+  });
+}
+
 export function requestEmailVerification(token:string):Promise<{status:string}> {
   return request("/demo/auth/email/request-verification",{method:"POST",headers:{Authorization:`Bearer ${token}`}});
 }
@@ -541,18 +626,6 @@ export function requestPasswordReset(email:string):Promise<{status:string}> {
 }
 export function confirmPasswordReset(email:string,code:string,newPassword:string):Promise<{status:string}> {
   return request("/demo/auth/password/reset",{method:"POST",body:JSON.stringify({email,code,new_password:newPassword})});
-}
-
-export type SiteLanding = {headline:string;subtitle:string;hero_image_url:string|null};
-export function getSiteLanding():Promise<SiteLanding> {
-  return request("/demo/site/landing");
-}
-export function updateSiteLanding(token:string,payload:{
-  headline:string;subtitle:string;hero_image_data_url?:string|null;remove_hero_image?:boolean;
-}):Promise<SiteLanding> {
-  return request("/demo/manage/site/landing",{
-    method:"PUT",headers:{Authorization:`Bearer ${token}`},body:JSON.stringify(payload)
-  });
 }
 
 export function exportAccountData(token:string):Promise<unknown> {
@@ -634,7 +707,7 @@ export function withdrawPrivacyRequest(): Promise<{status:string}> {
   return request("/demo/auth/privacy-request",{method:"DELETE"});
 }
 
-export type MFAStatus = {enabled:boolean;elevated:boolean;needs_setup:boolean};
+export type MFAStatus = {enabled:boolean;elevated:boolean;needs_setup:boolean;team_access?:boolean;organizer_devices_available?:boolean};
 export type MFAStart = {secret:string;otpauth_url:string};
 export function getMFAStatus():Promise<MFAStatus> {
   return request("/demo/auth/mfa/status");
@@ -666,7 +739,7 @@ export function removeMFADevice(device:string,password:string,otherCode:string):
   return request("/demo/auth/mfa/devices/remove",{method:"POST",body:JSON.stringify({device,current_password:password,other_device_code:otherCode})});
 }
 
-export type PendingErasure = {request_id:number;account_id:number;email:string;created_at:string;response_due_at:string;overdue:boolean};
+export type PendingErasure = {request_id:number;account_id:number;email:string;created_at:string;response_due_at:string;age_days:number;reminder_due:boolean;overdue:boolean};
 export function listErasureRequests():Promise<PendingErasure[]> {
   return request("/demo/manage/privacy-requests");
 }
@@ -676,13 +749,18 @@ export function fulfillErasureRequest(requestId:number,justification:string):Pro
   });
 }
 
-export type OrganizerApplicationStatus = {status:string;role:string};
-export type PendingOrganizer = {account_id:number;email:string;created_at:string};
+export type OrganizerApplicationDetails = {project_name:string;organizer_type:string;website:string;description:string;city:string;ticket_type:string;truthful:boolean;language:"cs"|"en"};
+export type OrganizerApplicationField = "project_name"|"organizer_type"|"website"|"description"|"city"|"ticket_type";
+export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
+export type PendingOrganizer = {account_id:number;email:string;created_at:string;status?:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[]};
 export function getOrganizerApplication():Promise<OrganizerApplicationStatus>{
   return request("/demo/auth/organizer-application");
 }
-export function applyAsOrganizer():Promise<{status:string}>{
-  return request("/demo/auth/organizer-application",{method:"POST"});
+export function applyAsOrganizer(details?:OrganizerApplicationDetails):Promise<{status:string}>{
+  return request("/demo/auth/organizer-application",{method:"POST",...(details?{body:JSON.stringify(details)}:{})});
+}
+export function requestOrganizerInformation(accountId:number,fields:OrganizerApplicationField[]):Promise<{status:string}>{
+  return request(`/demo/manage/organizer-applications/${accountId}/request-information`,{method:"POST",body:JSON.stringify({fields})});
 }
 export function listOrganizerApplications():Promise<PendingOrganizer[]>{
   return request("/demo/manage/organizer-applications");
@@ -795,17 +873,77 @@ export function scanPilotTicket(token:string,qrToken:string,eventId?:number|null
   return request("/demo/pilot/check-in",{method:"POST",headers:accountHeaders(token),
     body:JSON.stringify({qr_token:qrToken,event_id:eventId??null})});
 }
+export type OrganizerReward = {
+  id:number; owner_account_id:number;title:string;description:string;
+  kind:"badge"|"recognition"|"perk";active:boolean;created_at:string|null;
+};
+export type OrganizerRewardGrant = {
+  id:number;reward_id:number;title:string;description:string;
+  kind:"badge"|"recognition"|"perk";ticket_id:number;event_id:number;
+  event_title:string|null;event_starts_at?:string|null;
+  guest_name:string|null;note:string;
+  granted_at:string|null;revoked_at:string|null;
+};
+export type OrganizerRewardsDashboard = {
+  events:{id:number;title:string;starts_at:string|null;owner_account_id:number}[];
+  rewards:OrganizerReward[];
+  attendees:{ticket_id:number;guest_id:number;guest_name:string;event_id:number;
+    event_title:string;owner_account_id:number;checked_in_at:string}[];
+  grants:OrganizerRewardGrant[];
+};
+export function getOrganizerRewards():Promise<OrganizerRewardsDashboard>{
+  return request("/demo/manage/rewards");
+}
+export function createOrganizerReward(data:{event_id:number;title:string;description:string;
+  kind:"badge"|"recognition"|"perk"}):Promise<OrganizerReward>{
+  return request("/demo/manage/rewards",{method:"POST",body:JSON.stringify(data)});
+}
+export function updateOrganizerReward(rewardId:number,data:{title:string;description:string;
+  kind:"badge"|"recognition"|"perk";active:boolean}):Promise<OrganizerReward>{
+  return request(`/demo/manage/rewards/${rewardId}`,{method:"PATCH",body:JSON.stringify(data)});
+}
+export function grantOrganizerReward(rewardId:number,ticketId:number,note:string):Promise<OrganizerRewardGrant>{
+  return request(`/demo/manage/rewards/${rewardId}/grants`,{
+    method:"POST",body:JSON.stringify({ticket_id:ticketId,note}),
+  });
+}
+export function revokeOrganizerReward(grantId:number):Promise<{status:"revoked";grant_id:number}>{
+  return request(`/demo/manage/rewards/grants/${grantId}/revoke`,{method:"POST"});
+}
+export type ManualVisitAward = {
+  id:number; reward_id:number;title:string;description:string;
+  kind:"badge"|"recognition"|"perk"; ticket_id:number;event_id:number;
+  event_title:string|null;note:string;granted_at:string|null;
+};
 export type LoyaltyTier = "newcomer"|"regular"|"insider"|"vip";
 export type LoyaltyStudio = {
   organizer_id:number;organizer_name:string;
   season_visits:number;lifetime_visits:number;
-  tier:LoyaltyTier;threshold:number;next_threshold:number|null;
+  tier:LoyaltyTier;promotional_vip?:boolean;threshold:number;next_threshold:number|null;
   remaining:number;progress_percent:number;
   perks:{key:string;required_visits:number;available:boolean;operational:boolean}[];
+  tier_rewards?:OrganizerTierBenefit[];
 };
+export type OrganizerTierBenefit = {
+  tier:"newcomer"|"regular"|"insider"|"vip";required_visits:number;
+  key:string;label_en:string;label_cs:string;description_en:string;description_cs:string;operational:boolean;
+  enabled:boolean;editable_enabled:boolean;
+};
+export type OrganizerLoyaltyTiers = {organizers:{owner_account_id:number;name:string;tiers:OrganizerTierBenefit[]}[]};
+export function getOrganizerLoyaltyTiers():Promise<OrganizerLoyaltyTiers>{
+  return request("/demo/manage/loyalty/tiers");
+}
+export function updateOrganizerLoyaltyTier(ownerId:number,tier:OrganizerTierBenefit["tier"],
+  settings:{label_en:string;label_cs:string;description_en:string;description_cs:string;priority_enabled?:boolean}):Promise<OrganizerTierBenefit>{
+  return request(`/demo/manage/loyalty/tiers/${ownerId}/${tier}`,{
+    method:"PUT",body:JSON.stringify(settings),
+  });
+}
 export type LoyaltyPassport = {
   season:string;season_starts_at:string;season_ends_at:string;
   scope:"per_organizer";total_lifetime_visits:number;studios:LoyaltyStudio[];
+  awards?:ManualVisitAward[];
+  campaign_perks?:Promotion[];
 };
 export function getMyLoyalty():Promise<LoyaltyPassport>{
   return request("/demo/me/loyalty");
@@ -846,6 +984,11 @@ export type BroadcastSend = BroadcastDraft & {
   expected_email_recipients:number;expected_telegram_recipients:number;
   confirm:"SEND";service_only:true;
 };
+export function uploadBroadcastImage(token:string,dataUrl:string):Promise<{image_url:string}> {
+  return request("/demo/manage/broadcasts/media",{
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({data_url:dataUrl})
+  });
+}
 export function previewBroadcast(token:string,draft:BroadcastDraft):Promise<BroadcastAudience> {
   return request("/demo/manage/broadcasts/preview",{method:"POST",headers:accountHeaders(token),body:JSON.stringify(draft)});
 }
@@ -890,6 +1033,12 @@ export function getMySupportTicket(id:number):Promise<SupportThread>{
 export function replyMySupportTicket(id:number,body:string):Promise<{status:string}>{
   return request(`/demo/support/tickets/${id}/messages`,{method:"POST",body:JSON.stringify({body})});
 }
+export type AdminTelegramAlertsStatus = {
+  configured:boolean;linked_admin_count:number;self_linked:boolean;
+};
+export function getAdminTelegramAlertsStatus():Promise<AdminTelegramAlertsStatus>{
+  return request("/demo/manage/admin-telegram-alerts/status");
+}
 export function getSupportSummary():Promise<SupportSummary>{
   return request("/demo/manage/support/summary");
 }
@@ -909,4 +1058,130 @@ export function replyAdminSupportTicket(id:number,body:string):
 }
 export function closeAdminSupportTicket(id:number):Promise<{status:string}>{
   return request(`/demo/manage/support/tickets/${id}/close`,{method:"POST"});
+}
+
+/** Server-authorized organizer marketing campaigns; client never determines eligibility. */
+export type PromotionTrigger = "account_signup"|"event_booking"|"instagram_follow";
+export type PromotionReward = "vip_perk"|"badge"|"other";
+export type PromotionStatus = "draft"|"active"|"paused";
+export type Promotion = {
+  id:number;organizer_id:number;organizer_name:string;
+  title:string;description:string;trigger:PromotionTrigger;event_id:number|null;
+  reward_kind:PromotionReward;reward_title:string;reward_details:string;
+  instagram_url:string;starts_at:string;ends_at:string;benefit_expires_at:string|null;
+  status?:PromotionStatus;is_live?:boolean;created_at?:string;anchor_event_id?:number;
+  created_by?:number;eligible_count?:number;
+  claims?:Partial<Record<"pending"|"approved"|"rejected",number>>;
+  participation?:"earned"|"not_eligible"|"pending"|"approved"|"rejected";
+};
+export type PromotionEvent = {
+  id:number;title:string;starts_at:string|null;
+  organizer_name:string;owner_account_id:number;
+};
+export type PromotionPayload = {
+  anchor_event_id:number;event_id:number|null;
+  title:string;description:string;trigger:PromotionTrigger;reward_kind:PromotionReward;
+  reward_title:string;reward_details:string;instagram_url:string;
+  starts_at:string;ends_at:string;benefit_expires_at:string|null;
+};
+export type PromotionClaim = {
+  id:number;campaign_id:number;name:string;instagram_username:string;
+  status:"pending"|"approved"|"rejected";created_at:string;reviewed_at:string|null;
+};
+export function getManagePromotions():Promise<{events:PromotionEvent[];campaigns:Promotion[]}>{
+  return request("/demo/manage/promotions");
+}
+export function createPromotion(payload:PromotionPayload):Promise<Promotion>{
+  return request("/demo/manage/promotions",{method:"POST",body:JSON.stringify(payload)});
+}
+export function editPromotion(id:number,payload:PromotionPayload):Promise<Promotion>{
+  return request("/demo/manage/promotions/"+id,{method:"PUT",body:JSON.stringify(payload)});
+}
+export function setPromotionStatus(id:number,status:PromotionStatus):Promise<Promotion>{
+  return request("/demo/manage/promotions/"+id+"/status",
+    {method:"POST",body:JSON.stringify({status})});
+}
+export function getPromotionClaims(id:number):Promise<{claims:PromotionClaim[]}>{
+  return request("/demo/manage/promotions/"+id+"/claims");
+}
+export function reviewPromotionClaim(campaignId:number,claimId:number,approve:boolean):
+  Promise<{id:number;status:"approved"|"rejected"}>{
+  return request("/demo/manage/promotions/"+campaignId+"/claims/"+claimId+"/review",
+    {method:"POST",body:JSON.stringify({approve})});
+}
+export function getPublicPromotions():Promise<{campaigns:Promotion[]}>{
+  return request("/demo/promotions");
+}
+export function getMyPromotions():Promise<{campaigns:Promotion[]}>{
+  return request("/demo/me/promotions");
+}
+export function claimInstagramPromotion(id:number,instagram_username:string):Promise<{status:"pending"}>{
+  return request("/demo/me/promotions/"+id+"/claim",
+    {method:"POST",body:JSON.stringify({instagram_username})});
+}
+
+/** Private event conversations. Recipient identity is always derived server-side. */
+export type EventChatMessage = {
+  id:number;sender_kind:"participant"|"organizer";
+  body:string;created_at:string;client_nonce:string;
+};
+export type EventChatThread = {
+  id:number;event_id:number;event_title:string;organizer:string;
+  organizer_account_id:number|null;participant_name:string|null;
+  status:"open"|"closed";created_at:string;updated_at:string;unread:boolean;
+};
+export type EventChatDetail = {
+  thread:EventChatThread|null;messages:EventChatMessage[];has_more:boolean;
+  event?:{id:number;title:string};
+};
+export type EventChatThreads = {threads:EventChatThread[];unread?:number};
+export function getMyEventChats():Promise<EventChatThreads> {
+  return request("/demo/me/chats");
+}
+export function getEventConversation(eventId:number,invite?:string|null):Promise<EventChatDetail> {
+  return request("/demo/me/events/"+eventId+"/chat",{headers:inviteHeader(invite)});
+}
+export function sendFirstEventMessage(eventId:number,body:string,client_nonce:string,invite?:string|null):
+  Promise<{message:EventChatMessage;duplicate:boolean}> {
+  return request("/demo/me/events/"+eventId+"/chat/messages",{
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({body,client_nonce})
+  });
+}
+export function getMyConversation(id:number,before?:number):Promise<EventChatDetail> {
+  return request("/demo/me/chats/"+id+(before?"?before="+before:""));
+}
+export function sendMyConversationMessage(id:number,body:string,client_nonce:string):
+ Promise<{message:EventChatMessage;duplicate:boolean}> {
+  return request("/demo/me/chats/"+id+"/messages",{method:"POST",body:JSON.stringify({body,client_nonce})});
+}
+export function readMyConversation(id:number):Promise<{status:string}> {
+  return request("/demo/me/chats/"+id+"/read",{method:"POST"});
+}
+export function getManageEventChats():Promise<EventChatThreads> {
+  return request("/demo/manage/chats");
+}
+export function getManageConversation(id:number,before?:number):Promise<EventChatDetail> {
+  return request("/demo/manage/chats/"+id+(before?"?before="+before:""));
+}
+export function sendManageConversationMessage(id:number,body:string,client_nonce:string):
+ Promise<{message:EventChatMessage;duplicate:boolean}> {
+  return request("/demo/manage/chats/"+id+"/messages",{method:"POST",body:JSON.stringify({body,client_nonce})});
+}
+export function readManageConversation(id:number):Promise<{status:string}> {
+  return request("/demo/manage/chats/"+id+"/read",{method:"POST"});
+}
+export function setManageConversationClosed(id:number,closed:boolean):Promise<{status:string}> {
+  return request("/demo/manage/chats/"+id+"/status",{method:"POST",body:JSON.stringify({closed})});
+}
+
+export type BroadcastPreferencesData = {email_enabled:boolean;telegram_enabled:boolean;new_events_enabled:boolean};
+export function getBroadcastPreferences():Promise<BroadcastPreferencesData>{
+  return request("/demo/auth/broadcast-preferences");
+}
+export function saveBroadcastPreferences(data:BroadcastPreferencesData):Promise<BroadcastPreferencesData>{
+  return request("/demo/auth/broadcast-preferences",{method:"PUT",body:JSON.stringify(data)});
+}
+
+export function updateOrganizerThresholds(ownerId:number, settings:{regular:number;insider:number;vip:number}):Promise<{tiers:OrganizerTierBenefit[]}>{
+ return request(`/demo/manage/loyalty/thresholds/${ownerId}`,{method:"PUT",body:JSON.stringify(settings)});
 }

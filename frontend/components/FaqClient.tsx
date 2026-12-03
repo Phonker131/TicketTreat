@@ -4,8 +4,9 @@ import {useState} from "react";
 import {AppHeader} from "@/components/AppHeader";
 import {useLanguage} from "@/components/LanguageProvider";
 import type {LanguageCode} from "@/lib/types";
+import {faqCopy} from "@/lib/faq-content";
 
-import {faqCopy as copy} from "@/lib/faq-content";
+const copy=faqCopy;
 
 export function FaqClient({forcedLanguage}:{forcedLanguage?:LanguageCode}={}){
   const {language:contextLanguage}=useLanguage();
@@ -18,18 +19,15 @@ export function FaqClient({forcedLanguage}:{forcedLanguage?:LanguageCode}={}){
   return <div className="app-shell">
     <AppHeader/>
     <main className="page tt-faq-page" lang={language}>
-      <Link href="/" className="back-link">← TicketTreat</Link>
-      <p className="eyebrow">TICKETTREAT / FAQ</p>
+      <Link href="/" className="back-link">TicketTreat</Link>
       <h1>{t.title}</h1>
       <p className="tt-faq-intro">{t.intro}</p>
       <nav className="tt-faq-languages" aria-label="FAQ languages">
-        <Link href="/faq" hrefLang="ru" lang="ru">Русский</Link>
-        <Link href="/cs/faq" hrefLang="cs" lang="cs">Čeština</Link>
-        <Link href="/en/faq" hrefLang="en" lang="en">English</Link>
-        <Link href="/uk/faq" hrefLang="uk" lang="uk">Українська</Link>
+        <Link href="/cs/faq" hrefLang="cs" lang="cs" aria-current={language==="cs"?"page":undefined}>Čeština</Link>
+        <Link href="/en/faq" hrefLang="en" lang="en" aria-current={language==="en"?"page":undefined}>English</Link>
       </nav>
       <div className="tt-faq-search">
-        <label htmlFor="tt-faq-search">{t.search}</label>
+        <label htmlFor="tt-faq-search" className="sr-only">{t.search}</label>
         <input id="tt-faq-search" type="search" value={search} onChange={event=>setSearch(event.target.value)}
           placeholder={t.search} autoComplete="off"/>
       </div>

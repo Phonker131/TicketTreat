@@ -17,8 +17,6 @@ export type TicketTreatEvent = {
   title: string;
   organizer: string | null;
   organizer_profile?: OrganizerPublicSummary|null;
-  /** Accepted co-organizers only; first is the event owner if published. */
-  organizer_profiles?: OrganizerPublicSummary[];
   location: string | null;
   country_code: string | null;
   city: string | null;
@@ -33,11 +31,14 @@ export type TicketTreatEvent = {
   payment_status?: string;
   payment_instructions_configured?: boolean;
   image_url: string | null;
+  telegram_photo_file_id?: string|null;
   gallery_urls?: string[];
   external_gallery_urls?: string[];
   uploaded_gallery?: {id:number;url:string;position?:number;is_cover?:boolean}[];
   gallery_cover_url?:string|null;
   video_url?: string | null;
+  venue_url?: string | null;
+  tags?: string[];
   starts_at: string | null;
   reminder_text?: string | null;
   reminder_minutes_before?: number | null;
@@ -98,7 +99,7 @@ export type AdminEventTickets = {
 
 export type WebAccount = {
   id: number;
-  email: string;
+  email: string | null;
   first_name: string;
   last_name: string;
   phone: string | null;
@@ -114,6 +115,7 @@ export type WebProfile = {
   account: WebAccount;
   guest: DemoGuest;
   email_verified: boolean;
+  facebook_linked?: boolean;
   admin_claim_available?: boolean;
 };
 
@@ -134,6 +136,7 @@ export type ManageIdentity = {
   email: string;
   role: "participant" | "organizer" | "global_admin";
   base_role?: "participant" | "organizer" | "global_admin";
+  team_organization_ids?: number[];
 };
 export type ManageEvent = TicketTreatEvent & {owner_account_id: number | null;payment_instructions?:string;invite_url?:string|null};
 export type OrganizerIdentity = {account_id: number;name: string;email: string};

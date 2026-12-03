@@ -24,18 +24,23 @@ export function CheckInClient() {
   const tr=(phrase:string)=>eventAdminText(language,phrase);
   const [manual, setManual] = useState("");
   const [result, setResult] = useState<DemoTicket | null>(null);
-  const [successful, setSuccessful] = useState(false);
+  const [scanOutcome,setScanOutcome]=useState<"success"|"duplicate"|"error"|null>(null);
+  const [toastVisible,setToastVisible]=useState(false);
+  const [feedbackTick,setFeedbackTick]=useState(0);
   const [message, setMessage] = useState("");
-  const scannerRef = useRef<{stop: () => Promise<void>} | null>(null);
   const scanBusy = useRef(false);
+  const lastDecoded = useRef<{value:string;at:number}|null>(null);
+  // Wait until the old camera stream and its DOM elements are released
+  // before starting a replacement scanner (notably necessary on iOS).
+  const teardown = useRef<Promise<void>>(Promise.resolve());
+  const submitLatest = useRef<(value:string)=>Promise<void>>(async()=>{});
+  const [submitting,setSubmitting]=useState(false);
   const [scanCycle,setScanCycle]=useState(0);
   const [scanning,setScanning]=useState(false);
   const [cameraError,setCameraError]=useState(false);
   const [access,setAccess]=useState<CheckinAccess|null>(null);
   const [accessLoading,setAccessLoading]=useState(true);
   const [selectedEventId,setSelectedEventId]=useState<number|null>(null);
-  const scanPaused=useRef(false);
-  const recentScan=useRef<{value:string;at:number}|null>(null);
   const canScan=Boolean(access&&(access.can_scan_all||access.events.length>0));
   const copy={
     en:{event:"Scanning event",all:"All events (global administrator)",noAccess:"No active check-in assignments. Ask the event organizer to grant access to your verified TicketTreat account.",instructions:"Sign in to the same account that received the invitation. Select the event, allow camera access, and scan guests' ticket QR codes. A previously used ticket must not be admitted again.",profile:"Go to profile",loading:"Loading…"},
@@ -43,6 +48,21 @@ export function CheckInClient() {
     ru:{event:"Мероприятие для проверки",all:"Все мероприятия (главный администратор)",noAccess:"Нет доступа к сканеру. Попроси организатора назначить твой подтверждённый TicketTreat-аккаунт.",instructions:"Войди в аккаунт, на который назначен доступ. Выбери мероприятие, разреши камеру и сканируй QR. Билет, уже отмеченный на входе, повторно пропускать нельзя.",profile:"Открыть профиль",loading:"Загрузка…"},
     uk:{event:"Подія для перевірки",all:"Усі події (головний адміністратор)",noAccess:"Немає доступу до сканера. Попросіть організатора призначити ваш підтверджений TicketTreat-акаунт.",instructions:"Увійдіть у акаунт, якому надали доступ. Оберіть подію, дозвольте камеру та скануйте QR. Уже використаний квиток повторно не пропускайте.",profile:"Відкрити профіль",loading:"Завантаження…"},
   }[language];
+  const feedbackCopy={
+    en:{success:"ENTRY CONFIRMED",successHelp:"Ticket accepted. Admit this guest.",duplicate:"TICKET ALREADY USED",duplicateHelp:"Do not admit again. Ask the organizer if assistance is needed.",error:"CHECK-IN NOT CONFIRMED",errorHelp:"Do not admit until the ticket has been verified successfully."},
+    cs:{success:"VSTUP POTVRZEN",successHelp:"Vstupenka přijata. Host může vstoupit.",duplicate:"VSTUPENKA JIŽ POUŽITA",duplicateHelp:"Znovu nevpouštějte. V případě potřeby kontaktujte pořadatele.",error:"VSTUP NEPOTVRZEN",errorHelp:"Host nesmí vstoupit, dokud kontrola úspěšně neproběhne."},
+    ru:{success:"ВХОД ПОДТВЕРЖДЁН",successHelp:"Билет принят. Гостя можно пропускать.",duplicate:"БИЛЕТ УЖЕ ИСПОЛЬЗОВАН",duplicateHelp:"Повторный вход запрещён. При необходимости обратитесь к организатору.",error:"ВХОД НЕ ПОДТВЕРЖДЁН",errorHelp:"Не пропускайте гостя до успешной проверки билета."},
+    uk:{success:"ВХІД ПІДТВЕРДЖЕНО",successHelp:"Квиток прийнято. Гостя можна пропускати.",duplicate:"КВИТОК УЖЕ ВИКОРИСТАНО",duplicateHelp:"Повторний вхід заборонено. За потреби зверніться до організатора.",error:"ВХІД НЕ ПІДТВЕРДЖЕНО",errorHelp:"Не пропускайте гостя до успішної перевірки квитка."},
+  }[language];
+  const feedbackTitle=scanOutcome?feedbackCopy[scanOutcome]:"";
+  const feedbackHelp=scanOutcome?feedbackCopy[`${scanOutcome}Help`]:"";
+  const feedbackIcon=scanOutcome==="success"?"✓":scanOutcome==="duplicate"?"×":"!";
+
+  useEffect(()=>{
+    if(!toastVisible)return;
+    const timeout=window.setTimeout(()=>setToastVisible(false),4000);
+    return()=>window.clearTimeout(timeout);
+  },[toastVisible,feedbackTick]);
 
   useEffect(()=>{
     let active=true;
@@ -63,69 +83,84 @@ export function CheckInClient() {
     const token = extractToken(value);
     if (!token || scanBusy.current) return;
     scanBusy.current=true;
+    setSubmitting(true);
+    // A previous green result must never remain visible while checking another ticket.
+    setScanOutcome(null);
+    setToastVisible(false);
+    setResult(null);
+    setMessage("");
     try {
       const session = getWebToken();
       if (!session) throw new Error("login_required");
       const response = await scanPilotTicket(session, token, selectedEventId);
       setResult(response.ticket);
-      setSuccessful(response.status!=="already_checked_in");
+      setScanOutcome(response.status==="checked_in"?"success":"duplicate");
       setMessage(response.status==="already_checked_in"?
         tr("Билет уже использован! Повторный проход запрещён."):tr("Check-in successful"));
       setManual("");
     } catch (e) {
       setMessage(userFacingError(e,language));
-      setResult(null);
-      setSuccessful(false);
-    } finally { scanBusy.current=false; }
+      setScanOutcome("error");
+    } finally {
+      setFeedbackTick(value=>value+1);
+      setToastVisible(true);
+      scanBusy.current=false;
+      setSubmitting(false);
+    }
   }
 
-  useEffect(() => {
+  // Camera callbacks always use the current UI language without restarting
+  // the camera whenever a check-in updates the component state.
+  submitLatest.current=submit;
+
+  useEffect(()=>{
     if(!canScan||accessLoading)return;
-    let mounted = true;
-    let restartTimer:number|undefined;
-    scanPaused.current=false;
-    setScanning(false);
-    import("html5-qrcode").then(async ({Html5Qrcode}) => {
-      if (!mounted) return;
-      const scanner = new Html5Qrcode("tickettreat-qr-reader");
-      scannerRef.current = scanner;
+    let disposed=false;
+    let scanner:import("html5-qrcode").Html5Qrcode|null=null;
+    lastDecoded.current=null;
+    const ready=teardown.current.then(async()=>{
+      if(disposed)return;
+      const {Html5Qrcode}=await import("html5-qrcode");
+      if(disposed)return;
+      scanner=new Html5Qrcode("tickettreat-qr-reader");
       try {
         await scanner.start(
-          {facingMode: "environment"},
-          {fps: 10, qrbox: (width:number,height:number) => {
-            const side=Math.max(150,Math.min(250,Math.floor(Math.min(width,height)*0.70)));
+          {facingMode:"environment"},
+          {fps:10,qrbox:(width:number,height:number)=>{
+            const side=Math.max(150,Math.min(250,Math.floor(Math.min(width,height)*.70)));
             return {width:side,height:side};
           }},
-          async (decodedText) => {
-            if(scanBusy.current||scanPaused.current)return;
-            const token=extractToken(decodedText);
-            if(recentScan.current?.value===token&&Date.now()-recentScan.current.at<8000)return;
-            scanPaused.current=true;
-            recentScan.current={value:token,at:Date.now()};
-            await scanner.stop().catch(() => {});
-            if(!mounted)return;
-            setScanning(false);
-            await submit(token);
-            // Restart after every attempt; suppress the same QR for eight
-            // seconds to avoid repeated check-ins when it stays in view.
-            if(mounted)restartTimer=window.setTimeout(()=>setScanCycle(v=>v+1),900);
+          decodedText=>{
+            // Do NOT stop the camera on a scan. Success or failure must leave
+            // the reader usable for the next attendee immediately.
+            const value=extractToken(decodedText);
+            if(disposed||scanBusy.current||!value)return;
+            const recent=lastDecoded.current;
+            const now=Date.now();
+            if(recent?.value===value&&now-recent.at<15000)return;
+            lastDecoded.current={value,at:now};
+            void submitLatest.current(value);
           },
-          () => {},
+          ()=>{},
         );
-        setScanning(true);setCameraError(false);
-      } catch {
-        setScanning(false);setCameraError(true);
-        setMessage(tr("Camera unavailable. You can paste the QR token manually."));
+        if(!disposed){setScanning(true);setCameraError(false);}
+      }catch{
+        if(!disposed){setScanning(false);setCameraError(true);}
       }
+    }).catch(()=>{
+      if(!disposed){setScanning(false);setCameraError(true);}
     });
-
-    return () => {
-      mounted = false;
-      if(restartTimer!==undefined)window.clearTimeout(restartTimer);
-      scannerRef.current?.stop().catch(() => {});
-      scannerRef.current=null;
+    return ()=>{
+      disposed=true;
+      // Serialize async start/stop/clear to avoid WebKit camera races and
+      // reusing a mutated html5-qrcode container on retries/navigation.
+      teardown.current=ready.then(async()=>{
+        if(!scanner)return;
+        try{await scanner.stop();}catch{/* Camera may not have started. */}
+        try{scanner.clear();}catch{/* Reader was already cleared. */}
+      }).catch(()=>{});
     };
-  }, [scanCycle,language,canScan,accessLoading,selectedEventId]);
+  },[scanCycle,canScan,accessLoading]);
 
   return (
     <div className="app-shell">
@@ -138,7 +173,7 @@ export function CheckInClient() {
           </section>:<>
         <section className="panel form-stack">
           <label>{copy.event}
-            <select value={selectedEventId??""} onChange={e=>setSelectedEventId(e.target.value?Number(e.target.value):null)}>
+            <select value={selectedEventId??""} onChange={e=>{lastDecoded.current=null;setSelectedEventId(e.target.value?Number(e.target.value):null);setScanOutcome(null);setToastVisible(false);setResult(null);setMessage("");}}>
               {access?.can_scan_all&&<option value="">{copy.all}</option>}
               {access?.events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}
             </select>
@@ -151,27 +186,36 @@ export function CheckInClient() {
           </div>
           <div className="tt-checkin-camera-status" role="status" aria-live="polite">
             <span className="tt-checkin-camera-indicator" aria-hidden="true"/>
-            <span>{scanning?tr("📷 Камера сканирует QR-код"):cameraError?tr("Камера недоступна — используй ручной ввод"):tr("Подключение камеры…")}</span>
+            <span>{scanning?tr("Камера сканирует QR-код"):cameraError?tr("Камера недоступна, используй ручной ввод"):tr("Подключение камеры…")}</span>
           </div>
+          {scanOutcome&&<div className={`tt-checkin-feedback tt-checkin-feedback--${scanOutcome}`}
+            role={scanOutcome==="success"?"status":"alert"} aria-atomic="true" data-testid="checkin-feedback">
+            <span className="tt-checkin-feedback-icon" aria-hidden="true">{feedbackIcon}</span>
+            <div className="tt-checkin-feedback-body">
+              <strong>{feedbackTitle}</strong>
+              <p>{feedbackHelp}</p>
+              {result&&<small>{[result.guest?.first_name,result.guest?.last_name].filter(Boolean).join(" ")} · {result.code}</small>}
+              {scanOutcome==="error"&&message&&<small>{message}</small>}
+            </div>
+          </div>}
           <div className="tt-checkin-controls">
             <div className="tt-checkin-manual">
-              <label htmlFor="tickettreat-manual-token">{tr("QR-код билета — ручной ввод")}</label>
+              <label htmlFor="tickettreat-manual-token">{language==="cs"?"Kód vstupenky nebo QR token":language==="en"?"Ticket code or QR token":tr("QR-код билета: ручной ввод")}</label>
               <input id="tickettreat-manual-token" value={manual}
                 onChange={(e) => setManual(e.target.value)}
-                placeholder={tr("Вставь токен из QR-кода")}
+                placeholder="TT-7A3D5C9E2B"
                 autoComplete="off" />
             </div>
             <div className="tt-checkin-buttons">
               <button type="button" className="button button-primary"
-                disabled={!manual.trim()} onClick={() => submit(manual)}>{tr("Check in")}</button>
-              <button type="button" className="button button-outline" disabled={scanning}
-                onClick={()=>{setResult(null);setSuccessful(false);setMessage("");setCameraError(false);setScanCycle(v=>v+1);}}>
-                {scanning?tr("Камера активна"):tr("↻ Перезапустить камеру")}
+                disabled={submitting||!manual.trim()} onClick={() => void submit(manual)}>{tr("Check in")}</button>
+              <button type="button" className="button button-outline" disabled={submitting}
+                onClick={()=>{setScanning(false);setCameraError(false);setScanCycle(v=>v+1);}}>
+                {tr("Перезапустить камеру")}
               </button>
             </div>
           </div>
         </section>
-        {message && <div className={successful ? "success-banner" : "state-card state-error"}>{message}</div>}
         {result && (
           <section className="panel checkin-result">
             <h2>{result.guest?.first_name} {result.guest?.last_name}</h2>
@@ -179,6 +223,11 @@ export function CheckInClient() {
             <strong>{result.code}</strong>
           </section>
         )}
+        {scanOutcome&&toastVisible&&<div className={`tt-checkin-toast tt-checkin-toast--${scanOutcome}`}
+          aria-hidden="true" data-testid="checkin-toast">
+          <span className="tt-checkin-toast-icon">{feedbackIcon}</span>
+          <span>{feedbackTitle}</span>
+        </div>}
         </>}
       </main>
     </div>

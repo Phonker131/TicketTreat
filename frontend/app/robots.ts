@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
         "/api/gateway/demo/public/organizers/*/media/"],
       disallow: ["/api/"],
     }],
-    sitemap: ["https://tickettreat.eu/sitemap.xml", "https://tickettreat.eu/sitemap-events.xml"],
+    sitemap: ["https://tickettreat.eu/sitemap-pages.xml", "https://tickettreat.eu/sitemap-events.xml"],
     host: "https://tickettreat.eu",
   };
 }

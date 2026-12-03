@@ -17,17 +17,22 @@ const nextConfig = {
     return [
       {source: "/:path*", headers: [
         {key: "X-Content-Type-Options", value: "nosniff"},
+        // Telegram Web embeds the Mini App; mobile Telegram uses its own webview.
+        // Prevent other sites framing authenticated pages while preserving those
+        // intended clients. Full script/style nonce rollout remains report-only.
+        {key: "Content-Security-Policy", value: "frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"},
         {key: "Content-Security-Policy-Report-Only", value: [
           "default-src 'self'",
           "base-uri 'self'",
           "object-src 'none'",
           "form-action 'self'",
+          "frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org",
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://telegram.org",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' data: https://fonts.gstatic.com",
           "img-src 'self' https: data: blob:",
           "connect-src 'self' https://telegram.org",
-          "frame-src 'self' https://web.telegram.org https://www.youtube.com https://player.vimeo.com",
+          "frame-src 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://maps.google.com https://www.google.com",
         ].join('; ')},
         {key: "Referrer-Policy", value: "no-referrer"},
         {key: "Strict-Transport-Security", value: "max-age=31536000"},

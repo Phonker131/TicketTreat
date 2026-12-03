@@ -1,0 +1,2359 @@
+/* TicketTreat premium layer. Loaded last. New components use the tp- prefix so they never fight the older brand layers.
+   Authoring rules: devices are drawn at 1:1 (phone 390x844, laptop 1280x800) and scaled with --k, no JS. */
+
+:root,html[data-theme="dark"],html[data-theme="night"]{
+ --tp-bg:#02070A;--tp-fg:#F0EBE1;--tp-mute:#9FACB6;--tp-surf:#0A1117;--tp-surf2:#121C25;--tp-line:rgba(240,235,225,.14);
+ --tp-card:#F0EBE1;--tp-card-fg:#02070A;--tp-plate:#F0EBE1;--tp-edge:transparent;--tp-sheen:rgba(255,255,255,.07);
+ --tp-shadow:rgba(0,0,0,.55);--tp-alt:#F0EBE1;--tp-alt-fg:#02070A;
+}
+html[data-theme="light"],html[data-theme="paper"]{
+ --tp-bg:#F0EBE1;--tp-fg:#02070A;--tp-mute:#4C555C;--tp-surf:#FBF9F4;--tp-surf2:#E6DFD1;--tp-line:rgba(2,7,10,.16);
+ --tp-card:#FBF9F4;--tp-card-fg:#02070A;--tp-plate:#02070A;--tp-edge:#02070A;--tp-sheen:rgba(255,255,255,.14);
+ --tp-shadow:rgba(2,7,10,.38);--tp-alt:#E6DFD1;--tp-alt-fg:#02070A;
+}
+
+/* ---------- phone ---------- */
+.tp-phone-wrap{--k:.62;--glow:var(--tom);position:relative;isolation:isolate;flex:none;width:calc(420px*var(--k));height:calc(868px*var(--k));perspective:1600px}
+.tp-phone-wrap[data-glow="blu"],.tp-lap-wrap[data-glow="blu"]{--glow:var(--blu)}
+.tp-phone-wrap[data-glow="yel"],.tp-lap-wrap[data-glow="yel"]{--glow:var(--yel)}
+.tp-phone-wrap[data-glow="plum"],.tp-lap-wrap[data-glow="plum"]{--glow:#1b6c94}
+.tp-phone-tilt,.tp-lap-tilt{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.tp-phone{position:absolute;left:0;top:0;width:420px;height:868px;transform:scale(var(--k));transform-origin:0 0}
+.tp-bezel{position:absolute;left:3px;top:0;width:414px;height:868px;border-radius:72px;padding:2px;
+ background:linear-gradient(155deg,#8a8a97 0%,#2d2d36 20%,#0e0e13 52%,#34343e 80%,#74747f 100%);
+ box-shadow:0 60px 70px -40px var(--tp-shadow),0 22px 30px -18px var(--tp-shadow),inset 0 0 0 1px rgba(255,255,255,.1)}
+.tp-screen{position:absolute;left:12px;top:12px;width:390px;height:844px;border-radius:58px;overflow:hidden;background:var(--tp-bg);box-shadow:0 0 0 10px #050507}
+.tp-pbtn{position:absolute;width:4px;border-radius:2px;background:linear-gradient(90deg,#4a4a55,#17171d)}
+.tp-pbtn-action{left:0;top:128px;height:30px}.tp-pbtn-up{left:0;top:186px;height:60px}.tp-pbtn-down{left:0;top:260px;height:60px}.tp-pbtn-power{left:416px;top:212px;height:96px;background:linear-gradient(270deg,#4a4a55,#17171d)}
+.tp-island{position:absolute;z-index:8;top:11px;left:50%;width:122px;height:36px;margin-left:-61px;border-radius:22px;background:#000}
+.tp-island b{position:absolute;right:15px;top:11px;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#34457a,#080a16 62%)}
+.tp-glare{position:absolute;z-index:9;top:-10%;bottom:-10%;width:60%;margin-left:-30%;transform:skewX(-16deg);pointer-events:none;
+ background:linear-gradient(90deg,transparent,var(--tp-sheen),transparent);mix-blend-mode:screen}
+.tp-ground{position:absolute;z-index:-1;left:14%;right:14%;bottom:-2%;height:9%;border-radius:50%;background:var(--glow);filter:blur(30px);opacity:.34}
+
+/* ---------- laptop ---------- */
+.tp-lap-wrap{--k:.5;--glow:var(--blu);position:relative;isolation:isolate;flex:none;width:calc(1420px*var(--k));height:calc(862px*var(--k));perspective:2200px}
+.tp-laptop{position:absolute;left:0;top:0;width:1420px;height:862px;transform:scale(var(--k));transform-origin:0 0}
+.tp-lid{position:absolute;left:54px;top:0;width:1312px;height:836px;border-radius:28px 28px 8px 8px;padding:2px;
+ background:linear-gradient(160deg,#6c6c78,#26262e 24%,#0e0e13 60%,#2e2e38);box-shadow:0 50px 60px -36px var(--tp-shadow),inset 0 0 0 1px rgba(255,255,255,.09)}
+.tp-lid-screen{position:absolute;left:16px;top:16px;width:1280px;height:800px;border-radius:12px;overflow:hidden;background:var(--tp-bg);box-shadow:0 0 0 14px #050507}
+.tp-lid-cam{position:absolute;left:50%;top:6px;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#34457a,#080a16 65%)}
+.tp-lap-base{position:absolute;left:0;top:834px;width:1420px;height:28px;border-radius:0 0 30px 30px/0 0 24px 24px;
+ background:linear-gradient(#d6d6dd,#a3a3ad 55%,#6c6c77);box-shadow:0 30px 40px -22px var(--tp-shadow),inset 0 1px 0 rgba(255,255,255,.7)}
+.tp-lap-base i{position:absolute;left:50%;top:0;width:230px;height:10px;margin-left:-115px;border-radius:0 0 14px 14px;background:linear-gradient(#5b5b66,#85858f)}
+
+/* ---------- shared screen primitives ---------- */
+.tp-scr,.tp-lap-scr{position:relative;color:var(--tp-fg);font-family:var(--u);text-align:left;text-transform:none;letter-spacing:0;line-height:1.3}
+:where(.tp-scr) :where(h4,h5,h6,p,ul,ol,dl,dd,dt,figure,small,b,em,i,span){margin:0;padding:0}
+:where(.tp-scr) :where(i,em){font-style:normal}
+:where(.tp-scr) :where(ul,ol){list-style:none}
+.tp-scr img,.tp-lap-scr img{display:block;max-width:none}
+.tp-scr{width:390px;height:844px;display:flex;flex-direction:column;background:var(--tp-bg);overflow:hidden}
+.tp-wm img{height:24px;width:auto}
+.tp-wm-l{display:none!important}
+html[data-theme="light"] .tp-wm-l,html[data-theme="paper"] .tp-wm-l{display:block!important}
+html[data-theme="light"] .tp-wm-d,html[data-theme="paper"] .tp-wm-d{display:none!important}
+.tp-status{flex:none;height:52px;display:flex;align-items:center;justify-content:space-between;padding:14px 30px 0 36px;font:600 16px/1 var(--u)}
+.tp-status span{display:flex;gap:6px;align-items:center}.tp-status svg{fill:currentColor}
+.tp-scr-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:4px 18px 0;overflow:hidden}
+.tp-appbar{flex:none;display:flex;align-items:center;justify-content:space-between;height:34px}
+.tp-appbar-tg{padding:7px 11px;border-radius:99px;background:var(--yel);color:var(--ink);font:700 11px/1 var(--m);letter-spacing:.04em}
+.tp-sc-head{flex:none}
+.tp-sc-head small{display:block;font:700 11px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-sc-head h4{margin-top:8px;font:900 42px/.9 var(--d);text-transform:uppercase}
+.tp-chips{flex:none;display:flex;gap:8px;overflow:hidden}
+.tp-chips span{flex:none;padding:10px 15px;border-radius:99px;border:1.5px solid var(--tp-line);font:600 13.5px/1 var(--u)}
+.tp-chips .is-on{background:var(--tom);border-color:var(--tom);color:var(--ink)}
+.tp-tabs{flex:none;height:86px;display:grid;grid-template-columns:repeat(4,1fr);padding:11px 8px 0;border-top:1px solid var(--tp-line);background:var(--tp-bg)}
+.tp-tabs span{display:grid;justify-items:center;align-content:start;gap:5px;font:600 10.5px/1 var(--u);color:var(--tp-mute)}
+.tp-tabs .is-on{color:var(--tp-fg)}.tp-tabs .is-on svg{color:var(--tom);stroke-width:2.1}
+.tp-home-bar{position:absolute;left:50%;bottom:8px;width:136px;height:5px;margin-left:-68px;border-radius:3px;background:var(--tp-fg);opacity:.9}
+
+/* print card (poster in a paper frame) */
+.tp-print{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;margin-right:7px;padding:9px 9px 14px;border-radius:22px;background:var(--tp-card);color:var(--tp-card-fg);
+ box-shadow:0 0 0 2px var(--tp-edge),7px 8px 0 var(--c,var(--blu))}
+.tp-print-img{position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden;background:var(--c,var(--blu))}
+.tp-print-img img{width:100%;height:100%;object-fit:cover}
+.tp-datebadge{position:absolute;left:10px;bottom:10px;padding:7px 11px 6px;border-radius:9px;background:var(--paper);color:var(--ink);font:900 21px/1 var(--d);letter-spacing:.02em;box-shadow:0 0 0 1.5px var(--ink)}
+.tp-print h5{margin:12px 6px 0;font:900 36px/.92 var(--d);text-transform:uppercase}
+.tp-print p{margin:6px 6px 0;font:500 13px/1.3 var(--m);opacity:.72}
+.tp-meta{display:flex;align-items:center;gap:10px;margin:10px 6px 0}
+.tp-meta b{padding:7px 10px;border-radius:8px;background:var(--ink);color:var(--paper);font:700 13px/1 var(--m)}
+.tp-meta span{font:700 13px/1 var(--m)}
+.tp-actions{flex:none;display:flex;justify-content:center;align-items:center;gap:18px;padding:4px 0 8px}
+.tp-actions i{width:58px;height:58px;display:grid;place-items:center;border-radius:50%;border:1.5px solid var(--tp-line);background:var(--tp-surf)}
+.tp-actions .is-want{width:70px;height:70px;border:0;background:var(--yel);color:var(--ink);box-shadow:0 14px 26px -10px rgba(252,115,77,.6)}
+
+/* event screen */
+.tp-flush .tp-scr-body{padding:0;gap:0}
+.tp-flush .tp-status{position:absolute;z-index:4;left:0;right:0;top:0;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.tp-hero{position:relative;flex:none;height:372px;background:var(--c,var(--blu))}
+.tp-hero img{width:100%;height:100%;object-fit:cover}
+.tp-hero-back{position:absolute;left:18px;top:62px;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:rgba(2,7,10,.62);color:#fff;backdrop-filter:blur(10px)}
+.tp-hero .tp-datebadge{left:18px;bottom:52px}
+.tp-sheet{position:relative;z-index:2;flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;margin-top:-26px;padding:22px 20px 0;border-radius:28px 28px 0 0;background:var(--tp-bg)}
+.tp-big{font:900 54px/.86 var(--d);text-transform:uppercase}
+.tp-by{font:600 12.5px/1.2 var(--m);color:var(--tp-mute)}
+.tp-facts{display:grid;gap:11px;font:500 15px/1.2 var(--u)}
+.tp-facts li{display:flex;align-items:center;gap:11px}.tp-facts svg{flex:none;color:var(--tom)}
+.tp-bar{height:8px;border-radius:99px;background:var(--tp-surf2);overflow:hidden}.tp-bar i{display:block;height:100%;border-radius:99px;background:var(--tom)}
+.tp-cta{margin-top:auto;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:4px}
+.tp-cta>span{display:grid;gap:4px}.tp-cta small{font:700 11px/1 var(--m);color:var(--tp-mute);text-transform:uppercase}.tp-cta b{font:800 17px/1 var(--u)}
+.tp-cta em,.tp-btn-solid{display:inline-flex;align-items:center;gap:10px;padding:16px 22px 16px 26px;border-radius:99px;background:var(--tom);color:var(--ink);font:700 16px/1 var(--u);box-shadow:4px 5px 0 var(--tp-plate)}
+.tp-cta-solo{justify-content:center;padding:0;margin-bottom:18px}
+
+/* reserve */
+.tp-done{flex:none;display:grid;justify-items:center;gap:8px;padding-top:6px;text-align:center}
+.tp-done-check{width:62px;height:62px;display:grid;place-items:center;border-radius:50%;background:var(--yel);color:var(--ink);box-shadow:0 12px 26px -8px rgba(252,115,77,.55)}
+.tp-done h4{font:900 36px/.92 var(--d);text-transform:uppercase}.tp-done p{font:600 13px/1.2 var(--m);color:var(--tp-mute)}
+.tp-steps{flex:none;display:grid;gap:0;padding:6px 4px 0}
+.tp-steps li{position:relative;display:flex;gap:14px;padding-bottom:20px}
+.tp-steps li:not(:last-child)::before{content:"";position:absolute;left:14px;top:32px;bottom:2px;width:2px;background:var(--tp-line)}
+.tp-steps i{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--tp-line);font:800 13px/1 var(--u);color:var(--tp-mute)}
+.tp-steps .is-done i{background:var(--yel);border-color:var(--yel);color:var(--ink)}
+.tp-steps .is-now i{border-color:var(--tom);color:var(--tom)}
+.tp-steps span{display:grid;gap:3px;padding-top:2px}.tp-steps b{font:700 16px/1.15 var(--u)}.tp-steps small{font:500 13px/1.25 var(--u);color:var(--tp-mute)}
+.tp-mini-ticket{flex:none;display:grid;gap:6px;padding:16px 18px;border-radius:18px;background:var(--c,var(--blu));color:var(--t,var(--ink))}
+.tp-mini-ticket small{font:700 10.5px/1 var(--m);letter-spacing:.08em;opacity:.85}.tp-mini-ticket b{font:900 30px/.9 var(--d);text-transform:uppercase}
+.tp-badge{justify-self:start;padding:6px 10px;border-radius:99px;background:var(--paper);color:var(--ink);font:700 11.5px/1 var(--u)}
+
+/* ticket (front and back) */
+.tp-ticket{position:relative;flex:none;height:500px;display:flex;flex-direction:column;padding:22px 22px 24px;border-radius:26px;background:var(--c,var(--blu));color:var(--t,var(--ink));
+ -webkit-mask:radial-gradient(circle 17px at 0 calc(100% - 123px),#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 17px at 100% calc(100% - 123px),#0000 97%,#000) right/51% 100% no-repeat;
+ mask:radial-gradient(circle 17px at 0 calc(100% - 123px),#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 17px at 100% calc(100% - 123px),#0000 97%,#000) right/51% 100% no-repeat}
+.tp-ticket header{display:flex;justify-content:space-between;font:700 11px/1 var(--m);letter-spacing:.06em}
+.tp-ticket h5{margin-top:22px;font:900 88px/.82 var(--d);text-transform:uppercase;text-shadow:.04em .035em 0 var(--tom)}
+.tp-ticket p{margin-top:16px;font:700 17px/1.2 var(--u)}.tp-ticket .tp-ticket-venue{margin-top:6px;font:500 14px/1.2 var(--m);opacity:.82}
+.tp-ticket-perf{margin:auto -4px 0;border-top:3px dashed rgba(240,235,225,.5)}
+.tp-count{color:var(--paper);display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:22px;padding:11px 8px;border-radius:14px;background:rgba(2,7,10,.88)}
+.tp-count span{display:grid;justify-items:center;gap:2px}.tp-count b{font:900 36px/.9 var(--d)}.tp-count small{font:700 10px/1 var(--m);text-transform:uppercase;opacity:.75}
+.tp-ticket-back{height:auto;flex:1;margin-bottom:20px;background:var(--paper);color:var(--ink);-webkit-mask:none;mask:none;box-shadow:0 0 0 2px var(--tp-edge)}
+.tp-ticket-back h5{margin-top:14px;font:900 46px/.88 var(--d);text-shadow:none}
+.tp-qr{align-self:center;margin:14px 0 6px;padding:13px;border-radius:18px;background:#FBF9F4;color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink);line-height:0}
+.tp-door{text-align:center;font:700 15px/1.2 var(--u)!important;margin-top:8px!important}
+.tp-ticket-back dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;padding-top:14px;border-top:2px dashed rgba(2,7,10,.3)}
+.tp-ticket-back dt{font:700 10px/1 var(--m);letter-spacing:.06em;text-transform:uppercase;opacity:.65}.tp-ticket-back dd{margin-top:5px;font:700 14px/1.2 var(--u)}
+.tp-barcode{display:block;height:34px;margin-top:auto;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 9px,var(--ink) 9px 12px,transparent 12px 14px)}
+
+/* passport */
+.tp-pass{flex:none;display:flex;align-items:center;gap:18px;padding:16px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-ring{position:relative;flex:none;width:112px;height:112px}.tp-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.tp-ring circle{fill:none;stroke:var(--tp-surf2);stroke-width:11}.tp-ring .v{stroke:var(--tom);stroke-linecap:round}
+.tp-ring b{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:900 42px/.9 var(--d)}.tp-ring b small{font:700 14px/1 var(--m);opacity:.6}
+.tp-pass strong{font:900 34px/.9 var(--d);text-transform:uppercase}.tp-pass p{margin-top:8px;font:500 14px/1.3 var(--u);color:var(--tp-mute)}
+.tp-stamps{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tp-stamps span{aspect-ratio:1.25;display:grid;place-items:center;border-radius:18px;border:2px dashed var(--tp-line);font:900 24px/1 var(--d);color:var(--tp-mute)}
+.tp-stamps .is-on{border:2px solid var(--tom);color:var(--tom);background:color-mix(in srgb,var(--tom) 11%,transparent);transform:rotate(var(--r))}
+.tp-perks{flex:none;display:grid;gap:10px}
+.tp-perks li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--tp-surf);font:600 14.5px/1.2 var(--u);color:var(--tp-mute)}
+.tp-perks i{flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:var(--tp-surf2)}
+.tp-perks .is-on{color:var(--tp-fg)}.tp-perks .is-on i{background:var(--yel);color:var(--ink)}
+
+/* ---------- laptop screens ---------- */
+.tp-lap-scr{width:1280px;height:800px;display:grid;grid-template-columns:236px minmax(0,1fr);background:var(--tp-bg);overflow:hidden}
+:where(.tp-lap-scr) :where(h4,h5,h6,p,small,b,em,i,span,code,label){margin:0;padding:0}:where(.tp-lap-scr) :where(i,em){font-style:normal}
+.tp-lap-side{display:flex;flex-direction:column;gap:30px;padding:30px 20px;background:var(--tp-surf);border-right:1px solid var(--tp-line)}
+.tp-lap-side nav{display:grid;gap:4px}.tp-lap-side nav span{padding:13px 16px;border-radius:12px;font:600 15px/1 var(--u);color:var(--tp-mute)}
+.tp-lap-side nav .is-on{background:var(--tp-fg);color:var(--tp-bg)}
+.tp-org{margin-top:auto;display:flex;align-items:center;gap:12px}.tp-org i{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--tom);color:var(--ink);font:800 14px/1 var(--u)}
+.tp-org b{display:block;font:700 14px/1.1 var(--u)}.tp-org small{font:500 12px/1 var(--u);color:var(--tp-mute)}
+.tp-lap-scr main{display:flex;flex-direction:column;gap:22px;padding:34px 40px 0;min-width:0}
+.tp-lap-scr main>header{display:flex;align-items:center;justify-content:space-between}
+.tp-lap-scr main h4{font:900 50px/.9 var(--d);text-transform:uppercase}
+.tp-search{display:flex;align-items:center;gap:10px;padding:13px 18px;border-radius:99px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);font:500 15px/1 var(--u);color:var(--tp-mute)}
+.tp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.tp-stats div{display:grid;gap:10px;padding:20px 22px;border-radius:20px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-stats small{font:700 11.5px/1 var(--m);letter-spacing:.06em;text-transform:uppercase;color:var(--tp-mute)}.tp-stats b{font:900 66px/.8 var(--d)}
+.tp-lap-cols{display:grid;grid-template-columns:.9fr 1.3fr;gap:20px;min-height:0}
+.tp-next{display:flex;gap:20px;align-items:flex-start;padding:20px;border-radius:22px;background:var(--ink);color:var(--paper);align-self:start}
+.tp-next img{width:120px;height:160px;object-fit:cover;border-radius:12px;box-shadow:6px 7px 0 var(--c)}
+.tp-next small{font:700 11px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;opacity:.7}.tp-next h5{margin:10px 0 6px;font:900 40px/.9 var(--d);text-transform:uppercase}
+.tp-next p{font:500 14px/1.3 var(--u);opacity:.85;margin-bottom:16px}.tp-next .tp-bar{background:rgba(240,235,225,.18);width:230px}
+.tp-lap-card{padding:22px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);min-width:0}
+.tp-lap-card h6{margin-bottom:12px;font:800 20px/1 var(--d);text-transform:uppercase;letter-spacing:.02em}
+.tp-table{display:grid}
+.tp-th,.tp-tr{display:grid;grid-template-columns:1.5fr 1.1fr 130px;align-items:center;gap:12px;padding:11px 0}
+.tp-th{font:700 11px/1 var(--m);letter-spacing:.06em;text-transform:uppercase;color:var(--tp-mute);border-bottom:2px solid var(--tp-fg)}
+.tp-tr{border-bottom:1px solid var(--tp-line);font:600 15px/1.1 var(--u)}
+.tp-tr span{display:flex;align-items:center;gap:12px}.tp-tr span i{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--tp-surf2);font:800 12px/1 var(--u)}
+.tp-tr code{font:500 13px/1 var(--m);color:var(--tp-mute)}
+.tp-tr em{justify-self:end;padding:8px 13px;border-radius:99px;font:700 12.5px/1 var(--u)}
+.tp-tr .st-0{background:var(--tp-fg);color:var(--tp-bg)}.tp-tr .st-1{background:var(--yel);color:var(--ink)}.tp-tr .st-2{box-shadow:inset 0 0 0 1.5px var(--tp-mute);color:var(--tp-mute)}
+.tp-form-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:44px;min-height:0}
+.tp-form{display:grid;gap:16px;align-content:start}.tp-form label,.tp-scan-side label{display:grid;gap:8px}
+.tp-form small,.tp-scan-side small,.tp-live>small{font:700 12px/1 var(--m);letter-spacing:.05em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-form label span,.tp-scan-side label span{padding:17px 18px;border-radius:14px;background:var(--tp-surf);box-shadow:inset 0 0 0 2px var(--tp-line);font:600 16px/1 var(--u)}
+.tp-form .is-focus,.tp-scan-side .is-focus{box-shadow:inset 0 0 0 2px var(--tom),0 0 0 4px color-mix(in srgb,var(--tom) 30%,transparent)}
+.tp-btn-solid{justify-self:start;margin-top:6px}
+.tp-live{display:grid;gap:12px;align-content:start}.tp-live .tp-print{height:470px;flex:none}
+.tp-scan-grid{display:grid;grid-template-columns:1fr 1fr;gap:30px;min-height:0}
+.tp-scanner{position:relative;height:500px;display:grid;place-items:end center;padding:26px;border-radius:24px;background:#0c0b13;color:var(--paper);overflow:hidden;
+ background-image:radial-gradient(circle at 50% 42%,#26253a,#0c0b13 70%)}
+.tp-scanner p{font:600 14px/1.3 var(--u);opacity:.8;text-align:center;position:relative}
+.tp-scanner .tc{position:absolute;width:56px;height:56px;border:4px solid var(--yel)}
+.tc.tl{left:96px;top:86px;border-right:0;border-bottom:0;border-radius:18px 0 0 0}.tc.tr{right:96px;top:86px;border-left:0;border-bottom:0;border-radius:0 18px 0 0}
+.tc.bl{left:96px;bottom:130px;border-right:0;border-top:0;border-radius:0 0 0 18px}.tc.br{right:96px;bottom:130px;border-left:0;border-top:0;border-radius:0 0 18px 0}
+.tp-scanline{position:absolute;left:96px;right:96px;top:50%;height:3px;background:var(--tom);box-shadow:0 0 22px 4px color-mix(in srgb,var(--tom) 60%,transparent);animation:tp-scan 3.2s ease-in-out infinite}
+@keyframes tp-scan{0%,100%{top:22%}50%{top:62%}}
+.tp-scan-side{display:grid;gap:16px;align-content:start}
+.tp-accepted{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:var(--yel);color:var(--ink);font:700 15px/1.2 var(--u)}
+@media(prefers-reduced-motion:reduce){.tp-scanline{animation:none}}
+
+.tp-org-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-org-row i{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--tom);color:var(--ink);font:800 13px/1 var(--u)}
+.tp-org-row b{display:block;font:700 15px/1.1 var(--u)}.tp-org-row small{font:500 12.5px/1.2 var(--u);color:var(--tp-mute)}
+
+/* ---------- welcome tour (3 slides) ---------- */
+.tp-tour{--tour-glow:var(--blu);position:fixed;inset:0;z-index:1000;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--tp-bg);color:var(--tp-fg);overflow:hidden;overscroll-behavior:contain;outline:none}
+.tp-tour[data-i="1"]{--tour-glow:var(--yel)}.tp-tour[data-i="2"]{--tour-glow:var(--tom)}
+.tp-tour::before{content:"";position:absolute;inset:0;pointer-events:none;transition:opacity .6s;
+ background:radial-gradient(52% 64% at 74% 50%,color-mix(in srgb,var(--tour-glow) 30%,transparent),transparent 72%)}
+.tp-tour>*{position:relative}
+.tp-tour-top,.tp-tour-nav,.tp-tour-main{width:100%;max-width:1160px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+.tp-tour-top{display:flex;align-items:center;gap:18px;padding-top:max(18px,env(safe-area-inset-top))}
+.tp-tour-bars{flex:1;max-width:440px;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.tp-tour-bars i{display:block;height:4px;border-radius:2px;background:var(--tp-line);overflow:hidden}
+.tp-tour-bars b{display:block;height:100%;border-radius:2px;background:var(--tp-fg);transition:width .55s var(--ease)}
+.tp-tour-skip{margin-left:auto;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;border:1.5px solid var(--tp-line);background:transparent;color:var(--tp-fg);font:600 14px/1 var(--u);cursor:pointer;transition:background .25s,transform .25s var(--ease)}
+.tp-tour-skip:hover{background:var(--tp-surf)}.tp-tour-skip:active{transform:scale(.97)}
+.tp-tour-main{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,80px);cursor:grab;touch-action:pan-y}
+.tp-tour-main:active{cursor:grabbing}
+.tp-tour-copy{order:-1;display:grid;gap:18px;max-width:540px;user-select:none}
+.tp-tour-kicker{margin:0;font:700 12px/1 var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-tour-kicker b{color:var(--tom)}
+.tp-tour h2{margin:0;font:900 clamp(46px,6vw,92px)/.86 var(--d);text-transform:uppercase;text-wrap:balance}
+.tp-tour-text{margin:0;max-width:46ch;font:400 clamp(16px,1.5vw,20px)/1.5 var(--u);color:color-mix(in srgb,var(--tp-fg) 82%,transparent);text-wrap:pretty}
+.tp-tour-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0;padding:0;list-style:none}
+.tp-tour-chips li{padding:9px 14px;border-radius:99px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);font:600 13.5px/1 var(--u)}
+.tp-tour-visual{display:grid;place-items:center;min-height:0}
+.tp-tour-duo{position:relative;display:grid;place-items:center}
+.tp-tour .tp-tour-phone{--k:.76}
+.tp-tour .tp-tour-back{--k:.58;position:absolute;left:-8px;top:12%;z-index:0;transform:rotate(-7deg)}
+.tp-tour-duo.is-duo{padding-left:150px}
+.tp-tour-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:12px;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+.tp-tour-step{font:700 12px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-tour-back-btn,.tp-tour-next{display:inline-flex;align-items:center;gap:10px;min-height:54px;border:0;border-radius:99px;font:700 16px/1 var(--u);cursor:pointer;transition:transform .3s var(--ease),box-shadow .3s var(--ease),background .25s}
+.tp-tour-back-btn{padding:0 20px 0 14px;background:transparent;color:var(--tp-fg);box-shadow:inset 0 0 0 1.5px var(--tp-line)}
+.tp-tour-back-btn:disabled{opacity:.35;cursor:default}
+.tp-tour-back-btn:not(:disabled):hover{background:var(--tp-surf)}
+.tp-tour-next{padding:0 24px 0 28px;background:var(--tom);color:var(--ink);box-shadow:4px 5px 0 var(--tp-plate)}
+.tp-tour-next:hover{transform:translate(-1px,-1px);box-shadow:6px 7px 0 var(--tp-plate)}
+.tp-tour-next:active{transform:translate(3px,4px) scale(.98);box-shadow:1px 1px 0 var(--tp-plate)}
+.tp-tour-next.is-final{background:var(--yel)}
+.tp-tour :focus-visible{outline:3px solid var(--tp-fg);outline-offset:3px}
+@media (max-width:860px){
+ .tp-tour-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,auto) auto;align-content:center;gap:10px;padding-top:6px}
+ .tp-tour-copy{order:0;text-align:left;gap:12px;max-width:none}
+ .tp-tour-visual{order:-1}
+ .tp-tour .tp-tour-phone{--k:.46}
+ .tp-tour h2{font-size:clamp(38px,11vw,54px)}
+ .tp-tour-text{font-size:15.5px;line-height:1.45}
+ .tp-tour-chips li{padding:8px 12px;font-size:12.5px}
+ .tp-tour-duo.is-duo{padding-left:0}.tp-tour .tp-tour-back{display:none}
+ .tp-tour-step{display:none}
+}
+@media (max-width:860px) and (min-height:900px){.tp-tour .tp-tour-phone{--k:.56}}
+@media (max-width:860px) and (max-height:760px){.tp-tour .tp-tour-phone{--k:.38}}
+@media (max-width:860px) and (max-height:680px){.tp-tour .tp-tour-phone{--k:.3}.tp-tour-chips{display:none}}
+@media (min-width:861px) and (max-height:820px){.tp-tour .tp-tour-phone{--k:.64}.tp-tour .tp-tour-back{--k:.5}}
+@media (prefers-reduced-motion:reduce){.tp-tour-bars b{transition:none}}
+
+/* ---------- tickets placeholder: wallet of sample tickets ---------- */
+.tp-kicker{margin:0 0 14px;font:700 12px/1 var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-tickets-empty{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:center;gap:clamp(24px,5vw,80px);padding:clamp(8px,2vw,24px) 0 clamp(24px,6vw,64px)}
+.tp-te-copy h2{margin:0 0 18px;font:900 clamp(44px,5.4vw,84px)/.88 var(--d);text-transform:uppercase;text-wrap:balance;color:var(--tp-fg)}
+.tp-te-intro{margin:0;max-width:46ch;font:400 clamp(16px,1.4vw,19px)/1.5 var(--u);color:color-mix(in srgb,var(--tp-fg) 82%,transparent);text-wrap:pretty}
+.tp-te-points{display:grid;gap:12px;margin:24px 0;padding:0;list-style:none}
+.tp-te-points li{display:flex;align-items:center;gap:14px;font:600 16px/1.2 var(--u);color:var(--tp-fg)}
+.tp-te-points i{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);color:var(--tom)}
+.tp-te-note{margin:18px 0 0;font:500 12.5px/1.4 var(--m);color:var(--tp-mute);max-width:48ch}
+.tp-te-stage{position:relative;display:grid;justify-items:center;min-width:0}
+.tp-wallet{position:relative;width:min(100%,720px);height:580px}
+.tp-wallet-item{position:absolute;left:50%;top:26px;width:320px;height:500px;margin-left:-160px;transform-origin:50% 90%;perspective:1500px;filter:drop-shadow(0 30px 28px var(--tp-shadow))}
+/* Sample tickets must not rely on 3D backface culling. The masked ticket
+   and wallet drop-shadow flatten 3D layers in iOS Safari (also on theme
+   changes), making the QR side and labels appear horizontally mirrored.
+   Swap upright faces instead; the optional pointer tilt stays on the card. */
+.tp-sample{position:relative;width:320px;height:500px;transform-style:flat}
+.tp-flip{position:relative;width:100%;height:100%;border-radius:26px;cursor:pointer;outline-offset:6px}
+.tp-face{position:absolute;inset:0;display:none;transform:none;-webkit-backface-visibility:visible;backface-visibility:visible}
+.tp-face-front,.tp-sample.is-flipped .tp-face-back{display:block;animation:tp-sample-face-reveal .25s var(--ease) both}
+.tp-sample.is-flipped .tp-face-front{display:none}
+@keyframes tp-sample-face-reveal{from{opacity:.55}to{opacity:1}}
+.tp-ticket-sample{width:100%;height:100%;margin:0}
+.tp-ticket-sample.tp-ticket-back{margin:0}
+.tp-ink-tom{--c:var(--tom)}.tp-ink-blu{--c:var(--blu)}.tp-ink-plum{--c:var(--plum)}
+.tp-ink-tom .tp-ticket h5{text-shadow:.04em .035em 0 var(--paper);color:var(--ink)}
+.tp-ink-tom .tp-ticket:not(.tp-ticket-back),.tp-ink-blu .tp-ticket:not(.tp-ticket-back){color:var(--ink)}.tp-ink-plum .tp-ticket:not(.tp-ticket-back){color:var(--paper)}
+.tp-ink-plum .tp-ticket h5{text-shadow:.04em .035em 0 var(--tom)}
+.tp-ticket-sample.tp-ticket-back h5{font-size:44px;text-shadow:none;color:var(--ink)}
+.tp-stamp{position:absolute;z-index:4;top:-12px;left:-12px;padding:8px 12px 7px;border-radius:7px;background:var(--yel);color:var(--ink);font:800 12px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;transform:rotate(-6deg);box-shadow:0 0 0 2px var(--ink),3px 4px 0 rgba(2,7,10,.5);pointer-events:none}
+.tp-foil{position:absolute;inset:0;border-radius:inherit;pointer-events:none;mix-blend-mode:overlay;opacity:.85;background-size:240% 240%;
+ background-image:linear-gradient(115deg,transparent 22%,rgba(255,255,255,.55) 40%,rgba(255,226,150,.45) 48%,rgba(150,220,255,.4) 56%,transparent 72%)}
+.tp-te-hint{margin:6px 0 0;font:700 12px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-wallet-mobile{display:none;width:100%}
+.tp-embla{overflow:hidden;padding:26px 0 18px}
+.tp-embla-track{display:flex;gap:6px;touch-action:pan-y pinch-zoom}
+.tp-embla-slide{flex:0 0 310px;min-width:0;display:grid;justify-items:center}
+.tp-wallet-mobile .tp-sample{width:290px;height:452px}
+.tp-wallet-mobile .tp-ticket h5{font-size:78px}
+.tp-wallet-mobile .tp-stamp{left:-4px}
+.tp-dots{display:flex;justify-content:center;gap:8px}
+.tp-dots button{width:9px;height:9px;padding:0;border:0;border-radius:99px;background:var(--tp-line);cursor:pointer;transition:width .35s var(--ease),background .25s}
+.tp-dots button.is-on{width:26px;background:var(--tom)}
+@media (max-width:900px){
+ /* Show the explanation before the tall ticket samples on phones.
+    Details/actions follow the carousel. Keep the desktop two-column layout. */
+ .tp-tickets-empty{grid-template-columns:minmax(0,1fr);gap:14px}
+ .tp-te-copy{display:contents}
+ .tp-te-summary{order:0;min-width:0;padding-inline:2px}
+ .tp-te-stage{order:1}
+ .tp-te-details{order:2;min-width:0;padding-inline:2px}
+ .tp-te-summary h2{font-size:clamp(30px,7.5vw,40px);line-height:1;margin-bottom:10px}
+ .tp-te-summary .tp-te-intro{font-size:14.5px;line-height:1.45;max-width:55ch}
+ .tp-wallet{display:none}.tp-wallet-mobile{display:block}
+ .tp-te-points{margin:12px 0 18px}
+}
+@media (prefers-reduced-motion:reduce){.tp-flip{transition:none}}
+
+/* ---------- rewards preview ---------- */
+.tp-rewards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:start;padding:clamp(8px,2vw,24px) 0 clamp(24px,6vw,64px)}
+.tp-rw-left{position:sticky;top:96px}
+.tp-rw-left h2{margin:0 0 16px;font:900 clamp(44px,5.4vw,84px)/.88 var(--d);text-transform:uppercase;text-wrap:balance;color:var(--tp-fg)}
+.tp-passcard{position:relative;margin:28px 8px 22px 0;padding:22px;display:grid;gap:20px;border-radius:26px;background:var(--tp-surf);color:var(--tp-fg);box-shadow:0 0 0 2px var(--tp-edge),0 0 0 1.5px var(--tp-line),8px 9px 0 var(--tom)}
+.tp-passcard header{display:flex;justify-content:space-between;font:700 11px/1 var(--m);letter-spacing:.08em;color:var(--tp-mute)}
+.tp-passcard-main{display:flex;align-items:center;gap:22px}
+.tp-passcard h3{margin:0;font:900 clamp(40px,4.6vw,62px)/.88 var(--d);text-transform:uppercase}
+.tp-passcard p{margin:8px 0 0;font:500 15px/1.3 var(--u);color:var(--tp-mute)}
+.tp-ring-lg{width:132px;height:132px}.tp-ring-lg b{font-size:52px}
+.tp-stamps-lg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tp-stamps-lg span{display:grid;place-items:center;align-content:center;gap:5px;aspect-ratio:1.12;padding:6px;border-radius:16px;border:2px dashed var(--tp-line);color:var(--tp-mute);text-align:center}
+.tp-stamps-lg b{font:900 24px/1 var(--d)}.tp-stamps-lg small{font:700 9.5px/1.15 var(--m);letter-spacing:.05em;text-transform:uppercase}
+.tp-stamps-lg .is-sample{border:2px solid var(--tom);background:color-mix(in srgb,var(--tom) 10%,transparent);color:var(--tom);transform:rotate(-4deg)}
+.tp-stamps-lg img{width:40px;height:40px}
+.tp-rw-actions{display:flex;flex-wrap:wrap;gap:12px}
+.tp-rw-h{margin:0 0 14px;font:800 24px/1 var(--d);text-transform:uppercase;letter-spacing:.02em;color:var(--tp-fg)}
+.tp-ladder{display:grid;gap:14px;margin:0 0 36px;padding:0;list-style:none}
+.tp-tier{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px 18px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
+.tp-tier:hover{transform:translateY(-3px)}
+.tp-tier.is-you{box-shadow:0 0 0 2px var(--tom),6px 7px 0 var(--tom)}
+.tp-tier-glyph{flex:none;width:70px;height:70px;display:grid;place-items:center;border-radius:18px;background:var(--paper);box-shadow:inset 0 0 0 2px rgba(2,7,10,.85)}
+.tp-tier-yel .tp-tier-glyph{background:var(--yel)}.tp-tier-tom .tp-tier-glyph{background:var(--tom)}.tp-tier-plum .tp-tier-glyph{background:var(--plum);box-shadow:inset 0 0 0 2px rgba(240,235,225,.4)}
+.tp-tier-glyph img{width:46px;height:46px}
+.tp-tier-body{display:grid;gap:5px;min-width:0}
+.tp-tier-body small{font:700 11px/1 var(--m);letter-spacing:.07em;text-transform:uppercase;color:var(--tp-mute)}
+.tp-tier-body strong{font:900 32px/.9 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+.tp-tier-body span{font:500 14.5px/1.3 var(--u);color:var(--tp-mute)}
+.tp-tier-badge{display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border-radius:99px;font:700 12.5px/1 var(--u);font-style:normal;white-space:nowrap}
+.tp-tier-badge.is-you{background:var(--tom);color:var(--ink)}.tp-tier-badge.is-active{background:var(--yel);color:var(--ink)}
+.tp-tier-badge.is-soon{box-shadow:inset 0 0 0 1.5px var(--tp-mute);color:var(--tp-mute)}
+.tp-how-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.tp-how-steps li{display:grid;gap:12px;padding:16px;border-radius:18px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);font:600 15px/1.25 var(--u);color:var(--tp-fg)}
+.tp-how-steps b{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--tom);color:var(--ink);font:900 18px/1 var(--d)}
+@media (max-width:900px){
+ .tp-rewards{grid-template-columns:minmax(0,1fr);gap:28px}
+ .tp-rw-left{position:static}
+ .tp-passcard{margin-right:6px}.tp-passcard-main{gap:16px}.tp-ring-lg{width:108px;height:108px}.tp-ring-lg b{font-size:42px}
+ .tp-tier{grid-template-columns:auto minmax(0,1fr);padding:14px}
+ .tp-tier-badge{grid-column:1 / -1;justify-self:start}
+ .tp-tier-glyph{width:58px;height:58px}.tp-tier-glyph img{width:38px;height:38px}.tp-tier-body strong{font-size:28px}
+ .tp-how-steps{grid-template-columns:minmax(0,1fr)}
+ .tp-how-steps li{grid-template-columns:auto 1fr;align-items:center}
+}
+
+/* ---------- palette: Midnight Black / Electric Blue (main) + Cantaloupe Orange (secondary) ----------
+   Token names are legacy: --tom is now Electric Blue (primary accent), --yel and --blu are Cantaloupe Orange,
+   --plum is a deep midnight blue. Text on blue or orange is always Midnight Black (contrast 6.2 and 7.4). */
+.hero{color:var(--ink)}
+
+/* ---------- hero art ---------- */
+.tp-hero-art{position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:10px 0}
+.tp-hero-art .tp-hero-phone{--k:.84}
+.tp-hero-glyph{position:absolute;width:clamp(64px,7vw,96px);height:auto;filter:drop-shadow(0 14px 18px var(--tp-shadow));pointer-events:none}
+.tp-hero-glyph-a{right:2%;top:6%;transform:rotate(9deg)}.tp-hero-glyph-b{left:4%;bottom:10%;transform:rotate(-12deg)}
+@media (max-height:900px){.tp-hero-art .tp-hero-phone{--k:.74}}
+@media (max-height:780px){.tp-hero-art .tp-hero-phone{--k:.62}}
+@media (max-width:900px){.tp-hero-art .tp-hero-phone{--k:.68}}
+@media (max-width:420px){.tp-hero-art .tp-hero-phone{--k:.6}}
+
+/* ---------- duotone photos, generative posters ---------- */
+.tp-duo{filter:url(#tp-duo-blue)!important}.tp-duo[data-duo="orange"]{filter:url(#tp-duo-orange)!important}
+.tp-poster-art{position:relative;display:block;overflow:hidden}
+.tp-poster-art svg{display:block;width:100%;height:100%}
+.tp-poster-art-tag{position:absolute;left:10px;bottom:10px;padding:5px 7px;border-radius:5px;background:var(--paper);color:var(--ink);font:700 9.5px/1 var(--m);letter-spacing:.08em}
+.tp-card-art{aspect-ratio:4/3;width:100%}
+.tp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- swipe deck ---------- */
+.tp-deck{display:grid;justify-items:center;gap:22px;width:100%;min-width:0}
+.tp-deck-hint{margin:0;max-width:52ch;text-align:center;color:var(--tp-mute);font:500 14px/1.45 var(--u)}
+.tp-deck-stage{position:relative;width:min(100%,380px);margin-bottom:34px}
+.tp-deck-card{position:relative;padding:10px 10px 18px;border-radius:26px;background:var(--tp-card);color:var(--tp-card-fg);
+ box-shadow:0 0 0 2px var(--tp-edge),7px 8px 0 var(--yel),0 40px 50px -30px var(--tp-shadow);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline:none;will-change:transform}
+.tp-deck-card:focus-visible{outline:3px solid var(--tp-fg);outline-offset:9px}
+.tp-deck-ghost{position:absolute;inset:0;pointer-events:none;overflow:hidden;box-shadow:0 0 0 2px var(--tp-edge),7px 8px 0 var(--yel)}
+.tp-deck-img{position:relative;aspect-ratio:4/4.4;overflow:hidden;border-radius:17px;background:var(--blu)}
+.tp-deck-img>img,.tp-deck-img .tp-deck-art{display:block;width:100%;height:100%;object-fit:cover}
+.tp-deck-img .tp-datebadge{left:12px;bottom:12px}
+.tp-deck-card h3{margin:14px 8px 0;font:900 clamp(40px,5vw,54px)/.9 var(--d);text-transform:uppercase;color:var(--tp-card-fg)}
+.tp-deck-card>p{margin:8px 8px 0;font:600 15px/1.3 var(--u);opacity:.72;color:var(--tp-card-fg)}
+.tp-deck-card .tp-meta{margin:12px 8px 0}
+.tp-deck-stamp{position:absolute;top:34px;padding:9px 16px 7px;border:4px solid currentColor;border-radius:12px;background:rgba(2,7,10,.62);font:900 34px/1 var(--d);letter-spacing:.05em;text-transform:uppercase;pointer-events:none;opacity:0}
+.tp-deck-stamp.is-want{left:20px;color:var(--tom);transform:rotate(-11deg)}
+.tp-deck-stamp.is-pass{right:20px;color:var(--yel);transform:rotate(11deg)}
+.tp-deck-stamp.is-view{left:50%;top:38%;margin-left:-54px;color:var(--paper)}
+.tp-deck-actions{display:flex;align-items:center;gap:18px}
+.tp-round{width:60px;height:60px;display:grid;place-items:center;padding:0;border:1.5px solid var(--tp-line);border-radius:50%;background:var(--tp-surf);color:var(--tp-fg);cursor:pointer;transition:transform .3s var(--ease),background .25s,box-shadow .3s}
+.tp-round:hover{transform:translateY(-3px);background:var(--tp-surf2)}.tp-round:active{transform:scale(.93)}
+.tp-round.is-want{width:74px;height:74px;border:0;background:var(--yel);color:var(--ink);box-shadow:0 16px 28px -10px color-mix(in srgb,var(--yel) 70%,transparent)}
+.tp-round:focus-visible{outline:3px solid var(--tp-fg);outline-offset:3px}
+.tp-deck-feedback{margin:0;color:var(--tp-mute);font:600 14px/1.3 var(--u)}
+.tp-deck-empty{display:grid;justify-items:center;gap:12px;max-width:420px;padding:28px;text-align:center}
+.tp-deck-empty-art{width:200px;aspect-ratio:4/3;border-radius:18px;box-shadow:0 0 0 3px var(--paper),6px 7px 0 var(--yel);transform:rotate(-4deg);margin-bottom:12px}
+.tp-deck-empty h3{margin:0;font:900 40px/.92 var(--d);text-transform:uppercase}.tp-deck-empty p{margin:0 0 8px;color:var(--tp-mute);font:400 16px/1.5 var(--u)}
+
+/* ---------- skeleton and empty states ---------- */
+.tp-skel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
+.tp-skel-card{display:grid;gap:12px;padding:12px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-skel-img,.tp-skel-line{display:block;border-radius:12px;background:linear-gradient(100deg,var(--tp-surf2) 30%,color-mix(in srgb,var(--tp-surf2) 60%,var(--tp-fg)) 50%,var(--tp-surf2) 70%);background-size:220% 100%;animation:tp-shimmer 1.5s linear infinite}
+.tp-skel-img{aspect-ratio:4/3}.tp-skel-line{height:16px;margin-inline:4px}.w90{width:90%}.w60{width:60%}.w40{width:40%}
+@keyframes tp-shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+.tp-events-empty{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,64px);padding:clamp(24px,4vw,48px);border-radius:28px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-ee-fan{position:relative;width:clamp(210px,26vw,290px);aspect-ratio:1.05}
+.tp-ee-p{position:absolute;width:60%;aspect-ratio:3/4;border-radius:14px;box-shadow:0 0 0 3px var(--paper),0 22px 30px -14px var(--tp-shadow)}
+.tp-ee-p1{left:0;top:16%;transform:rotate(-12deg)}.tp-ee-p2{left:20%;top:0;z-index:2}.tp-ee-p3{right:0;top:18%;transform:rotate(11deg)}
+.tp-ee-copy h3{margin:0 0 12px;font:900 clamp(36px,4.2vw,56px)/.9 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+.tp-ee-copy p{margin:0 0 22px;max-width:46ch;color:var(--tp-mute);font:400 17px/1.5 var(--u)}
+.tp-ee-actions{display:flex;flex-wrap:wrap;gap:12px}
+.tp-events-empty.is-compact{grid-template-columns:auto 1fr;padding:22px}.is-compact .tp-ee-fan{width:120px}.is-compact .tp-ee-copy h3{font-size:32px}
+@media(max-width:700px){.tp-events-empty{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}.tp-ee-actions{justify-content:center}.tp-ee-copy p{margin-inline:auto}}
+@media(prefers-reduced-motion:reduce){.tp-skel-img,.tp-skel-line{animation:none}.tp-round,.tp-tier{transition:none}}
+
+/* ---------- guided sections: how, ticket, levels ---------- */
+.tp-how,.tp-ticket-sec,.tp-levels{position:relative;isolation:isolate;overflow:visible!important;background:var(--tp-bg)!important;color:var(--tp-fg)!important}
+.tp-ticket-sec{background:var(--tp-surf)!important}
+.tp-ticket-sec::before,.tp-levels::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.tp-ticket-sec::before{background:radial-gradient(42% 60% at 70% 50%,color-mix(in srgb,var(--tom) 20%,transparent),transparent 72%)}
+.tp-levels::before{background:radial-gradient(48% 58% at 28% 40%,color-mix(in srgb,var(--yel) 15%,transparent),transparent 72%)}
+:is(.tp-how,.tp-ticket-sec,.tp-levels) .tt-v12-intro h2{color:var(--tp-fg)!important;text-wrap:balance}
+:is(.tp-how,.tp-ticket-sec,.tp-levels) .tt-v12-intro p{color:var(--tp-mute)!important}
+:is(.tp-how,.tp-ticket-sec,.tp-levels) .tt-v12-intro>span{color:var(--tom)!important;font:700 12px/1 var(--m);letter-spacing:.1em}
+.tp-steps-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,48px);align-items:start}
+.tp-step{display:grid;justify-items:center;gap:22px}
+.tp-step .tp-step-phone{--k:.56}
+.tp-step-copy{display:grid;gap:8px;width:min(100%,300px)}
+.tp-step-copy b{font:900 24px/1 var(--d);color:var(--tom);letter-spacing:.04em}
+.tp-step-copy h3{margin:0;font:900 clamp(32px,3vw,40px)/.92 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+.tp-step-copy p{margin:0;font:400 16px/1.5 var(--u);color:var(--tp-mute)}
+.tp-steps-mobile{display:none}
+.tp-embla-step{flex:0 0 min(300px,80%)!important}
+.tp-embla{padding:18px 8px 28px;margin:-18px -8px -28px}
+
+.tp-ticket-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,5vw,80px);align-items:center}
+.tp-ticket-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.tp-ticket-note{display:block;margin-top:16px;font:500 12px/1.4 var(--m);color:var(--tp-mute)}
+.tp-ticket-pair{display:grid;place-items:center;min-height:620px}
+.tp-pair-item{grid-area:1/1;will-change:transform}
+.tp-pair-item .tp-pair-phone{--k:.74}
+
+.tp-levels-embla{margin-bottom:20px}
+.tp-levels-track{display:flex;gap:16px;margin:0;padding:0;list-style:none;touch-action:pan-y pinch-zoom}
+.tp-level{position:relative;flex:1 1 0;min-width:232px;min-height:350px;display:grid;align-content:end;gap:10px;padding:20px;border-radius:26px;overflow:hidden;color:var(--ink);background:var(--paper);box-shadow:0 30px 40px -28px var(--tp-shadow)}
+.tp-level-1{background:var(--yel)}.tp-level-2{background:var(--tom)}.tp-level-3{background:var(--plum);color:var(--paper)}
+.tp-level-tag{position:absolute;left:20px;top:20px;font:700 10.5px/1 var(--m);letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+.tp-level-glyph{position:absolute;right:16px;top:16px;width:84px;height:84px;display:grid;place-items:center;border-radius:22px;background:rgba(255,255,255,.28);box-shadow:inset 0 0 0 2px rgba(2,7,10,.55)}
+.tp-level-3 .tp-level-glyph{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 2px rgba(240,235,225,.4)}
+.tp-level-glyph img{width:60px;height:60px}
+.tp-level strong{font:900 clamp(40px,3.6vw,52px)/.88 var(--d);text-transform:uppercase}
+.tp-level small{font:500 15px/1.35 var(--u);max-width:24ch;opacity:.86}
+.tp-level em{justify-self:start;margin-top:4px;padding:8px 12px;border-radius:99px;font:700 12px/1 var(--m);font-style:normal;letter-spacing:.05em;text-transform:uppercase;background:rgba(2,7,10,.88);color:var(--paper)}
+
+.tp-wallet-mobile .tp-embla,.tp-steps-mobile .tp-embla{margin-inline:-8px}
+@media (max-width:900px){
+ .tp-steps-row{display:none}.tp-steps-mobile{display:block}
+ .tp-step .tp-step-phone{--k:.6}
+ .tp-ticket-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .tp-ticket-pair{min-height:520px;order:-1}
+ .tp-pair-item .tp-pair-phone{--k:.56}
+ .tp-level{min-width:230px;min-height:320px}
+ .tp-levels-embla{margin-right:-18px;margin-left:-18px;padding-left:18px}
+}
+
+/* ---------- business landing: premium devices ---------- */
+.tt-business-landing .tt-v12-screen{overflow:visible}
+.tt-business-preview-stack{position:relative;display:block;width:100%;min-height:clamp(360px,42vw,560px);padding:0!important}
+.tt-business-preview-stack .tp-lap-wrap{--k:.46;position:absolute;right:0;top:0}
+.tt-business-preview-stack .tp-phone-wrap{--k:.46;position:absolute;left:0;bottom:0;z-index:2}
+.tt-business-tab-panel .tp-lap-wrap{--k:.5;justify-self:center}
+.tt-business-side-devices article>div{display:grid;place-items:center;min-height:0!important;overflow:visible!important;padding:6px 0 0!important;border:0!important;background:transparent!important}
+.tt-business-side-devices .tp-phone-wrap{--k:.5}
+.tt-business-side-devices .tp-lap-wrap{--k:.24}
+.tt-business-side-devices article{overflow:visible}
+@media (max-width:1180px){
+ .tt-business-preview-stack{min-height:clamp(330px,46vw,470px)}
+ .tt-business-preview-stack .tp-lap-wrap{--k:.38}.tt-business-preview-stack .tp-phone-wrap{--k:.4}
+ .tt-business-tab-panel .tp-lap-wrap{--k:.42}
+}
+@media (max-width:900px){
+ .tt-business-hero-grid{grid-template-columns:minmax(0,1fr)!important}
+ .tt-business-preview-stack{min-height:clamp(300px,58vw,470px);max-width:640px;margin-inline:auto}
+ .tt-business-preview-stack .tp-lap-wrap{--k:.44}.tt-business-preview-stack .tp-phone-wrap{--k:.44}
+ .tt-business-tab-panel{grid-template-columns:minmax(0,1fr)!important}
+ .tt-business-tab-panel .tp-lap-wrap{--k:.44}
+ .tt-business-side-devices .tp-lap-wrap{--k:.3}
+}
+@media (max-width:620px){
+ .tt-business-preview-stack{min-height:clamp(260px,78vw,330px)}
+ .tt-business-preview-stack .tp-lap-wrap{--k:.24}.tt-business-preview-stack .tp-phone-wrap{--k:.34}
+ .tt-business-tab-panel .tp-lap-wrap{--k:.24}
+ .tt-business-side-devices .tp-lap-wrap{--k:.24}.tt-business-side-devices .tp-phone-wrap{--k:.48}
+}
+
+.tp-te-stage{justify-items:stretch}.tp-wallet{justify-self:center}.tp-wallet-mobile{width:100%;min-width:0;max-width:100%}.tp-embla,.tp-embla-track{min-width:0}
+
+.tp-wallet{--ws:1;transform:scale(var(--ws));transform-origin:50% 0;margin-bottom:calc(-580px*(1 - var(--ws)))}
+@media(max-width:1180px){.tp-wallet{--ws:.7}}
+@media(max-width:1000px){.tp-wallet{--ws:.6}}
+
+/* ---------- event page ---------- */
+.event-page .event-hero{display:grid!important;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(24px,4.5vw,72px);align-items:center;padding:clamp(4px,1vw,12px) 0 0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
+.event-page .event-image{display:block;width:100%!important;max-width:440px;height:auto!important;max-height:none!important;aspect-ratio:4/5;object-fit:cover;justify-self:center;border-radius:24px!important;border:10px solid var(--tp-card)!important;
+ box-shadow:0 0 0 2px var(--tp-edge),9px 10px 0 var(--yel),0 44px 60px -34px var(--tp-shadow)!important;transform:rotate(-1.5deg)}
+.event-page img.event-image{filter:url(#tp-duo-blue)!important}
+.event-page .tp-event-art{filter:none!important;border-radius:14px!important}
+.event-page .event-hero-copy{display:grid;gap:16px;padding:0!important;min-width:0}
+.event-page .event-hero h1{margin:0;font:900 clamp(54px,7.4vw,112px)/.85 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)!important;text-wrap:balance}
+.event-page .event-description{margin:0;max-width:52ch;color:var(--tp-mute)!important;font:400 18px/1.6 var(--u)}
+.event-page .detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.event-page .detail-item{display:grid;gap:8px;padding:18px 20px!important;border:0!important;border-radius:20px!important;background:var(--tp-surf)!important;box-shadow:0 0 0 1.5px var(--tp-line)!important}
+.event-page .detail-item span{font:700 11px/1 var(--m)!important;letter-spacing:.08em;text-transform:uppercase;color:var(--tp-mute)!important}
+.event-page .detail-item strong{font:700 18px/1.25 var(--u)!important;color:var(--tp-fg)!important}
+.event-page .panel{border:0!important;border-radius:22px!important;background:var(--tp-surf)!important;box-shadow:0 0 0 1.5px var(--tp-line)!important;color:var(--tp-fg)}
+.event-page .join-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 26px!important;border:0!important;border-radius:26px!important;background:var(--tp-surf)!important;color:var(--tp-fg)!important;
+ box-shadow:0 0 0 1.5px var(--tp-line),0 30px 50px -30px var(--tp-shadow)!important}
+.event-page .join-card h2{margin:0 0 6px;font:900 clamp(34px,4vw,48px)/.9 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)!important}
+.event-page .join-card p{margin:0;color:var(--tp-mute)!important;max-width:56ch}
+@media(max-width:860px){
+ .event-page .event-hero{grid-template-columns:minmax(0,1fr)}
+ .event-page .event-image{max-width:320px}
+ .event-page .join-card{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:20;flex-direction:column;align-items:stretch;padding:16px 18px!important;backdrop-filter:blur(14px);background:color-mix(in srgb,var(--tp-surf) 92%,transparent)!important}
+ .event-page .join-card h2{font-size:30px}
+ .event-page .join-card p{font-size:13.5px}
+ .event-page .join-card .button{width:100%;justify-content:center}
+}
+
+/* ---------- mobile bottom tab bar ---------- */
+.tp-tabbar{display:none}
+@media (max-width:760px){
+ body.has-tabbar{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .tp-tabbar{position:fixed;z-index:90;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px;border-radius:26px;
+  background:color-mix(in srgb,var(--tp-surf) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:0 0 0 1.5px var(--tp-line),0 20px 40px -14px var(--tp-shadow)}
+ .tp-tabbar a{position:relative;display:grid;justify-items:center;gap:4px;padding:9px 4px 8px;border-radius:20px;color:var(--tp-mute);font:600 11px/1 var(--u);text-decoration:none;-webkit-tap-highlight-color:transparent;transition:color .25s}
+ .tp-tabbar a>*{position:relative;z-index:1}
+ .tp-tabbar a.is-on{color:var(--ink)}
+ .tp-tab-pill{position:absolute!important;inset:0;z-index:0!important;border-radius:20px;background:var(--tom);box-shadow:0 8px 18px -8px color-mix(in srgb,var(--tom) 70%,transparent)}
+ .tp-tabbar a:active{transform:scale(.96)}
+ .tp-tabbar a:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px}
+ body.has-tabbar .event-page .join-card{bottom:calc(86px + env(safe-area-inset-bottom))}
+ body.has-tabbar .cookie-banner,body.has-tabbar [class*="cookie-consent"]{margin-bottom:76px}
+}
+
+.tp-ticket h5,.tp-ticket p{margin-bottom:0}
+
+/* ---------- legibility fixes ---------- */
+html[data-theme="light"],html[data-theme="paper"]{--mute:#4C555C}
+.tt-support-faq-hint{background:var(--tp-surf)!important;color:var(--tp-fg)!important;box-shadow:0 0 0 1.5px var(--tp-line)}
+.tt-support-faq-hint a{color:var(--tp-fg)!important;text-decoration:underline;text-underline-offset:3px;font-weight:700}
+
+/* =====================================================================================
+   Audit pass 2: one block per screen, comfortable spacing, 44px targets, readable type.
+   Vertical rhythm: sections use clamp(20px, 4svh, 48px); side gutter is 20px on phones, 28px on tablets.
+   ===================================================================================== */
+:root{--tp-gutter:clamp(20px,5.2vw,32px)}
+
+/* ----- consistent side gutters ----- */
+.tt-v12-screen{padding-inline:max(var(--tp-gutter),calc((100vw - var(--maxw,1240px))/2))!important}
+.tt-night-home .tt-night-hero{padding-inline:0}
+.page{padding-inline:var(--tp-gutter)}
+@media (min-width:1280px){.page{padding-inline:0}}
+
+/* ----- hero: always one screen ----- */
+.tt-night-hero{min-height:calc(100svh - 72px)}
+@media (max-width:900px){
+ .tt-night-hero{padding-top:clamp(12px,3svh,28px)!important;padding-bottom:clamp(12px,3svh,28px)!important;gap:8px}
+ .tt-night-steps{display:none}
+ .tp-hero-art .tp-hero-phone{--k:.5}
+}
+@media (max-width:900px) and (max-height:760px){.tp-hero-art .tp-hero-phone{--k:.4}}
+@media (max-width:900px) and (min-height:900px){.tp-hero-art .tp-hero-phone{--k:.62}}
+@media (min-width:901px) and (max-height:780px){.tp-hero-art .tp-hero-phone{--k:.56}}
+
+/* ----- events block: heading on the left, deck on the right (swipe mode); stays on one screen ----- */
+.tp-deck-img{aspect-ratio:auto;height:clamp(190px,calc(100svh - 500px),430px)}
+.tp-deck-stage{width:min(100%,380px)}
+@media (min-width:1000px) and (min-height:600px){
+ .tt-night-events:has(.tp-deck){grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)!important;column-gap:clamp(32px,5vw,88px);align-items:center;align-content:center}
+ .tt-night-events:has(.tp-deck) .section-heading{align-self:center}
+ .tt-night-events:has(.tp-deck) .tt-discovery-controls{justify-content:flex-start;gap:14px 28px}
+ .tt-night-events:has(.tp-deck) .tp-deck-hint{text-align:left;justify-self:start;max-width:42ch}
+ .tt-night-events:has(.tp-deck) .tt-discovery{justify-self:center;width:100%}
+}
+@media (max-width:999px){
+ .tp-deck-img{height:clamp(190px,calc(100svh - 590px),400px)}
+ .tt-night-events .section-heading p:not(.tt-night-kicker){display:none}
+ .tp-deck{gap:12px}.tp-deck-hint{display:none}
+ .tp-deck-stage{margin-bottom:26px}
+}
+
+/* ----- how: phone size follows screen height ----- */
+.tp-step .tp-step-phone{--k:.5}
+@media (max-height:899px) and (min-width:901px){.tp-step .tp-step-phone{--k:.44}}
+@media (max-height:760px) and (min-width:901px){.tp-step .tp-step-phone{--k:.37}.tp-step-copy p{font-size:15px}}
+.tp-how .tt-v12-intro{margin-bottom:clamp(14px,3svh,36px)}
+@media (max-width:900px){
+ .tp-step .tp-step-phone{--k:.5}
+ .tp-how .tt-v12-intro p{display:none}
+ .tp-embla-step{flex:0 0 min(320px,82%)!important}
+}
+@media (max-width:900px) and (max-height:760px){.tp-step .tp-step-phone{--k:.4}}
+
+/* ----- ticket pair ----- */
+.tp-pair-item .tp-pair-phone{--k:.7}
+.tp-ticket-pair{min-height:0}
+@media (max-height:860px) and (min-width:901px){.tp-pair-item .tp-pair-phone{--k:.6}}
+@media (max-height:760px) and (min-width:901px){.tp-pair-item .tp-pair-phone{--k:.5}}
+@media (max-width:900px){
+ .tp-pair-item .tp-pair-phone{--k:.5}.tp-ticket-pair{min-height:0;margin-block:6px}
+ .tp-ticket-note{display:none}
+ .tp-ticket-sec .tt-v12-intro{margin-bottom:8px}
+}
+@media (max-width:900px) and (max-height:760px){.tp-pair-item .tp-pair-phone{--k:.4}}
+
+/* ----- levels ----- */
+.tp-level{min-height:clamp(260px,38svh,350px)}
+.tp-level-tag{font-size:12px}
+@media (max-width:900px){.tp-level{min-height:clamp(240px,34svh,300px)}.tp-levels .tt-v12-intro p{display:none}}
+
+/* ----- business ----- */
+.tp-lap-scr *{min-width:0}
+@media (max-width:900px){
+ .tt-business-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px;padding:4px var(--tp-gutter) 8px;margin-inline:calc(var(--tp-gutter)*-1);scrollbar-width:none}
+ .tt-business-tabs::-webkit-scrollbar{display:none}
+ .tt-business-tabs>button{flex:none}
+ .tt-business-hero .tt-v12-intro{margin-bottom:6px}
+ .tt-business-preview-stack{min-height:clamp(220px,62vw,300px)}
+ .tt-business-tab-panel .tp-lap-wrap{--k:.24}
+ .tt-business-tab-panel p{display:none}
+}
+@media (min-width:901px){
+ .tt-business-connect .tt-v12-screen-content{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px,5vw,88px);align-items:center}
+ .tt-business-connect .tt-v12-intro{margin-bottom:0}
+ .tt-business-connect .tt-business-apply-form{max-width:none;width:100%;margin:0}
+}
+.tt-business-header-tag{font-size:12px!important}
+
+/* ----- touch targets and readable type ----- */
+.wordmark{display:inline-flex;align-items:center;min-height:44px}
+.mode-pill-link,.topbar-actions .mode-pill{min-height:44px;display:inline-flex;align-items:center}
+.tt-cookie-settings-link{min-height:44px;padding-block:10px}
+.tt-legal-footer a,.tt-legal-footer button{min-height:44px;display:inline-flex;align-items:center}
+.tt-theme-toggle,.tt-business-menu-toggle{min-width:44px;min-height:44px}
+.tt-business-signin{font-size:13px!important}
+.tp-dots button{position:relative;width:32px;height:32px;background:none!important;border-radius:0}
+.tp-dots button::before{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:99px;background:var(--tp-line);transition:width .35s var(--ease),margin .35s var(--ease),background .25s}
+.tp-dots button.is-on{width:32px}
+.tp-dots button.is-on::before{width:26px;margin-left:-13px;background:var(--tom)}
+.tp-dots{gap:0}
+.tp-tabbar a{font-size:12px}
+.tp-level small,.tp-tier-body span{font-size:15px}
+.tp-tabbar a{min-height:56px}
+
+.tp-sides-mobile{display:none}
+@media (max-width:900px){
+ .tp-sides-row{display:none!important}
+ .tp-sides-mobile{display:block}
+ .tp-sides-mobile article{width:100%}
+}
+
+/* =====================================================================================
+   Audit pass 3: budgets. On phones a screen is 100svh minus the header (78px) minus the tab bar (76px).
+   Devices scale by screen height in tiers, so every block fits one screen without being cut.
+   ===================================================================================== */
+@media (max-width:760px){
+ :root{--tp-avail:calc(100svh - 78px - 76px - env(safe-area-inset-bottom))}
+ .tt-v12-screen,.tt-night-hero{min-height:var(--tp-avail)!important;scroll-margin-top:78px}
+}
+
+/* ---- desktop tiers (screen height) ---- */
+@media (min-width:901px){
+ .tp-step .tp-step-phone{--k:.5}
+ .tp-pair-item .tp-pair-phone{--k:.7}
+}
+@media (min-width:901px) and (max-height:999px){
+ .tp-step .tp-step-phone{--k:.42}.tp-pair-item .tp-pair-phone{--k:.62}
+ .tp-deck-img{height:clamp(180px,calc(100svh - 560px),400px)}
+}
+@media (min-width:901px) and (max-height:859px){
+ .tp-step .tp-step-phone{--k:.36}.tp-pair-item .tp-pair-phone{--k:.54}
+ .tp-how .tt-v12-intro h2,.tp-ticket-sec .tt-v12-intro h2,.tp-levels .tt-v12-intro h2{font-size:clamp(34px,6svh,56px)!important}
+ .tp-how .tt-v12-intro p{display:none}
+ .tp-step-copy h3{font-size:30px}
+ .tp-level{min-height:260px}
+}
+@media (min-width:901px) and (max-height:759px){
+ .tp-step .tp-step-phone{--k:.3}.tp-pair-item .tp-pair-phone{--k:.46}
+ .tp-deck-hint{display:none}
+ .tp-step{gap:14px}.tp-step-copy p{font-size:14px;line-height:1.4}
+ .tp-level{min-height:230px}
+ .tt-business-tab-panel .tp-lap-wrap{--k:.4}
+ .tt-business-side-devices .tp-lap-wrap{--k:.2}.tt-business-side-devices .tp-phone-wrap{--k:.4}
+}
+
+/* ---- phones: hero ---- */
+@media (max-width:900px){
+ .tt-night-hero{align-content:start}
+ .tt-night-hero .tt-night-intro{font-size:15.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:8px}
+ .tt-night-hero h1{font-size:clamp(40px,12.5vw,60px)!important}
+ .tt-night-actions{gap:8px}
+ .tt-night-actions .button{min-height:48px}
+ .tp-hero-art .tp-hero-phone{--k:.4}
+}
+@media (max-width:900px) and (min-height:900px){.tp-hero-art .tp-hero-phone{--k:.6}}
+@media (max-width:900px) and (max-height:760px){.tp-hero-art .tp-hero-phone{--k:.3}.tt-night-hero .tt-night-intro{display:none}}
+
+/* ---- phones: events deck ---- */
+@media (max-width:999px){
+ .tp-deck-img{height:clamp(150px,calc(100svh - 630px),420px)}
+ .tt-night-events .section-heading p:not(.tt-night-kicker){display:none!important}
+ .tt-night-events .section-heading h2{font-size:clamp(34px,10vw,46px)!important;margin-bottom:0}
+ .tt-night-events .section-heading{margin-bottom:6px}
+}
+
+/* ---- phones: how, ticket, levels ---- */
+@media (max-width:900px){
+ .tp-step .tp-step-phone{--k:.4}.tp-pair-item .tp-pair-phone{--k:.4}
+ .tp-step-copy h3{font-size:30px}.tp-step-copy p{font-size:15px;line-height:1.4}
+ .tp-how .tt-v12-intro h2,.tp-ticket-sec .tt-v12-intro h2,.tp-levels .tt-v12-intro h2{font-size:clamp(32px,9.4vw,44px)!important}
+ .tp-ticket-sec .tt-v12-intro p{display:none}
+ .tp-ticket-actions .button{min-height:48px}
+ .tp-level{min-height:clamp(220px,30svh,280px)}
+}
+@media (max-width:900px) and (min-height:900px){.tp-step .tp-step-phone,.tp-pair-item .tp-pair-phone{--k:.55}}
+@media (max-width:900px) and (max-height:760px){.tp-step .tp-step-phone,.tp-pair-item .tp-pair-phone{--k:.28}.tp-step-copy p{display:none}}
+
+/* ---- business on phones ---- */
+@media (max-width:900px){
+ .tt-business-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .tt-business-feature-grid li{min-height:0!important;padding:14px!important;gap:8px!important}
+ .tt-business-feature-grid strong{font-size:clamp(20px,5.6vw,26px)!important}
+ .tt-business-timeline .tt-business-triptych{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ .tt-business-timeline .tt-business-triptych article{min-height:0!important;padding:14px 16px!important;gap:6px!important}
+ .tt-business-timeline .tt-business-triptych article h3{font-size:26px!important}
+ .tt-business-timeline .tt-business-triptych article p{font-size:14.5px;margin:0}
+ .tt-business-apply-form textarea{min-height:84px}
+ .tt-business-preview-stack{min-height:clamp(190px,52vw,250px)}
+ .tt-business-hero h1{font-size:clamp(38px,11.5vw,56px)!important}
+ .tt-business-hero .tt-v12-intro p{font-size:15.5px;line-height:1.45}
+ .tt-business-actions{gap:8px}
+}
+.tp-lap-scr{pointer-events:none}
+
+/* =====================================================================================
+   Audit pass 4: fill the screen, remove dead space. Devices grow to the height that is actually available,
+   layouts use both columns, paddings are tight and consistent.
+   ===================================================================================== */
+:root{--tp-gutter:clamp(18px,4.4vw,32px)}
+.tt-v12-screen{padding-block:clamp(14px,3svh,36px)!important}
+.tt-v12-screen .tt-v12-intro{margin-bottom:clamp(12px,2.4svh,28px)}
+
+/* ---- device size tiers for single big phones (desktop): k = (height - 150) / 868 ---- */
+@media (min-width:901px){
+ .tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.88}
+ .tp-pair-item .tp-pair-phone{--k:.8}
+}
+@media (min-width:901px) and (max-height:999px){.tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.82}.tp-pair-item .tp-pair-phone{--k:.74}}
+@media (min-width:901px) and (max-height:899px){.tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.74}.tp-pair-item .tp-pair-phone{--k:.66}}
+@media (min-width:901px) and (max-height:819px){.tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.66}.tp-pair-item .tp-pair-phone{--k:.6}}
+@media (min-width:901px) and (max-height:759px){.tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.58}.tp-pair-item .tp-pair-phone{--k:.52}}
+@media (min-width:901px) and (max-height:699px){.tp-hero-art .tp-hero-phone,.tp-how-frame{--k:.5}.tp-pair-item .tp-pair-phone{--k:.46}}
+
+/* ---- how: step list on the left, one large phone on the right ---- */
+.tp-how-list,.tp-how-phone{display:none}
+@media (min-width:901px){
+ .tp-how .tt-v12-screen-content{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"intro phone" "list phone";column-gap:clamp(32px,7vw,120px);align-content:center;align-items:start}
+ .tp-how .tt-v12-intro{grid-area:intro;align-self:end;margin-bottom:clamp(14px,2.6svh,28px)}
+ .tp-how-list{grid-area:list;display:grid;gap:10px;margin:0;padding:0;list-style:none;align-self:start}
+ .tp-how-phone{grid-area:phone;display:grid;align-self:center;justify-self:center}
+ .tp-steps-mobile{display:none!important}
+ .tp-how .tt-v12-intro p{display:block!important}
+}
+.tp-how-list button{position:relative;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;width:100%;padding:clamp(12px,2.2svh,20px) 22px;text-align:left;border:0;border-radius:22px;background:transparent;color:var(--tp-fg);cursor:pointer;box-shadow:0 0 0 1.5px var(--tp-line);overflow:hidden;transition:background .3s,box-shadow .3s,transform .3s var(--ease)}
+.tp-how-list button:hover{transform:translateX(4px)}
+.tp-how-list button:focus-visible{outline:3px solid var(--tp-fg);outline-offset:3px}
+.tp-how-list button.is-on{background:var(--tp-surf);box-shadow:0 0 0 2px var(--tom),0 24px 34px -24px var(--tp-shadow)}
+.tp-how-list b{font:900 34px/1 var(--d);color:var(--tp-mute);transition:color .3s}
+.tp-how-list .is-on b{color:var(--tom)}
+.tp-how-list strong{display:block;font:900 clamp(26px,3.6svh,38px)/.95 var(--d);text-transform:uppercase}
+.tp-how-list small{display:block;margin-top:6px;font:400 15px/1.4 var(--u);color:var(--tp-mute)}
+.tp-how-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--tom);transform:scaleX(0);transform-origin:0 50%}
+.tp-how-list .is-on .tp-how-bar{animation:tp-fill 5.2s linear forwards}
+@keyframes tp-fill{to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.tp-how-list .is-on .tp-how-bar{animation:none;transform:scaleX(1)}}
+
+/* ---- events: heading + legend + controls on the left, big deck on the right ---- */
+.tp-legend{display:none;gap:10px;margin:20px 0 0;padding:0;list-style:none}
+.tp-legend li{display:flex;align-items:center;gap:12px;font:600 15px/1.2 var(--u);color:var(--tp-fg)}
+.tp-legend i{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line);color:var(--tom);font-style:normal}
+.tp-legend li:nth-child(2) i{color:var(--yel)}
+@media (min-width:1000px) and (min-height:600px){
+ .tt-night-events:has(.tp-deck){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.9fr)!important;grid-template-areas:"head deck" "ctl deck";grid-template-rows:auto auto;column-gap:clamp(32px,6vw,96px);row-gap:clamp(14px,2.6svh,28px);align-content:center;align-items:start}
+ .tt-night-events:has(.tp-deck) .section-heading{grid-area:head;align-self:end;margin:0}
+ .tt-night-events:has(.tp-deck) .tt-discovery{display:contents}
+ .tt-night-events:has(.tp-deck) .tt-discovery-controls{grid-area:ctl;align-self:start;flex-direction:column;align-items:flex-start;gap:12px}
+ .tt-night-events:has(.tp-deck) .tt-swipe-area{grid-area:deck;align-self:center;justify-self:center;width:100%}
+ .tt-night-events:has(.tp-deck) .tp-deck-hint{display:none}
+ .tt-night-events:has(.tp-deck) .tp-legend{display:grid}
+ .tt-night-events:has(.tp-deck) .tp-deck-img{height:clamp(200px,calc(100svh - 450px),520px)}
+ .tt-night-events:has(.tp-deck) .tp-deck-stage{width:min(100%,400px)}
+}
+
+/* ---- levels: cards use the full width and the height that is left ---- */
+.tp-levels-embla,.tp-levels-track{width:100%}
+@media (min-width:901px){
+ .tp-level{min-width:0;flex:1 1 0;min-height:clamp(280px,46svh,440px)}
+}
+
+/* ---- ticket section ---- */
+@media (min-width:901px){.tp-ticket-grid{align-items:center}}
+
+/* ---- one container for every home block (the sections used to be padded twice, so blocks had different widths) ---- */
+.tt-night-home-page{max-width:none!important;width:100%!important;padding-inline:0!important}
+.tt-night-home .tt-night-hero{padding-inline:max(var(--tp-gutter),calc((100vw - var(--maxw))/2))!important}
+.tt-night-home .tt-home-faq{width:min(calc(100% - 2*var(--tp-gutter)),var(--maxw));margin-inline:auto}
+
+/* ---- phones: last tightening ---- */
+@media (max-width:900px) and (min-height:780px) and (max-height:899px){.tp-hero-art .tp-hero-phone{--k:.34}}
+@media (max-width:999px){.tp-deck-img{height:clamp(150px,calc(100svh - 610px),400px)}.tt-night-events{padding-block:12px!important}
+ .tt-night-home .tt-night-events .section-heading .tt-night-kicker{display:none}
+ .tt-night-home .tt-night-events .section-heading h2{margin-bottom:0!important}
+ .tt-night-events .section-heading{margin-bottom:0!important}
+ .tt-night-events .tp-filterbar{margin-top:10px}}
+@media (max-width:999px) and (max-height:760px){.tp-deck-img{height:clamp(110px,calc(100svh - 560px),400px)}.tt-night-events .section-heading h2{font-size:clamp(28px,8.4vw,36px)!important}}
+@media (max-width:900px){.tt-business-hero{padding-bottom:6px!important}}
+
+/* ---- app pages: no dead strips between heading and content ---- */
+.page .section-heading{margin-bottom:6px}
+.page:has(.tp-rewards) .section-heading p,.page:has(.tp-tickets-empty) .section-heading p{display:none}
+.tp-tickets-empty,.tp-rewards{padding-top:0}
+.tp-pitch{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:clamp(20px,5vw,72px);margin-top:clamp(20px,4svh,40px);padding:clamp(22px,3.2vw,44px);border-radius:28px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-pitch-copy{display:grid;gap:14px;justify-items:start;max-width:46ch}
+.tp-pitch-copy h2{margin:0;font:900 clamp(36px,4.4vw,60px)/.9 var(--d);text-transform:uppercase;color:var(--tp-fg)}
+.tp-pitch-copy p{margin:0 0 6px;font:400 17px/1.5 var(--u);color:var(--tp-mute)}
+.tp-pitch .tp-pitch-laptop{--k:.46}
+@media (max-width:1100px){.tp-pitch .tp-pitch-laptop{--k:.36}}
+@media (max-width:760px){.tp-pitch{grid-template-columns:minmax(0,1fr);justify-items:start}.tp-pitch .tp-pitch-laptop{--k:.24;justify-self:center}}
+
+@media (max-width:900px){
+ .tt-business-tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);scroll-snap-type:x proximity}
+ .tt-business-tabs>button{scroll-snap-align:start}
+}
+/* ---- passport card on very narrow phones ---- */
+.tp-passcard-main>div:last-child{min-width:0}
+.tp-passcard h3{overflow-wrap:anywhere}
+@media (max-width:380px){
+ .tp-passcard{padding:16px}.tp-passcard-main{gap:12px}
+ .tp-ring-lg{width:88px;height:88px}.tp-ring-lg b{font-size:34px}
+ .tp-passcard h3{font-size:clamp(28px,9.5vw,40px)}
+ .tp-passcard p{font-size:13.5px}
+}
+
+/* =====================================================================================
+   Footer: full-bleed, same container as the page, 44px link rows, nothing touches an edge.
+   ===================================================================================== */
+.tt-support-footer.tt-legal-footer{
+ --fpad:max(var(--tp-gutter),calc((100vw - 1240px)/2));
+ display:grid!important;grid-template-columns:minmax(220px,.7fr) minmax(0,1.6fr);gap:clamp(24px,5vw,72px);align-items:start;
+ width:100%!important;max-width:none!important;margin:clamp(28px,5svh,64px) 0 0!important;
+ padding:clamp(26px,4.4svh,40px) var(--fpad) calc(clamp(26px,4.4svh,40px) + env(safe-area-inset-bottom))!important;
+ border:0!important;border-top:1px solid var(--tp-line)!important;border-radius:0!important;box-shadow:none!important;
+ background:var(--tp-bg)!important;color:var(--tp-fg)!important}
+.tt-legal-footer-brand{display:grid;gap:8px;align-content:start;min-width:0}
+.tt-support-footer .tt-legal-footer-home{display:inline-flex!important;align-items:center;gap:12px;min-height:48px;padding:0!important;background:none!important;color:var(--tp-fg)!important;border:0!important;box-shadow:none!important;font:900 28px/1 var(--d)!important;text-transform:uppercase;text-decoration:none}
+.tt-legal-footer-home img{width:44px!important;height:44px!important;border-radius:10px}
+.tt-legal-footer-brand small{color:var(--tp-mute)!important;opacity:1!important;font:500 15px/1.4 var(--u)!important}
+.tt-legal-footer-brand p{margin:4px 0 0!important;color:var(--tp-mute)!important;opacity:.85!important;font:400 13px/1.5 var(--u)!important}
+.tt-legal-footer-links{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 clamp(18px,3vw,40px)!important;justify-content:stretch!important;align-items:stretch!important}
+.tt-support-footer .tt-legal-footer-links a,.tt-legal-footer-links .tt-cookie-settings-link{display:flex!important;align-items:center;min-height:46px;padding:6px 0!important;border:0!important;border-bottom:1px solid var(--tp-line)!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+ color:var(--tp-fg)!important;font:600 15px/1.25 var(--u)!important;text-decoration:none!important;text-align:left;cursor:pointer;transition:color .2s,padding .25s var(--ease)}
+.tt-support-footer .tt-legal-footer-links a:hover,.tt-legal-footer-links .tt-cookie-settings-link:hover{color:var(--tom)!important;padding-left:6px!important;background:none!important}
+.tt-legal-footer-links .tt-cookie-settings-link{font-family:var(--u);width:100%}
+/* Telegram is a footer navigation link, not the former offset-plate CTA.
+   Do not resurrect a:last-child hover shadows or dark-on-dark text here. */
+.tt-legal-footer-links .tt-business-footer-link{color:var(--tp-fg)!important}
+@media (max-width:760px){
+ .tt-support-footer.tt-legal-footer{grid-template-columns:minmax(0,1fr);gap:18px;margin-top:20px!important}
+ .tt-legal-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tt-legal-footer-links a,.tt-legal-footer-links button{font-size:14px!important}
+}
+
+/* =====================================================================================
+   Phones on small screens: the device becomes a large, crisp app window (no bezel, no 3D, no tiny scale).
+   It shows the top part of the real screen at close to real size, so text stays sharp and readable.
+   ===================================================================================== */
+.tp-phone-tilt,.tp-lap-tilt{will-change:auto}
+.tp-pair-single{display:none}
+@media (max-width:900px){
+ .tp-phone-wrap{--k:.86;--crop:560px;perspective:none;width:calc(390px*var(--k));height:calc(var(--crop)*var(--k));overflow:hidden;border-radius:26px;background:var(--tp-bg);
+  box-shadow:0 0 0 1.5px var(--tp-line),0 30px 46px -28px var(--tp-shadow)}
+ .tp-phone-wrap:has([data-kind="event"]){--crop:620px}
+ .tp-phone-wrap:has([data-kind="reserve"]){--crop:600px}
+ .tp-phone-wrap:has([data-kind="ticket"]){--crop:600px}
+ .tp-phone-wrap:has([data-kind="qr"]){--crop:640px}
+ .tp-phone-wrap:has([data-kind="passport"]){--crop:600px}
+ .tp-phone-tilt{transform:none!important;transform-style:flat}
+ .tp-phone{left:calc(-15px*var(--k));top:calc(-12px*var(--k))}
+ .tp-bezel{background:none;padding:0;box-shadow:none;border-radius:0}
+ .tp-screen{border-radius:0;box-shadow:none}
+ .tp-pbtn,.tp-island,.tp-glare,.tp-ground{display:none}
+ .tp-scr .tp-status,.tp-scr .tp-home-bar{display:none}
+ .tp-scr-body{padding-top:14px}
+ .tp-flush .tp-scr-body{padding-top:0}
+
+ /* sizes per context (specificity matches the older tier rules, loaded later) */
+ .tp-hero-art .tp-hero-phone{--k:.86;--crop:470px}
+ .tp-step .tp-step-phone{--k:.6;--crop:460px}
+ .tp-pair-single .tp-phone-wrap{--k:.86}
+ .tp-tour .tp-tour-phone{--k:.74}
+ .tp-tour .tp-tour-back{display:none}
+ .tt-business-preview-stack .tp-phone-wrap{--k:.5;--crop:470px}
+ .tt-business-side-devices .tp-phone-wrap{--k:.58;--crop:520px}
+ .tp-ticket-pair{display:none}
+ .tp-pair-single{display:grid;justify-items:center;order:-1;margin-block:4px}
+ .tp-hero-glyph{display:none}
+}
+@media (max-width:370px){
+ .tp-phone-wrap{--k:.78}
+ .tp-hero-art .tp-hero-phone{--k:.78}.tp-step .tp-step-phone{--k:.72}.tp-pair-single .tp-phone-wrap{--k:.78}.tp-tour .tp-tour-phone{--k:.66}
+}
+@media (min-width:431px) and (max-width:900px){
+ .tp-hero-art .tp-hero-phone{--k:.9}.tp-pair-single .tp-phone-wrap{--k:.9}.tp-step .tp-step-phone{--k:.84}
+}
+@media (max-width:900px) and (max-height:760px){
+ .tp-hero-art .tp-hero-phone{--k:.62;--crop:420px}.tp-step .tp-step-phone{--k:.5;--crop:480px}.tp-pair-single .tp-phone-wrap{--k:.62;--crop:520px}.tp-tour .tp-tour-phone{--k:.5}
+}
+/* the intro paragraph on phones: the window is the explanation */
+@media (max-width:900px){.tt-night-hero .tt-night-intro{display:none}}
+
+/* ---- windows: the screen is re-flowed to the crop height, so nothing is cut mid-element ---- */
+.tt-support-footer .tt-legal-footer-links a,.tt-legal-footer-links .tt-cookie-settings-link{justify-content:flex-start!important}
+@media (max-width:900px){
+ .tp-hide-m{display:none!important}
+ .tp-scr,.tp-screen{height:var(--crop)}
+ .tp-phone-wrap:has([data-kind="discover"]){--crop:590px}
+ .tp-phone-wrap:has([data-kind="event"]){--crop:640px}
+ .tp-phone-wrap:has([data-kind="reserve"]){--crop:640px}
+ .tp-phone-wrap:has([data-kind="ticket"]){--crop:610px}
+ .tp-phone-wrap:has([data-kind="qr"]){--crop:660px}
+ .tp-phone-wrap:has([data-kind="passport"]){--crop:700px}
+ .tp-scr[data-kind="event"] .tp-hero{height:236px}
+ .tp-scr[data-kind="ticket"] .tp-ticket{height:auto;flex:1;min-height:0}
+ .tp-scr[data-kind="ticket"] .tp-ticket h5{font-size:76px}
+ .tp-scr[data-kind="qr"] .tp-ticket-back{margin-bottom:8px}
+ .tp-scr[data-kind="reserve"] .tp-steps li{padding-bottom:14px}
+ .tp-scr .tp-tabs{height:78px}
+ .tp-hero-art .tp-hero-phone{--k:.8;--crop:440px}
+ .tp-pair-single .tp-phone-wrap{--k:.74}
+ .tp-tour .tp-tour-phone{--k:.7}
+}
+@media (max-width:900px) and (max-height:760px){
+ .tp-hero-art .tp-hero-phone{--k:.6;--crop:420px}.tp-pair-single .tp-phone-wrap{--k:.58}.tp-tour .tp-tour-phone{--k:.5}
+}
+
+/* =====================================================================================
+   Events filter bar: Swipe/Feed and responsive mood chips.
+   On phones, show all mood choices in a contained grid: no clipped horizontal
+   scroller, fade mask, negative gutters or tags protruding past the viewport.
+   ===================================================================================== */
+.tp-filterbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:12px 20px;margin:18px 0 24px}
+.tp-seg{position:relative;display:inline-grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:4px;border-radius:99px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line),0 14px 24px -18px var(--tp-shadow);isolation:isolate}
+.tp-seg button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:112px;padding:0 20px;border:0;border-radius:99px;background:none;color:var(--tp-mute);font:700 15px/1 var(--u);cursor:pointer;transition:color .25s,transform .2s var(--ease);-webkit-tap-highlight-color:transparent}
+.tp-seg button[aria-pressed="true"]{color:var(--ink)}
+.tp-seg button:not([aria-pressed="true"]):hover{color:var(--tp-fg)}
+.tp-seg button:active{transform:scale(.96)}
+.tp-seg button:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px}
+.tp-seg button svg{flex:none}
+.tp-seg button>span:not(.tp-seg-pill),.tp-seg button>svg{position:relative;z-index:1}
+.tp-seg .tp-seg-pill{position:absolute;inset:0;z-index:0;border-radius:99px;background:var(--tom);box-shadow:0 8px 18px -8px var(--tom)}
+
+.tp-moods{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.tp-mood{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border:0;border-radius:99px;background:var(--tp-surf);color:var(--tp-fg);font:600 15px/1 var(--u);cursor:pointer;box-shadow:0 0 0 1.5px var(--tp-line);transition:background .25s,box-shadow .25s,transform .2s var(--ease),color .25s;-webkit-tap-highlight-color:transparent}
+.tp-mood svg{flex:none;color:var(--tp-mute);transition:color .25s,transform .35s var(--ease)}
+.tp-mood:hover{box-shadow:0 0 0 1.5px var(--tp-mute);transform:translateY(-1px)}
+.tp-mood:hover svg{color:var(--tom);transform:rotate(-8deg) scale(1.08)}
+.tp-mood:active{transform:scale(.96)}
+.tp-mood[aria-pressed="true"]{background:color-mix(in srgb,var(--tom) 16%,var(--tp-surf));box-shadow:0 0 0 2px var(--tom);color:var(--tp-fg)}
+.tp-mood[aria-pressed="true"] svg{color:var(--tom)}
+.tp-mood:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px}
+
+/* feed: a calm grid with a lift on hover */
+.tp-feed{gap:clamp(14px,2vw,24px)}
+
+@media (max-width:999px){
+ .tt-night-events .tt-discovery{width:100%;min-width:0;max-width:100%}
+ .tt-night-events .tp-filterbar{
+   display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;
+   width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+   gap:14px;margin:16px 0 24px;
+ }
+ .tt-night-events .tp-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+ .tt-night-events .tp-seg button{min-width:0;max-width:100%;padding-inline:10px}
+ .tt-night-events .tp-moods{
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;
+   width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+   gap:10px;margin:0;padding:3px;
+   overflow:visible;scroll-snap-type:none;scrollbar-width:auto;
+   -webkit-mask-image:none;mask-image:none;
+ }
+ .tt-night-events .tp-mood{
+   display:flex;align-items:center;justify-content:center;
+   width:100%;max-width:100%;min-width:0;min-height:48px;
+   padding:10px 12px;gap:8px;box-sizing:border-box;
+   flex:none;scroll-snap-align:none;
+   font-size:14px;line-height:1.2;text-align:center;white-space:normal;
+ }
+ .tt-night-events .tp-mood span{min-width:0;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+}
+@media (min-width:600px) and (max-width:999px){
+ .tt-night-events .tp-moods{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:359px){
+ .tt-night-events .tp-moods{gap:8px}
+ .tt-night-events .tp-mood{padding:9px 7px;gap:5px;font-size:13px}
+}
+@media (min-width:1000px) and (min-height:600px){
+ .tt-night-events:has(.tp-deck) .tp-filterbar{display:grid;gap:12px;margin:0;justify-items:start}
+ .tt-night-events:has(.tp-deck) .section-heading h2{font-size:clamp(44px,9svh,88px)!important;line-height:.92}
+ .tt-night-events:has(.tp-deck) .tp-legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px}
+ .tt-night-events:has(.tp-deck) .tp-legend li{font-size:14px;gap:10px}
+ .tt-night-events:has(.tp-deck) .tp-legend i{width:34px;height:34px;border-radius:10px}
+ .tt-night-events:has(.tp-deck) .tp-mood{padding:0 14px 0 10px;font-size:14.5px}
+}
+@media (prefers-reduced-motion:reduce){.tp-mood,.tp-seg button,.tp-mood svg{transition:none}}
+
+/* =====================================================================================
+   Feed mode on phones: compact rows (poster left, details right), so a screen shows 2 to 3 events
+   instead of one huge poster. Desktop keeps the poster grid.
+   ===================================================================================== */
+@media (max-width:640px){
+ .tt-night-home .tp-feed{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:6px}
+ .tt-night-home .tp-feed .event-card{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:start;gap:0 14px;padding:12px;border-radius:22px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+ .tt-night-home .tp-feed .event-card:hover{transform:none;box-shadow:0 0 0 1.5px var(--tp-line)}
+ .tt-night-home .tp-feed .tt-event-poster-wrap{margin:0;width:112px;aspect-ratio:4/5}
+ .tt-night-home .tp-feed .tt-event-poster-wrap>.event-card-poster,.tt-night-home .tp-feed .tt-event-poster-wrap>.event-card-accent,.tt-night-home .tp-feed .tt-event-poster-wrap>.tp-card-art{border-width:0;border-radius:14px;box-shadow:none;width:100%;height:100%}
+ .tt-night-home .tp-feed .tt-event-poster-wrap::after{display:none}
+ .tt-night-home .tp-feed .tt-event-date-sticker{left:6px;bottom:6px;padding:4px 7px;min-width:0;border-radius:8px;transform:none;gap:0}
+ .tt-night-home .tp-feed .tt-event-date-sticker strong{font-size:22px}
+ .tt-night-home .tp-feed .tt-event-date-sticker span{font-size:9px}
+ .tt-night-home .tp-feed .event-card-body{padding:0;min-width:0;align-self:stretch}
+ .tt-night-home .tp-feed .event-card-meta{gap:6px;font-size:11px}
+ .tt-night-home .tp-feed .event-card-meta span:first-child{display:none}
+ .tt-night-home .tp-feed .event-card h2{font-size:26px;margin:8px 0 4px;line-height:.95}
+ .tt-night-home .tp-feed .event-card-location{margin:0;font-size:13.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .tt-night-home .tp-feed .event-card-languages,.tt-night-home .tp-feed .tt-event-organizer-link{display:none}
+ .tt-night-home .tp-feed .event-card-footer{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;margin-top:auto}
+ .tt-night-home .tp-feed .event-card-footer .status{font-size:12px;padding:4px 8px}
+ .tt-night-home .tp-feed .event-card-footer .button{flex:none;min-height:44px;padding:0 16px;font-size:14px}
+}
+/* a soft lift on desktop cards */
+@media (min-width:641px) and (hover:hover){
+ .tt-night-home .tp-feed .event-card{transition:transform .4s var(--ease)}
+ .tt-night-home .tp-feed .event-card:hover{transform:translateY(-6px)}
+}
+
+/* ---- hero on phones: both actions in one row, so the phone window can show the poster ---- */
+@media (max-width:900px){
+ .tt-night-hero .tt-night-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .tt-night-hero .tt-night-actions .button{flex:1 1 auto;justify-content:center;min-width:0;padding-inline:16px;font-size:15px}
+ .tt-night-hero .tt-night-actions .button-primary{flex:1.25 1 auto}
+ .tp-hero-art .tp-hero-phone{--k:.8;--crop:520px}
+ .tt-night-hero .tt-night-kicker{display:none}
+ .tp-phone-wrap:has([data-kind="discover"]) .tp-tabs{display:none}
+ .tp-phone-wrap:has([data-kind="discover"]) .tp-chips,.tp-phone-wrap:has([data-kind="discover"]) .tp-sc-head small{display:none}
+}
+@media (max-width:400px){.tt-night-hero .tt-night-actions .button{padding-inline:12px;font-size:14px;gap:8px}.tt-night-hero .tt-night-actions .button svg,.tt-night-hero .tt-night-actions .button .arrow{width:30px;height:30px}}
+@media (max-width:370px){.tp-hero-art .tp-hero-phone{--k:.74;--crop:500px}}
+@media (max-width:900px) and (max-height:760px){.tp-hero-art .tp-hero-phone{--k:.62;--crop:420px}}
+
+/* =====================================================================================
+   Small delights. All of them step aside for reduced motion and for touch screens where they need a pointer.
+   ===================================================================================== */
+/* page progress: a thin line at the very top, driven by scroll, no JS */
+@supports (animation-timeline:scroll()){
+ body::before{content:"";position:fixed;z-index:95;left:0;top:0;width:100%;height:3px;pointer-events:none;background:var(--tom);transform-origin:0 50%;transform:scaleX(0);animation:tp-progress linear both;animation-timeline:scroll(root block)}
+ @keyframes tp-progress{to{transform:scaleX(1)}}
+}
+/* theme switch: the new theme grows out of the toggle as a circle */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:2}
+/* heart burst on "want" */
+.tp-round.is-want{position:relative}
+.tp-burst{position:absolute;inset:0;pointer-events:none}
+.tp-burst i{position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:var(--tom);transform:rotate(var(--a)) translateY(-26px);animation:tp-burst .72s var(--ease) forwards}
+.tp-burst i:nth-child(even){background:var(--yel);width:7px;height:7px;margin:-3.5px}
+@keyframes tp-burst{to{transform:rotate(var(--a)) translateY(-66px) scale(.15);opacity:0}}
+/* soft light that follows the cursor (set by Delights.tsx) */
+.tp-level::after,.tp-feed .event-card::after,.tp-how-list button::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.2),transparent 62%)}
+.tp-feed .event-card{position:relative}
+@media (hover:hover){.tp-level:hover::after,.tp-feed .event-card:hover::after,.tp-how-list button:hover::after{opacity:1}}
+html[data-theme="light"] .tp-feed .event-card::after,html[data-theme="light"] .tp-how-list button::after{background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(2,151,222,.12),transparent 62%)}
+/* posters: a quiet shimmer shows while the photo loads */
+.tt-night-home .tt-event-poster-wrap,.tp-deck-img,.tp-print-img{background:linear-gradient(100deg,var(--tp-surf) 30%,var(--tp-surf2) 50%,var(--tp-surf) 70%) 0 0/220% 100%;animation:tp-shimmer 1.6s linear 2}
+@keyframes tp-shimmer{to{background-position:-220% 0}}
+@media (prefers-reduced-motion:reduce){
+ body::before{animation:none;transform:scaleX(0)}
+ .tp-burst{display:none}
+ .tt-night-home .tt-event-poster-wrap,.tp-deck-img,.tp-print-img{animation:none}
+}
+
+/* ---- audit pass 5: tap targets and mobile block heights ---- */
+.tp-dots button{width:44px;height:44px}
+.tp-dots button.is-on{width:44px}
+.back-link{display:inline-flex;align-items:center;min-height:44px}
+.tt-business-header-actions .tt-theme-toggle{width:44px;height:44px;min-width:44px}
+@media (max-width:900px){
+ .tt-organizer-link,.tt-event-organizer-link{display:inline-flex;align-items:center;min-height:44px}
+}
+
+.tp-scr picture{display:contents}
+
+/* =====================================================================================
+   v6 system layer. Written after checking real phones (iPhone Safari, Android Chrome).
+   One section rhythm, one button, one control size, no glows, no forced full-screen sections.
+   Loaded last on purpose: it settles the older layers instead of adding another variant.
+   ===================================================================================== */
+:root{--sec-y:clamp(44px,6.4vw,96px);--head-gap:clamp(18px,2.4vw,32px);--btn-h:48px;--ctl-h:44px}
+
+/* ---- sections take the height of their content; spacing comes from one rhythm ---- */
+html body :is(.tt-night-home,.tt-business-main) .tt-v12-screen,
+html body .tt-night-home .tt-night-events{min-height:0!important;padding-block:var(--sec-y)!important}
+html body .tt-v12-screen .tt-v12-intro{margin:0 0 var(--head-gap)!important}
+html body .tt-v12-screen .tt-v12-intro p{margin:12px 0 0!important;max-width:58ch}
+html body .tt-v12-screen .tt-v12-intro h2{margin:0!important}
+@media (max-width:900px){
+ html body .tt-night-home .tt-night-hero{min-height:0!important;padding-top:28px!important;padding-bottom:40px!important}
+ html body .tt-business-main .tt-business-hero{min-height:0!important}
+}
+
+/* ---- no section-number labels, no kickers ---- */
+html body .tt-night-kicker{display:none!important}
+
+/* ---- no decorative glows ---- */
+.tp-ground,.tp-ticket-sec::before,.tp-levels::before{display:none!important}
+.tp-seg .tp-seg-pill,.tp-tab-pill{box-shadow:none!important}
+
+/* ---- one button. Same height everywhere, pill shape, 2px border on both kinds so they line up, no offset plates,
+        no movement on hover; a small press on tap ---- */
+html body .button{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;min-height:var(--btn-h)!important;padding:0 22px!important;
+ border-radius:999px!important;border:2px solid transparent!important;box-shadow:none!important;transform:none!important;filter:none!important;
+ font:700 15px/1.15 var(--u)!important;letter-spacing:0!important;text-transform:none!important;text-decoration:none!important;white-space:nowrap;
+ transition:background-color .2s,border-color .2s,color .2s,transform .15s}
+html body .button-primary,html body .button-sun{background:var(--tom)!important;color:var(--ink)!important}
+html body .button-primary:hover:not(:disabled){background:color-mix(in srgb,var(--tom) 86%,var(--paper))!important}
+html body :is(.button-secondary,.button-outline){background:transparent!important;color:var(--tp-fg)!important;border-color:var(--tp-line)!important}
+html body :is(.button-secondary,.button-outline):hover:not(:disabled){border-color:var(--tp-fg)!important}
+html body .button:active:not(:disabled){transform:scale(.97)!important}
+html body .button:disabled{opacity:.55}
+html body .tt-home-faq .button-secondary{border-color:color-mix(in srgb,var(--paper) 40%,transparent)!important;color:var(--paper)!important}
+/* Telegram stays a plain footer link, including :hover/:focus-visible.
+   It must never inherit the legacy raised button's white offset-plate shadow. */
+.tt-support-footer .tt-legal-footer-links a:last-child{
+ grid-column:auto!important;justify-self:stretch!important;margin-top:0!important;min-height:46px!important;padding:6px 0!important;
+ border-radius:0!important;border:0!important;border-bottom:1px solid var(--tp-line)!important;
+ background:transparent!important;color:var(--tp-fg)!important;
+ font-weight:600!important;box-shadow:none!important;transform:none!important;
+}
+.tt-support-footer .tt-legal-footer-links a,.tt-legal-footer-links .tt-cookie-settings-link{transition:color .2s!important}
+.tt-support-footer .tt-legal-footer-links a:hover,.tt-legal-footer-links .tt-cookie-settings-link:hover{padding-left:0!important;color:var(--tom)!important}
+html body .tt-support-footer.tt-legal-footer .tt-legal-footer-links a:last-child:is(:hover,:focus-visible){
+ padding:6px 0!important;background:transparent!important;color:var(--tp-fg)!important;
+ border-bottom-color:var(--tp-line)!important;box-shadow:none!important;transform:none!important;
+ text-decoration:underline!important;text-underline-offset:4px;
+}
+html body .tt-support-footer.tt-legal-footer .tt-legal-footer-links a:last-child:focus-visible{
+ outline:2px solid var(--tp-fg)!important;outline-offset:4px;
+}
+
+/* ---- header controls: all 44px, one outline style ---- */
+@media (max-width:900px){html body .button.tp-hide-m{display:none!important}}
+html[data-theme] body :is(.topbar-actions,.tt-business-header-actions){display:flex;align-items:center;gap:8px}
+html[data-theme] body .tt-theme-toggle{display:inline-grid!important;place-items:center}
+html[data-theme] body :is(.tt-theme-toggle,.topbar-menu-toggle,.tt-business-menu-toggle){align-items:center;justify-content:center;place-items:center;width:var(--ctl-h)!important;height:var(--ctl-h)!important;min-width:var(--ctl-h)!important;
+ min-height:var(--ctl-h)!important;padding:0!important;border-radius:999px!important;border:1.5px solid var(--tp-line)!important;background:transparent!important;color:var(--tp-fg)!important;box-shadow:none!important;transform:none!important}
+html[data-theme] body .language-flag-trigger{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;height:var(--ctl-h)!important;min-height:var(--ctl-h)!important;width:auto!important;min-width:var(--ctl-h)!important;
+ padding:0 10px 0 12px!important;border-radius:999px!important;border:1.5px solid var(--tp-line)!important;background:transparent!important;color:var(--tp-fg)!important;box-shadow:none!important;font:600 14px/1 var(--u)!important}
+html[data-theme] body :is(.topbar .mode-pill-link,.tt-business-signin){display:inline-flex!important;align-items:center;justify-content:center;height:var(--ctl-h)!important;min-height:var(--ctl-h)!important;max-width:none!important;
+ padding:0 16px!important;border-radius:999px!important;border:1.5px solid var(--tp-line)!important;background:transparent!important;color:var(--tp-fg)!important;box-shadow:none!important;transform:none!important;
+ font:600 14px/1 var(--u)!important;letter-spacing:0!important;text-transform:none!important;white-space:nowrap}
+html[data-theme] body :is(.tt-theme-toggle,.topbar-menu-toggle,.tt-business-menu-toggle,.language-flag-trigger,.topbar .mode-pill-link,.tt-business-signin):hover{border-color:var(--tp-fg)!important}
+html[data-theme] body :is(.tt-theme-toggle,.topbar-menu-toggle,.tt-business-menu-toggle,.language-flag-trigger,.topbar .mode-pill-link,.tt-business-signin):active{transform:scale(.95)!important}
+html[data-theme] body .tt-theme-toggle svg{width:20px!important;height:20px!important}
+.topbar-menu-toggle .topbar-menu-label{display:none!important}
+/* burger: the same three bars in both headers, turning into a cross when open */
+.tp-burger{position:relative;display:block;width:18px;height:14px}
+.tp-burger i{position:absolute;left:0;right:0;height:2px;border-radius:2px;background:currentColor;transition:transform .25s var(--ease),opacity .2s}
+.tp-burger i:nth-child(1){top:0}.tp-burger i:nth-child(2){top:6px}.tp-burger i:nth-child(3){top:12px}
+[aria-expanded="true"] .tp-burger i:nth-child(1){transform:translateY(6px) rotate(45deg)}
+[aria-expanded="true"] .tp-burger i:nth-child(2){opacity:0}
+[aria-expanded="true"] .tp-burger i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
+
+/* ---- icons: one stroke weight, one size per context, centred ---- */
+:is(.tp-mood,.tp-seg button,.tp-tabbar a) svg{stroke-width:2;display:block;flex:none}
+:is(.tp-mood,.tp-seg button) svg{width:18px;height:18px}
+
+/* ---- how it works. Desktop: steps left, phone right. Phones: the three steps only, all text visible ---- */
+.tp-how-list b{font-variant-numeric:tabular-nums}
+.tp-how-list.is-auto .is-on .tp-how-bar{animation:tp-fill 5.2s linear forwards}
+.tp-how-list:not(.is-auto) .tp-how-bar{display:none}
+@media (max-width:900px){
+ .tp-how-phone{display:none!important}
+ .tp-how-list{display:grid!important;gap:10px;margin:0;padding:0;list-style:none}
+ .tp-how-list button{grid-template-columns:36px minmax(0,1fr)!important;gap:14px!important;padding:16px!important;border-radius:20px!important;align-items:start!important;
+  background:var(--tp-surf)!important;box-shadow:0 0 0 1.5px var(--tp-line)!important;cursor:default}
+ .tp-how-list button:hover{transform:none!important}
+ .tp-how-list b{display:grid;place-items:center;width:36px;height:36px;border-radius:999px;background:var(--tom);color:var(--ink)!important;font:800 17px/1 var(--u)!important}
+ .tp-how-list strong{font-size:24px!important;line-height:1!important}
+ .tp-how-list small{display:block!important;margin-top:6px!important;font-size:15px!important}
+}
+
+/* ---- ticket: the copy comes first, then the screen ---- */
+@media (max-width:900px){
+ .tp-ticket-grid{display:grid!important;gap:20px!important}
+ .tp-pair-single{order:0!important;margin:0!important}
+ .tp-pair-single .tp-phone-wrap{--k:.78;--crop:560px}
+ .tp-ticket-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .tp-ticket-actions .button{flex:1 1 auto}
+}
+@media (max-width:370px){.tp-pair-single .tp-phone-wrap{--k:.72}}
+
+/* ---- levels: a plain grid, four cards on desktop, two by two on phones ---- */
+.tp-levels-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 28px;padding:0;list-style:none}
+html body .tp-level{min-width:0!important;min-height:0!important;display:flex!important;flex-direction:column;align-items:flex-start;gap:10px;padding:22px!important;border-radius:22px;box-shadow:none!important}
+html body .tp-level strong{font-size:clamp(30px,2.6vw,40px)!important;line-height:.95!important}
+html body .tp-level small{font-size:15px;line-height:1.35;max-width:none}
+html body .tp-level em{margin-top:auto!important}
+@media (max-width:900px){
+ .tp-levels-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:22px}
+ html body .tp-level{padding:16px!important;gap:8px;border-radius:18px}
+ html body .tp-level strong{font-size:26px!important}
+ html body .tp-level small{font-size:14px}
+}
+
+/* ---- home FAQ card ---- */
+html body .tt-night-home .tt-home-faq{margin:0 auto!important}
+@media (max-width:760px){html body .tt-night-home .tt-home-faq{padding:20px!important;gap:14px}}
+
+/* ---- business page ---- */
+.tt-business-feature-grid li>span{display:none!important}
+html body .tt-business-feature-grid li{min-height:0!important}
+html body .tt-business-timeline .tt-business-triptych article{min-height:0!important}
+html body .tt-business-faq-list details{min-height:0!important}
+html body .tt-business-faq-list summary{min-height:56px;display:flex;align-items:center;padding:14px 18px!important}
+html body .tt-business-tab-panel{gap:20px!important;align-items:center}
+@media (max-width:900px){
+ html body .tt-business-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;overflow:visible!important;margin:0 0 18px!important;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important}
+ html body .tt-business-tabs button{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;min-width:0!important;width:auto!important;min-height:72px!important;
+  padding:12px!important;border-radius:16px!important;white-space:normal!important;text-align:left;font:600 13.5px/1.2 var(--u)!important}
+ html body .tt-business-tabs button span{display:grid;place-items:center;width:24px;height:24px;border-radius:999px;font:800 12px/1 var(--u)}
+ html body .tt-business-tab-panel{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+ html body .tt-business-tab-panel h3{margin:0 0 8px!important}
+ html body .tt-business-tab-panel p{margin:0 0 14px!important}
+}
+/* carousels on phones show one whole slide at a time, nothing half-cut at the edge */
+@media (max-width:900px){
+ .tp-sides-mobile .tp-embla{overflow:hidden;margin:0!important;padding:0!important}
+ .tp-sides-mobile .tp-embla-slide{flex:0 0 100%!important;min-width:0;padding:0 2px}
+}
+.tt-business-side-devices article>span{display:none!important}
+
+/* ---- v6b: settle the remaining conflicts found on real phones ---- */
+/* the light theme painted the menu button black */
+html[data-theme] body .topbar .topbar-menu-toggle:not([data-x]){background:var(--tp-bg)!important;color:var(--tp-fg)!important;border-color:var(--tp-line)!important}
+/* open menu: the button fills with the accent */
+html[data-theme] body .topbar .topbar-menu-toggle[aria-expanded="true"]:not([data-x]){background:var(--tom)!important;color:var(--ink)!important;border-color:var(--tom)!important}
+html[data-theme] body .topbar .topbar-menu-toggle:not([data-x]) .topbar-menu-icon>span{background:currentColor!important}
+
+/* stickers and posters sit straight; only the swipe stamps tilt while a card is dragged */
+html body :is(.tp-stamp,.tt-example-stamp,.tt-v12-sample-sticker,.tt-event-date-sticker,.tt-swipe-date,.tp-stamps .is-on,.tp-stamps-lg .is-sample,.tp-deck-empty-art){transform:none!important}
+html body .event-page .event-image{transform:none!important}
+.tp-mood:hover svg{transform:none!important}
+html body .tp-stamp{top:-11px!important;left:16px!important;padding:6px 10px!important;border-radius:999px!important;font:700 11px/1 var(--u)!important;letter-spacing:.02em!important;box-shadow:none!important;border:0!important}
+html body .tt-example-stamp{top:14px!important;right:14px!important;padding:6px 10px!important;border-radius:999px!important;border:0!important;font:700 11px/1 var(--u)!important;box-shadow:none!important}
+
+/* loyalty stamp grid: the number is enough */
+.tp-stamps-lg span:not(.is-sample) small{display:none!important}
+
+/* organizers page heading matches the rest of the site */
+html body .tt-organizer-directory>h1{font:900 clamp(40px,6vw,72px)/.92 var(--d)!important;text-transform:uppercase;letter-spacing:0;margin:0 0 10px!important}
+
+/* tickets: one whole sample ticket at a time on phones */
+@media (max-width:900px){
+ .tp-wallet-mobile .tp-embla{overflow:hidden;margin:0!important}
+ .tp-wallet-mobile .tp-embla-slide{flex:0 0 100%!important}
+}
+
+/* event page on phones: facts as one compact list, booking card in the flow */
+@media (max-width:760px){
+ html body .event-page .detail-grid{grid-template-columns:minmax(0,1fr)!important;gap:0!important;padding:4px 16px!important;border-radius:20px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+ html body .event-page .detail-item{display:flex!important;align-items:baseline;justify-content:space-between;gap:16px;padding:13px 0!important;border-radius:0!important;background:none!important;box-shadow:none!important;border-bottom:1px solid var(--tp-line)!important}
+ html body .event-page .detail-item:last-child{border-bottom:0!important}
+ html body .event-page .detail-item span{flex:none}
+ html body .event-page .detail-item strong{font-size:15.5px!important;text-align:right}
+ html body .event-page .join-card{position:static!important;backdrop-filter:none!important}
+}
+
+/* business hero on phones: the devices sit under the buttons, never on top of them */
+@media (max-width:900px){
+ html body .tt-business-preview-stack{min-height:0!important;height:clamp(250px,64vw,330px);margin-top:28px!important}
+ html body .tt-business-preview-stack .tp-phone-wrap{--k:.44!important;--crop:560px}
+ html body .tt-business-preview-stack .tp-lap-wrap{--k:.26!important}
+ html body .tt-business-tab-panel>div:first-child{position:relative;z-index:2}
+ html body .tt-business-tab-panel p{display:block!important}
+ html body .tt-business-tab-panel .tp-lap-wrap{margin-top:8px!important}
+}
+
+/* timeline cards: number, title and text sit together */
+html body .tt-business-timeline .tt-business-triptych article{gap:8px!important;min-height:0!important}
+html body .tt-business-timeline .tt-business-triptych article h3{margin:4px 0 0!important}
+html body .tt-business-timeline .tt-business-triptych article p{margin:0!important}
+/* hero: no decorative stickers, the headline keeps its two lines on desktop */
+.tp-hero-glyph{display:none!important}
+@media (min-width:901px){html body .tt-night-hero h1{font-size:clamp(56px,6.2vw,104px)!important;line-height:.9!important}}
+
+/* business page in the dark theme: no paper-coloured sections in the middle of a dark page */
+html[data-theme="dark"] body .tt-business-main :is(.tt-business-how,.tt-business-features,.tt-business-faq){background:var(--tp-bg)!important;color:var(--tp-fg)!important}
+html[data-theme="dark"] body .tt-business-main :is(.tt-business-how,.tt-business-features,.tt-business-faq) :is(h2,h3,summary,strong){color:var(--tp-fg)!important}
+html[data-theme="dark"] body .tt-business-main :is(.tt-business-how,.tt-business-features,.tt-business-faq) p{color:var(--tp-mute)!important}
+html[data-theme="dark"] body .tt-business-main :is(.tt-business-feature-grid li,.tt-business-faq-list details,.tt-business-triptych article,.tt-business-tabs button:not([aria-selected="true"])){background:var(--tp-surf)!important;border-color:var(--tp-line)!important;color:var(--tp-fg)!important;box-shadow:none!important}
+html[data-theme="dark"] body .tt-business-main .tt-business-tabs button[aria-selected="true"]{background:var(--tom)!important;border-color:var(--tom)!important;color:var(--ink)!important}
+html[data-theme="dark"] body .tt-business-main .tt-business-tabs button:not([aria-selected="true"]) span{color:var(--tp-fg)!important}
+
+/* no coloured glow under the heart button */
+html body .tp-round.is-want{box-shadow:none!important}
+
+/* =====================================================================================
+   v7: photography and texture. The page is built from the brand's riso night-out photos instead of flat colour.
+   ===================================================================================== */
+
+/* An old rule removed every transform on the home page for people with Reduce Motion switched on (common on iPhones).
+   It also removed the scale that fits the drawn phone into its frame, so the screen showed at full size and got cut. */
+@media (prefers-reduced-motion:reduce){
+ html body .tt-night-home :is(.tp-phone,.tp-laptop){transform:scale(var(--k))!important}
+}
+
+
+/* ---- hero: a real photo, with the app in front of it on desktop ---- */
+.tp-hero-photo{position:relative;display:block;overflow:hidden;border-radius:28px;background:var(--tp-surf);box-shadow:12px 14px 0 var(--yel)}
+.tp-hero-photo img{display:block;width:100%;height:100%;object-fit:cover}
+@media (min-width:901px){
+ html body .tp-hero-art{display:grid!important;grid-template-areas:"s";align-items:center;justify-items:end;padding:24px 14px 24px 0!important}
+ html body .tp-hero-art>*{grid-area:s}
+ .tp-hero-photo{width:min(82%,420px);aspect-ratio:4/5}
+ html body .tp-hero-art .tp-hero-phone{--k:.5;justify-self:start;align-self:end;z-index:2;margin:0 0 -18px -24px}
+}
+@media (min-width:901px) and (max-height:819px){html body .tp-hero-art .tp-hero-phone{--k:.44}.tp-hero-photo{width:min(78%,360px)}}
+@media (min-width:901px) and (max-height:699px){html body .tp-hero-art .tp-hero-phone{--k:.4}.tp-hero-photo{width:min(72%,300px)}}
+@media (max-width:900px){
+ html body .tp-hero-art{display:block!important;padding:0!important;margin-top:8px}
+ html body .tp-hero-art .tp-phone-wrap{display:none!important}
+ .tp-hero-photo{width:calc(100% - 10px);aspect-ratio:4/3;border-radius:24px;box-shadow:8px 10px 0 var(--yel)}
+}
+
+
+
+/* ---- empty events: three real photos, straight ---- */
+html body .tp-ee-p{overflow:hidden;transform:none!important}
+.tp-ee-p img{display:block;width:100%;height:100%;object-fit:cover}
+html body .tp-ee-p1{left:0;top:16%}
+html body .tp-ee-p3{right:0;left:auto;top:16%}
+
+
+/* the welcome tour sits above the cookie banner while it is open; the banner is there when the tour closes */
+html body .tp-tour{z-index:1300}
+
+/* =====================================================================================
+   v8: tighter rhythm, a photo backdrop on the home page, original poster colours, page FAQs.
+   ===================================================================================== */
+:root{--sec-y:clamp(32px,4.2vw,64px);--head-gap:clamp(16px,2vw,28px)}
+
+/* ---- home: soft club light behind the page (a blurred crowd photo, no halftone), painted on the page shell so its colour stays solid ---- */
+html body .app-shell.tt-night-home{background:
+ linear-gradient(180deg,color-mix(in srgb,var(--tp-bg) 38%,transparent) 0,color-mix(in srgb,var(--tp-bg) 70%,transparent) 50vh,color-mix(in srgb,var(--tp-bg) 86%,transparent) 100vh) fixed,
+ url("/brand/bg-night.webp") center 12%/cover no-repeat fixed,var(--tp-bg)!important}
+html[data-theme="light"] body .app-shell.tt-night-home{background:
+ linear-gradient(180deg,color-mix(in srgb,var(--tp-bg) 72%,transparent) 0,color-mix(in srgb,var(--tp-bg) 86%,transparent) 50vh,color-mix(in srgb,var(--tp-bg) 94%,transparent) 100vh) fixed,
+ url("/brand/bg-night.webp") center 12%/cover no-repeat fixed,var(--tp-bg)!important}
+html body .tt-night-home :is(.tt-night-home-page,.tt-night-hero,.tt-night-events,.tt-v12-screen,.tp-how,.tp-ticket-sec,.tp-levels){background:transparent!important}
+
+/* ---- rhythm: the hero takes its content height, sections sit closer ---- */
+html body .tt-night-home .tt-night-hero{min-height:0!important;padding-top:clamp(28px,4.4vw,64px)!important;padding-bottom:clamp(32px,4.4vw,64px)!important}
+html body .tt-night-home .tt-night-events{border-top:0!important}
+
+/* ---- posters keep the colours the organizer uploaded ---- */
+html body :is(.event-card-poster,.tp-deck-img img,.event-page img.event-image,.tt-swipe-print>img,.tt-night-poster>img){filter:none!important}
+html body .tt-night-home .tt-event-poster-wrap::after{display:none!important}
+
+/* ---- event page: room between the poster and the facts, readable labels ---- */
+html body .event-page .event-hero{margin-bottom:clamp(28px,3.4vw,48px)!important}
+html body .event-page .detail-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))!important;gap:12px!important;margin:0 0 clamp(24px,3vw,40px)!important}
+html body .event-page .detail-item{min-height:0!important;padding:16px 18px!important;gap:6px!important}
+html body .event-page .detail-item span{font:600 13px/1.25 var(--u)!important;letter-spacing:0!important;text-transform:none!important;color:var(--tp-mute)!important}
+html body .event-page .detail-item strong{font:700 17px/1.3 var(--u)!important;overflow-wrap:anywhere;white-space:normal!important;overflow:visible!important}
+
+/* ---- organizer profile follows the theme ---- */
+html body .tt-organizer-public{color:var(--tp-fg)!important}
+html body .tt-organizer-hero{background:var(--tp-surf)!important;color:var(--tp-fg)!important;border:0!important;box-shadow:0 0 0 1.5px var(--tp-line)!important}
+/* Organizer headings follow the active theme, but event cards have their
+   own paper surface. Never recolor *all* h2/p descendants of the profile. */
+html body .tt-organizer-public .tt-organizer-hero :is(h1,h2,p),
+html body .tt-organizer-public .tt-organizer-section > h2{color:var(--tp-fg)!important}
+html body .tt-organizer-description p{color:var(--tp-mute)!important}
+html body .tt-organizer-stats>div{background:var(--tp-surf2)!important;border:0!important;box-shadow:0 0 0 1.5px var(--tp-line)!important;color:var(--tp-fg)!important}
+
+/* ---- short FAQ at the end of a page ---- */
+.tp-faq{display:grid;gap:18px;padding:var(--sec-y) 0 0;justify-items:start}
+html body .tt-night-home .tp-faq{padding-inline:max(var(--tp-gutter),calc((100vw - var(--maxw,1240px))/2))}
+.tp-faq h2{margin:0!important;font:900 clamp(32px,4vw,52px)/.95 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)!important}
+.tp-faq-list{display:grid;gap:10px;width:100%;max-width:860px}
+.tp-faq details{border-radius:18px;background:var(--tp-surf);box-shadow:0 0 0 1.5px var(--tp-line)}
+.tp-faq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding:14px 18px;cursor:pointer;font:600 16px/1.35 var(--u);color:var(--tp-fg)}
+.tp-faq summary::-webkit-details-marker{display:none}
+.tp-faq summary::after{content:"+";flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:999px;background:var(--tp-surf2);font:500 20px/1 var(--u);color:var(--tp-fg)}
+.tp-faq details[open] summary::after{content:"\2212"}
+.tp-faq summary:focus-visible{outline:3px solid var(--tp-fg);outline-offset:2px;border-radius:18px}
+.tp-faq details p{margin:0!important;padding:0 18px 16px;max-width:70ch;color:var(--tp-mute)!important;font:400 15px/1.55 var(--u)}
+
+/* ---- admin: upload guidance under the file field ---- */
+.tp-field-hint{display:block;margin-top:6px;font:400 13px/1.45 var(--u);color:var(--tp-mute,var(--mute));max-width:62ch}
+
+/* the footer sits above the home backdrop */
+html body > footer.tt-legal-footer{position:relative;z-index:1}
+
+/* event facts: three across on wide screens */
+@media (min-width:1000px){html body .event-page .detail-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+/* organizer profile without a cover photo: no empty banner */
+html body .tt-organizer-cover:not(:has(img)){height:88px!important}
+
+/* ---- cookie banner: a compact floating bar. Accept all, or keep only the essential cookies (those are always on) ---- */
+html body .tt-consent-banner{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;width:auto!important;max-width:760px;margin-inline:auto;
+ border:0!important;border-radius:22px!important;background:var(--tp-surf)!important;color:var(--tp-fg)!important;max-height:min(80dvh,640px)!important;
+ box-shadow:0 0 0 1.5px var(--tp-line),0 24px 50px -18px rgba(2,7,10,.6)!important}
+html body .tt-consent-inner{width:auto!important;max-width:none!important;margin:0!important;padding:18px 20px!important;display:grid;gap:10px}
+html body .tt-consent-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html body .tt-consent-heading h2{margin:0!important;font:900 24px/1 var(--d)!important;text-transform:uppercase;color:var(--tp-fg)!important}
+html body :is(.tt-consent-description,.tt-consent-hint,.tt-consent-no-trackers){margin:0!important;font:400 14px/1.45 var(--u)!important;color:var(--tp-mute)!important}
+html body .tt-consent-hint a{color:var(--tp-fg)!important;text-underline-offset:3px}
+html body .tt-consent-category{color:var(--tp-fg)!important;border-color:var(--tp-line)!important;background:var(--tp-surf2)!important}
+html body .tt-consent-category p{color:var(--tp-mute)!important}
+html body .tt-consent-actions{display:flex!important;flex-wrap:wrap;gap:8px!important;align-items:center}
+html body .tt-consent-actions .tt-consent-decision{flex:1 1 170px;min-height:48px;padding:0 20px!important;border-radius:999px!important;border:2px solid var(--tp-line)!important;
+ background:var(--tp-surf2)!important;color:var(--tp-fg)!important;font:700 15px/1 var(--u)!important;box-shadow:none!important;transform:none!important;cursor:pointer}
+html body .tt-consent-actions .tt-consent-decision.is-accept{background:var(--tom)!important;border-color:var(--tom)!important;color:var(--ink)!important}
+html body .tt-consent-actions .tt-consent-decision:active{transform:scale(.97)!important}
+html body .tt-consent-actions .tt-consent-secondary{flex:0 0 auto;grid-column:auto!important;min-height:44px;padding:0 6px!important;border:0!important;background:none!important;box-shadow:none!important;
+ color:var(--tp-fg)!important;font:600 14px/1 var(--u)!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (max-width:640px){
+ html body .tt-consent-inner{padding:16px!important;gap:8px}
+ html body .tt-consent-heading h2{font-size:21px!important}
+ html body :is(.tt-consent-description,.tt-consent-hint){font-size:13.5px!important}
+ html body .tt-consent-actions .tt-consent-decision{flex:1 1 0;min-width:0;padding:0 10px!important;font-size:14px!important}
+ html body .tt-consent-actions .tt-consent-secondary{flex:1 1 100%;justify-content:center}
+}
+/* the category switches already show their state; the extra tick glyph goes */
+html body :is(.tt-consent-status,.tt-consent-toggle)>span{display:none!important}
+
+
+/* 2026-11-03 mobile/admin regressions.
+   This is the LAST stylesheet imported by app/layout.tsx: keep overrides scoped
+   rather than changing global button/card styles across the site. */
+
+/* Organizers need their heading and navigation to have independent rows when
+   eight admin actions cannot fit next to the heading at laptop/tablet widths. */
+.app-shell:has(.admin-heading) .admin-heading{min-width:0;max-width:100%}
+.app-shell:has(.admin-heading) .admin-heading > div:first-child{
+  min-width:0;max-width:100%;
+}
+.app-shell:has(.admin-heading) .admin-heading h1{
+  overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:balance;
+}
+.app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{
+  min-width:0;max-width:100%;justify-content:flex-end;align-content:flex-start;
+}
+.app-shell:has(.admin-heading) .admin-heading > .admin-event-actions .button{
+  min-width:0;max-width:100%;white-space:normal;text-align:center;
+}
+@media(max-width:1250px){
+  .app-shell:has(.admin-heading) .admin-heading{
+    display:flex;flex-direction:column;align-items:stretch;gap:18px;
+  }
+  .app-shell:has(.admin-heading) .admin-heading > div:first-child,
+  .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{width:100%;flex:none}
+  .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{justify-content:flex-start}
+}
+@media(max-width:560px){
+  .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  }
+  .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions .button{
+    width:100%;min-height:44px;justify-content:center;font-size:13px;
+    padding:10px 8px;overflow-wrap:anywhere;
+  }
+  .app-shell:has(.admin-heading) .pilot-event-filters{min-width:0;max-width:100%}
+  .app-shell:has(.admin-heading) .admin-event-grid{min-width:0}
+}
+
+/* Safari's native datetime-local widget exceeded the clipped publishing
+   field. Date and time are now separate, with a full native control per row. */
+.app-shell:has(.admin-event-actions) .tt-publication-schedule{
+  display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;
+  max-width:100%;gap:12px;align-items:stretch;
+}
+.app-shell:has(.admin-event-actions) .tt-publication-schedule-fields{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+  min-width:0;max-width:100%;width:100%;
+}
+.app-shell:has(.admin-event-actions) .tt-publication-schedule-fields > label{
+  display:grid;gap:7px;min-width:0;max-width:100%;width:100%;
+}
+.app-shell:has(.admin-event-actions) .tt-publication-schedule-fields input{
+  appearance:auto;display:block;box-sizing:border-box;min-width:0;max-width:100%;
+  width:100%;min-height:48px;padding:10px 12px;font-size:16px;line-height:1.3;
+}
+.app-shell:has(.admin-event-actions) .tt-publication-schedule-fields input::-webkit-date-and-time-value{
+  min-width:0;text-align:left;
+}
+.app-shell:has(.admin-event-actions) .tt-publication-schedule > button{
+  width:100%;min-width:0;min-height:48px;max-width:100%;
+}
+@media(max-width:680px){
+  .app-shell:has(.admin-event-actions) .tt-publication-schedule-fields{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+
+/* Reminder card always uses pale printed paper even inside a dark admin page.
+   Override dark-mode's generic .panel p/.form-note palette specifically here. */
+html[data-theme] body .app-shell:has(.admin-heading,.admin-event-actions,.admin-dashboard) .panel .tt-reminder-editor{
+  background:#f0ebe1;color:#151321;
+}
+html[data-theme] body .app-shell:has(.admin-heading,.admin-event-actions,.admin-dashboard) .panel .tt-reminder-editor .form-note,
+html[data-theme] body .app-shell:has(.admin-heading,.admin-event-actions,.admin-dashboard) .panel .tt-reminder-editor .tt-reminder-label small{
+  color:#45404a!important;opacity:1!important;text-shadow:none!important;
+}
+html[data-theme] body .app-shell:has(.admin-heading,.admin-event-actions,.admin-dashboard) .panel .tt-reminder-editor .tt-reminder-label{
+  color:#151321!important;
+}
+html[data-theme] body .app-shell:has(.admin-heading,.admin-event-actions,.admin-dashboard) .panel .tt-reminder-editor textarea{
+  background:#fff!important;color:#151321!important;border-color:#151321!important;
+}
+
+/* The tour mock phone was enlarged again by the late mobile device rules.
+   Keep header and navigation fixed in their own grid rows and scroll ONLY
+   the slide body when the phone and translated copy exceed available height. */
+@media(max-width:900px){
+  html body .tp-tour{
+    height:100dvh;max-height:100dvh;grid-template-rows:auto minmax(0,1fr) auto;
+    overflow:hidden;
+  }
+  html body .tp-tour-top,
+  html body .tp-tour-nav{
+    z-index:3;min-width:0;background:var(--tp-bg);
+  }
+  html body .tp-tour-main{
+    min-height:0;max-height:100%;overflow-x:hidden;overflow-y:auto;
+    overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto;align-content:start;gap:14px;
+    padding-top:12px;padding-bottom:20px;cursor:default;
+  }
+  html body .tp-tour-visual,
+  html body .tp-tour-copy{width:100%;max-width:100%;min-width:0}
+  html body .tp-tour-visual{order:-1;display:grid;justify-items:center}
+  html body .tp-tour-copy{order:0;gap:10px}
+  html body .tp-tour .tp-tour-phone{--k:.44;--crop:640px}
+  html body .tp-tour-duo.is-duo{padding-left:0}
+  html body .tp-tour .tp-tour-back{display:none}
+  html body .tp-tour-nav{
+    padding-top:12px;padding-bottom:max(14px,env(safe-area-inset-bottom));
+    border-top:1px solid var(--tp-line);
+  }
+  html body .tp-tour-nav button{min-height:48px}
+}
+@media(max-width:900px) and (max-height:760px){
+  html body .tp-tour .tp-tour-phone{--k:.36;--crop:640px}
+  html body .tp-tour-main{gap:10px;padding-top:6px;padding-bottom:12px}
+}
+@media(max-width:900px) and (max-height:650px){
+  html body .tp-tour .tp-tour-phone{--k:.30;--crop:640px}
+  html body .tp-tour h2{font-size:clamp(32px,9vw,43px)}
+  html body .tp-tour-chips{display:none}
+}
+
+
+/* 2026-11-03: live dark organizer header + hover contrast regressions.
+   Some legacy admin styles force var(--ink) on headings even in night mode. */
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading h1,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > p,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading .status:not(.status-danger){
+  color:var(--paper)!important;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading .status.status-demo{
+  background:var(--ink3)!important;border:1px solid var(--line)!important;
+  color:var(--paper)!important;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading h1{
+  line-height:.97;max-width:100%;min-height:0;overflow-wrap:anywhere;
+  text-shadow:none;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child{
+  position:relative;min-width:0;max-width:100%;overflow:visible;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > .status{
+  position:static!important;transform:none!important;display:inline-flex;
+  width:max-content;max-width:100%;white-space:normal;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{
+  position:relative;min-width:0;max-width:100%;
+}
+/* Hover/focus on dark outlined buttons must never make labels invisible or
+   leave a contrasting blank offset "ghost" plate. */
+@media (hover:hover) and (pointer:fine){
+  html[data-theme="dark"] body .app-shell:has(.admin-heading,.admin-event-actions)
+  .admin-event-actions .button-outline:hover:not(:disabled),
+  html[data-theme="dark"] body .app-shell:has(.admin-heading,.admin-event-actions)
+  .admin-event-actions .button-outline:focus-visible{
+    background:var(--ink3)!important;color:var(--paper)!important;
+    border-color:var(--paper)!important;box-shadow:none!important;
+    transform:none!important;
+  }
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading,.admin-event-actions)
+ .admin-event-actions :is(.button-outline,.button-secondary){
+  color:var(--paper)!important;box-shadow:none;
+}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .section-heading :is(h1,h2,p),
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-event-grid :is(h3,p,small){
+  color:var(--paper)!important;
+}
+
+/* Give short pages (e.g. guest profile and legal pages) a real flexible
+   height instead of leaving an empty scrollable gap after the footer.
+   The footer remains outside .app-shell, so it must participate in body flex. */
+html body{min-height:100dvh;display:flex;flex-direction:column}
+html body > .app-shell{flex:1 0 auto;min-height:0}
+html body > .tt-legal-footer{flex-shrink:0}
+@media(max-width:900px){
+  html body > .app-shell{width:100%;min-width:0}
+  html body > .tt-legal-footer{width:100%;box-sizing:border-box}
+  html body{overflow-x:clip}
+}
+
+
+/* 2026-11-03: organizer dashboard heading / hover contrast regression.
+   brand-v11-coverage assigns ink to .admin-heading (originally paper themed).
+   Do not paint dark text over the dark dashboard; pair headings with theme. */
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading h1,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > p,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > a,
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > span:not(.status){
+  color:var(--paper)!important;opacity:1!important;
+}
+html[data-theme="light"] body .app-shell:has(.admin-heading) .admin-heading h1,
+html[data-theme="light"] body .app-shell:has(.admin-heading) .admin-heading > div:first-child > p{
+  color:var(--ink)!important;opacity:1!important;
+}
+html body .app-shell:has(.admin-heading) .admin-heading{
+  display:grid;grid-template-columns:minmax(0,1fr);align-items:start;
+  row-gap:16px;margin-top:clamp(20px,3vw,34px);
+}
+html body .app-shell:has(.admin-heading) .admin-heading > div:first-child{
+  min-width:0;width:100%;display:grid;justify-items:start;
+  align-content:start;gap:10px;
+}
+html body .app-shell:has(.admin-heading) .admin-heading h1{
+  display:block;visibility:visible;position:static;
+  width:100%;max-width:100%;min-height:0;margin:4px 0;
+  font-size:clamp(40px,5.2vw,78px);line-height:1;letter-spacing:0;
+  text-wrap:balance;overflow-wrap:normal;hyphens:none;
+}
+html body .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions{
+  width:100%;min-width:0;justify-content:flex-start;gap:10px;
+}
+html body .app-shell:has(.admin-heading) .admin-heading > .admin-event-actions .button{
+  min-width:0;max-width:100%;white-space:normal;
+  box-shadow:none!important;transition:background-color .16s,border-color .16s,color .16s;
+}
+html body .app-shell:has(.admin-heading) .admin-event-actions .button:is(:hover,:focus-visible):not(:disabled){
+  transform:none!important;
+  box-shadow:inset 0 0 0 1px var(--tom)!important;
+  border-color:var(--tom)!important;
+}
+/* Keep foreground and surface paired for every admin action, even after hover
+   and regardless of old .button:hover and .button-outline shadow styles. */
+html[data-theme="dark"] body .app-shell:has(.admin-heading) .admin-event-actions .button:is(.button-outline,.button-secondary,.button-sun):is(:hover,:focus-visible){
+  background:var(--ink3)!important;color:var(--paper)!important;
+}
+html[data-theme="light"] body .app-shell:has(.admin-heading) .admin-event-actions .button:is(.button-outline,.button-secondary,.button-sun):is(:hover,:focus-visible){
+  background:var(--paper)!important;color:var(--ink)!important;
+}
+html body .app-shell:has(.admin-heading) .admin-event-actions .button.button-primary:is(:hover,:focus-visible){
+  background:var(--tom)!important;color:var(--ink)!important;
+}
+@media(max-width:560px){
+  html body .app-shell:has(.admin-heading) .admin-heading h1{font-size:clamp(38px,10vw,55px)}
+}
+
+
+/* Profile summary: pair tile surface and text with the active theme.
+   Previous v1.1 rule kept near-black tiles even on the paper theme and
+   global button colors became unreadable on those tiles (iPhone Safari). */
+html[data-theme="light"] body .app-shell .profile-overview .profile-fact,
+html[data-theme="paper"] body .app-shell .profile-overview .profile-fact {
+  background:var(--paper)!important;
+  color:var(--ink)!important;
+  border:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent)!important;
+}
+html[data-theme="dark"] body .app-shell .profile-overview .profile-fact,
+html[data-theme="night"] body .app-shell .profile-overview .profile-fact {
+  background:var(--ink2)!important;
+  color:var(--paper)!important;
+  border:1.5px solid var(--line)!important;
+}
+html[data-theme="light"] body .app-shell .profile-overview .profile-fact span,
+html[data-theme="paper"] body .app-shell .profile-overview .profile-fact span {
+  color:#4c555c!important;
+}
+html[data-theme="dark"] body .app-shell .profile-overview .profile-fact span,
+html[data-theme="night"] body .app-shell .profile-overview .profile-fact span {
+  color:#aebbc5!important;
+}
+html body .app-shell .profile-overview .profile-fact strong {
+  color:inherit!important;
+}
+html[data-theme="light"] body .app-shell .profile-overview .profile-fact .button-outline,
+html[data-theme="paper"] body .app-shell .profile-overview .profile-fact .button-outline {
+  color:var(--ink)!important;
+  border-color:var(--ink)!important;
+  background:transparent!important;
+}
+html[data-theme="dark"] body .app-shell .profile-overview .profile-fact .button-outline,
+html[data-theme="night"] body .app-shell .profile-overview .profile-fact .button-outline {
+  color:var(--paper)!important;
+  border-color:var(--paper)!important;
+  background:transparent!important;
+}
+html body .app-shell .profile-overview .profile-fact .button-outline {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:40px!important;
+  padding:6px 10px!important;
+  white-space:normal;
+  text-align:center;
+  overflow-wrap:anywhere;
+  box-shadow:none!important;
+}
+@media(max-width:480px){
+  html body .app-shell .profile-overview .profile-facts {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+  }
+  html body .app-shell .profile-overview .profile-fact {
+    min-width:0;
+    padding:13px;
+  }
+  html body .app-shell .profile-overview .profile-fact:last-child {
+    grid-column:1 / -1;
+  }
+}
+
+
+/* Organizer event detail: keep related controls together on narrow devices.
+   Distinguish destructive deletion without splitting actions across the hero,
+   cancellation reason, and the next analytics panel. */
+html body .app-shell .tt-admin-event-toolbar{
+  width:100%;min-width:0;box-sizing:border-box;display:grid;gap:12px;
+  margin:14px 0 24px;padding:clamp(12px,2.5vw,20px);
+  border:1.5px solid var(--tp-line);border-radius:20px;
+  background:var(--tp-surf);color:var(--tp-fg);
+}
+html body .app-shell .tt-admin-event-toolbar-primary,
+html body .app-shell .tt-admin-event-toolbar-secondary{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));
+  gap:10px;min-width:0;
+}
+html body .app-shell .tt-admin-event-toolbar-secondary{
+  padding-top:12px;border-top:1px solid var(--tp-line);
+}
+html body .app-shell .tt-admin-event-toolbar .button{
+  display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  width:100%;min-width:0;max-width:100%;min-height:48px;
+  padding:10px 14px;text-align:center;white-space:normal;overflow-wrap:break-word;
+  line-height:1.2;font-size:clamp(13px,1.5vw,15px);box-shadow:none!important;
+}
+html body .app-shell .tt-admin-event-toolbar .tt-admin-event-delete{
+  color:#C83D48!important;border:2px solid #C83D48!important;
+  background:transparent!important;
+}
+html body .app-shell .tt-admin-event-toolbar .tt-admin-event-delete:is(:hover,:focus-visible):not(:disabled){
+  color:#fff!important;background:#B6303B!important;border-color:#B6303B!important;
+}
+html body .app-shell .tt-admin-event-toolbar .tt-admin-event-delete-hint{
+  font:500 12px/1.45 var(--u);color:var(--tp-mute);margin:0;
+}
+@media(max-width:680px){
+  html body .app-shell .tt-admin-event-toolbar-primary,
+  html body .app-shell .tt-admin-event-toolbar-secondary{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;
+  }
+  html body .app-shell .tt-admin-event-toolbar .button{
+    font-size:13px;padding:11px 8px;min-height:50px;
+  }
+  html body .app-shell .tt-admin-event-toolbar .tt-admin-event-delete{
+    grid-column:1 / -1;
+  }
+}
+@media(max-width:350px){
+  html body .app-shell .tt-admin-event-toolbar-primary,
+  html body .app-shell .tt-admin-event-toolbar-secondary{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+
+
+/* 2026-11-09 — printed event cards always use ink on a light card surface.
+   The homepage can be dark while card surfaces are light (including iOS Safari).
+   Do not inherit the page theme's paper-coloured text or global outline buttons. */
+html body .tt-night-home .event-card {
+  --tt-event-card-ink:#02070A;
+  --tt-event-card-muted:#4C555C;
+  background:#FBF9F4!important;
+  color:var(--tt-event-card-ink)!important;
+  color-scheme:light;
+}
+html body .tt-night-home .event-card .event-card-body {
+  background:#FBF9F4!important;
+  color:var(--tt-event-card-ink)!important;
+}
+html body .tt-night-home .event-card :is(h2,.event-card-meta,.event-card-meta span:first-child,.tt-event-organizer-link) {
+  color:var(--tt-event-card-ink)!important;
+}
+html body .tt-night-home .event-card :is(.event-card-location,.event-card-languages) {
+  color:var(--tt-event-card-muted)!important;
+}
+html body .tt-night-home .event-card .event-card-meta span:last-child {
+  background:#FC734D!important;
+  color:#02070A!important;
+}
+html body .tt-night-home .event-card .event-card-footer .status:not(.status-danger) {
+  background:#E6DFD1!important;
+  color:#02070A!important;
+  border:1px solid #706A62!important;
+}
+html body .tt-night-home .event-card .event-card-footer .status-danger {
+  background:#9E2638!important;
+  color:#FFFFFF!important;
+  border:1px solid #9E2638!important;
+}
+html body .tt-night-home .event-card .event-card-footer .button-secondary {
+  background:#FFFFFF!important;
+  color:#02070A!important;
+  border:2px solid #02070A!important;
+}
+html body .tt-night-home .event-card .event-card-footer .button-secondary:is(:hover,:focus-visible) {
+  background:#02070A!important;
+  color:#FFFFFF!important;
+  border-color:#02070A!important;
+}
+html body .tt-night-home .event-card .event-card-footer .button-secondary:focus-visible,
+html body .tt-night-home .event-card .tt-event-organizer-link:focus-visible {
+  outline:3px solid #025C91!important;
+  outline-offset:3px!important;
+}
+html body .tt-night-home .event-card .tt-event-date-sticker {
+  background:#F0EBE1!important;
+  color:#02070A!important;
+}
+
+
+/* Public event color-system repair — 2026-11-09.
+   Public event share tools are NOT organizer admin controls. Previously the
+   class .admin-event-actions on the public event page activated the global
+   dashboard :has(...) theme, painting a paper page while its title and
+   description retained pale night colors. Keep page background and text in
+   the same theme, independently of the admin CSS. */
+html body .app-shell .event-page {
+  --tt-event-detail-heading:#F0EBE1;
+  --tt-event-detail-body:#D7DFE5;
+  --tt-event-detail-muted:#B9C6D0;
+  background:#02070A!important;
+  color:#F0EBE1!important;
+}
+html[data-theme="light"] body .app-shell .event-page,
+html[data-theme="paper"] body .app-shell .event-page {
+  --tt-event-detail-heading:#161D25;
+  --tt-event-detail-body:#27333D;
+  --tt-event-detail-muted:#455460;
+  background:#F0EBE1!important;
+  color:#161D25!important;
+}
+html body .app-shell .event-page .event-hero h1 {
+  color:var(--tt-event-detail-heading)!important;
+}
+html body .app-shell .event-page .event-hero .event-description {
+  color:var(--tt-event-detail-body)!important;
+  opacity:1!important;
+}
+html body .app-shell .event-page .back-link {
+  color:var(--tt-event-detail-heading)!important;
+}
+html body .app-shell .event-page .detail-item span,
+html body .app-shell .event-page .join-card p {
+  color:var(--tp-mute)!important;
+}
+html body .app-shell .event-page .detail-item strong,
+html body .app-shell .event-page .join-card h2 {
+  color:var(--tp-fg)!important;
+}
+/* Public share/calendar actions have their own layout. They must not reuse the
+   admin-event-actions selector because that selector controls entire pages. */
+html body .app-shell .event-page .tt-event-share-actions {
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0;
+}
+html body .app-shell .event-page .tt-event-share-actions .button {
+  max-width:100%;white-space:normal;text-align:center;
+}
+@media(max-width:760px){
+  html body .app-shell .event-page .tt-event-share-actions{width:100%}
+}
+
+/* A paper card inside a night-themed homepage must ALWAYS have a readable ink
+   palette, even when a user keeps a previously hydrated tab in iOS Safari.
+   Explicit opt-in class prevents affecting tickets and other colored cards. */
+html[data-theme] body .app-shell .event-card.tt-event-paper-card {
+  --tt-event-card-ink:#161D25;
+  --tt-event-card-muted:#40505E;
+  --tt-event-card-link:#075985;
+  background:#FBF9F4!important;
+  color:#161D25!important;
+  color-scheme:light;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-body {
+  background:#FBF9F4!important;
+  color:#161D25!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card :is(h2,.event-card-meta,.event-card-meta span:first-child) {
+  color:#161D25!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .tt-event-organizer-link {
+  color:#075985!important;
+  text-decoration-color:#075985!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card :is(.event-card-location,.event-card-languages) {
+  color:#40505E!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-footer .button-secondary {
+  background:#FFFFFF!important;
+  border:2px solid #161D25!important;
+  color:#161D25!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-footer .button-secondary:is(:hover,:focus-visible) {
+  background:#161D25!important;
+  border-color:#161D25!important;
+  color:#FFFFFF!important;
+}
+
+
+/* Public organizer profiles reuse EventCard but are not tt-night-home.
+   Keep its printed-card palette and date sticker accessible in every context. */
+html[data-theme] body .app-shell:not(.tt-night-home) .event-card.tt-event-paper-card .tt-event-poster-wrap{
+  position:relative;
+  display:block;
+  width:100%;
+  aspect-ratio:4/5;
+  min-width:0;
+  overflow:hidden;
+  background:#161D25;
+}
+html[data-theme] body .app-shell:not(.tt-night-home) .event-card.tt-event-paper-card .tt-event-poster-wrap > :is(.event-card-poster,.event-card-accent,.tp-card-art){
+  display:block;
+  width:100%;
+  height:100%;
+  max-height:none;
+  aspect-ratio:4/5;
+  object-fit:cover;
+}
+html[data-theme] body .app-shell:not(.tt-night-home) .event-card.tt-event-paper-card .tt-event-date-sticker{
+  position:absolute;
+  z-index:2;
+  left:14px;
+  bottom:14px;
+  display:grid;
+  justify-items:start;
+  gap:3px;
+  min-width:74px;
+  padding:9px 12px;
+  border:1.5px solid #161D25;
+  border-radius:9px;
+  background:#FBF9F4!important;
+  color:#161D25!important;
+  text-shadow:none!important;
+}
+html[data-theme] body .app-shell:not(.tt-night-home) .event-card.tt-event-paper-card .tt-event-date-sticker :is(strong,span){
+  color:#161D25!important;
+  opacity:1!important;
+}
+/* The normal status marker and the CTA also need ink on paper in organizer
+   event grids, not the light labels inherited from dark organizer content. */
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-footer .status:not(.status-danger){
+  background:#E6DFD1!important;
+  color:#161D25!important;
+  border:1px solid #706A62!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-footer .status-danger{
+  background:#9E2638!important;
+  color:#FFFFFF!important;
+  border:1px solid #9E2638!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .event-card-meta span:last-child{
+  background:#FC734D!important;
+  color:#161D25!important;
+  opacity:1!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card .tt-event-organizer-link:is(:hover,:focus-visible){
+  color:#064269!important;
+  text-decoration-color:#064269!important;
+}
+html[data-theme] body .app-shell .event-card.tt-event-paper-card :is(.event-card-body,.event-card-location,.event-card-languages,.tt-event-organizer-link,h2){
+  -webkit-text-fill-color:currentColor;
+}
+/* =====================================================================================
+   v9 (09.11.2026): even event cards (one 4:5 poster format, clamped text), saved events,
+   organizer tags, venue link, organizer dashboard navigation and event page tabs.
+   ===================================================================================== */
+/* ---- feed grid: fixed-width columns, so two events never become two giant posters ---- */
+html body .app-shell .event-grid:has(.tp-ecard){grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:clamp(16px,2vw,26px);margin-top:24px;align-items:stretch}
+@media (min-width:1300px){html body .app-shell .event-grid:has(.tp-ecard){grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* ---- the card ---- */
+/* Card palette: theme surface by default; on the home page the owner's rule keeps cards ink-on-light in both themes, so the tokens follow it. */
+html body .app-shell .event-card.tp-ecard{--ec-bg:var(--tp-surf);--ec-fg:var(--tp-fg);--ec-mute:var(--tp-mute);--ec-chip:var(--tp-surf2);--ec-line:var(--tp-line)}
+html body .tt-night-home .event-card.tp-ecard{--ec-bg:#FBF9F4;--ec-fg:#02070A;--ec-mute:#4C555C;--ec-chip:#E6DFD1;--ec-line:rgba(2,7,10,.16)}
+html body .app-shell .event-card.tp-ecard{display:flex;flex-direction:column;min-width:0;padding:0;border:0;border-radius:22px;background:var(--ec-bg);box-shadow:0 0 0 1.5px var(--ec-line);overflow:hidden;animation:none;transition:transform .4s var(--ease),box-shadow .4s var(--ease)}
+@media (hover:hover){html body .app-shell .event-card.tp-ecard:hover{transform:translateY(-4px);box-shadow:0 0 0 1.5px var(--ec-line),0 24px 40px -28px var(--tp-shadow)}}
+html body .app-shell .event-card.tp-ecard .tp-ecard-media{position:relative;margin:0;width:100%;aspect-ratio:4/5;overflow:hidden;border-radius:0;background:var(--ec-chip);animation:none}
+html body .app-shell .event-card.tp-ecard .tp-ecard-media::after{display:none!important}
+html body .app-shell .event-card.tp-ecard .tp-ecard-poster{display:block;width:100%;height:100%}
+html body .app-shell .event-card.tp-ecard .tp-ecard-media :is(.event-card-poster,.tp-card-art){display:block;width:100%!important;height:100%!important;max-height:none;aspect-ratio:auto!important;object-fit:cover;border:0!important;outline:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;background:var(--ec-chip);transition:transform .6s var(--ease)}
+@media (hover:hover){html body .app-shell .event-card.tp-ecard:hover .event-card-poster{transform:scale(1.03)}}
+html body .app-shell .event-card.tp-ecard .tp-ecard-date{position:absolute;left:12px;top:12px;right:auto;bottom:auto;z-index:2;display:grid;justify-items:center;gap:0;min-width:48px;padding:7px 9px 6px;border-radius:12px;background:var(--paper);color:var(--ink);transform:none!important;box-shadow:0 3px 12px rgba(2,7,10,.28)}
+html body .app-shell .event-card.tp-ecard .tp-ecard-date strong{font:900 26px/.9 var(--d);letter-spacing:0}
+html body .app-shell .event-card.tp-ecard .tp-ecard-date span{font:700 9.5px/1.3 var(--m);letter-spacing:.06em}
+html body .app-shell .event-card.tp-ecard .tp-ecard-price{position:absolute;right:12px;bottom:12px;z-index:2;padding:8px 11px;border-radius:999px;background:var(--tom);color:var(--ink);font:700 12.5px/1 var(--m);white-space:nowrap;box-shadow:0 3px 12px rgba(2,7,10,.28)}
+.tp-heart{position:absolute;right:10px;top:10px;z-index:3;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(2,7,10,.5);color:var(--paper);cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:transform .25s var(--ease),background .25s,color .25s;-webkit-tap-highlight-color:transparent}
+.tp-heart svg{display:block}
+.tp-heart[aria-pressed="true"]{background:var(--paper);color:var(--yel)}
+.tp-heart[aria-pressed="true"] svg{fill:currentColor}
+@media (hover:hover){.tp-heart:hover{transform:scale(1.1)}}
+.tp-heart:active{transform:scale(.92)}
+.tp-heart:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.tp-heart.is-inline{position:static;flex:none;background:var(--ec-chip);color:var(--ec-fg);-webkit-backdrop-filter:none;backdrop-filter:none}
+.tp-heart.is-inline[aria-pressed="true"]{color:var(--yel)}
+html body .app-shell .event-card.tp-ecard .tp-ecard-body{display:flex;flex-direction:column;flex:1;gap:6px;min-width:0;padding:14px 16px 16px}
+html body .app-shell .event-card.tp-ecard .tp-ecard-when{margin:0;color:var(--ec-mute);font:700 12px/1.3 var(--m);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .app-shell .event-card.tp-ecard .tp-ecard-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;min-height:1.9em;font:900 clamp(26px,2.1vw,32px)/.95 var(--d);letter-spacing:0;text-transform:uppercase;color:var(--ec-fg);overflow-wrap:anywhere}
+html body .app-shell .event-card.tp-ecard .tp-ecard-title a{color:inherit;text-decoration:none}
+html body .app-shell .event-card.tp-ecard .tp-ecard-title a:focus-visible{outline:3px solid var(--ec-fg);outline-offset:2px}
+html body .app-shell .event-card.tp-ecard .tp-ecard-place{display:block;margin:0;min-width:0;color:var(--ec-mute);font:500 14px/1.4 var(--u);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .app-shell .event-card.tp-ecard .tp-ecard-place .tt-event-organizer-link{color:var(--ec-fg);font-weight:700;text-decoration:none}
+html body .app-shell .event-card.tp-ecard .tp-ecard-place .tt-event-organizer-link:hover{text-decoration:underline;text-underline-offset:3px}
+.tp-ecard-tags{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
+.tp-ecard-tags li{padding:5px 9px;border-radius:999px;background:var(--ec-chip);color:var(--ec-fg);font:600 12px/1.2 var(--u)}
+.tp-ecard-tags li.is-lang{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ec-line);color:var(--ec-mute);font:700 11px/1.2 var(--m)}
+.tp-ecard-tags.is-hero{margin:0 0 14px}
+html body .app-shell .event-card.tp-ecard .tp-ecard-foot{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px}
+html body .app-shell .event-card.tp-ecard .tp-ecard-foot .status{min-height:36px;padding:0 11px;border:0;border-radius:999px;background:transparent;color:var(--ec-fg);box-shadow:inset 0 0 0 1.5px var(--ec-line);font:700 12px/1 var(--m);white-space:nowrap}
+html body .app-shell .event-card.tp-ecard .tp-ecard-foot .status-danger{background:var(--fire);color:var(--paper);box-shadow:none}
+html body .app-shell .event-card.tp-ecard .tp-ecard-foot .button{flex:none;min-height:40px;padding:0 16px;border:2px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:none;font-size:14px}
+html body .app-shell .event-card.tp-ecard .tp-ecard-foot .button:active{transform:scale(.97)}
+/* phones: compact rows, poster on the left, so a screen shows two or three events */
+@media (max-width:640px){
+ html body .app-shell .event-grid:has(.tp-ecard){grid-template-columns:minmax(0,1fr);gap:12px;margin-top:8px}
+ html body .app-shell .event-card.tp-ecard{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0 12px;padding:10px;border-radius:20px}
+ html body .app-shell .event-card.tp-ecard:hover{transform:none}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-media{width:118px;border-radius:14px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-date{left:6px;top:6px;min-width:38px;padding:5px 6px 4px;border-radius:9px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-date strong{font-size:20px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-date span{font-size:8.5px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-price{right:6px;bottom:6px;padding:6px 8px;font-size:11px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-media .tp-heart{width:34px;height:34px;right:6px;top:6px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-media .tp-heart svg{width:17px;height:17px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-body{padding:2px 0 0;gap:4px;align-self:stretch}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-when{font-size:11px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-title{font-size:23px;min-height:0}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-place{font-size:13px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-tags li{padding:3px 7px;font-size:11px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-foot{padding-top:8px;gap:8px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-foot .status{min-height:32px;padding:0 9px;font-size:11px}
+ html body .app-shell .event-card.tp-ecard .tp-ecard-foot .button{min-height:38px;padding:0 14px;font-size:13.5px}
+}
+/* light theme: the card sits on paper */
+html[data-theme="light"] body .app-shell .event-card.tp-ecard{background:var(--ec-bg);box-shadow:0 0 0 1.5px var(--ec-line)}
+html[data-theme="light"] body .app-shell .event-card.tp-ecard .tp-ecard-date{box-shadow:0 0 0 1.5px var(--ink)}
+html[data-theme="light"] .tp-heart{background:rgba(2,7,10,.45)}
+
+/* ---- swipe deck: text never pushes the card taller than its neighbours ---- */
+html body .tp-deck-card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-height:1.8em}
+html body .tp-deck-card>p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* ---- browse modes: three segments, saved count ---- */
+html body .tp-seg{grid-template-columns:repeat(3,minmax(0,1fr))}
+html body .tp-seg button{min-width:0;padding:0 14px;gap:7px}
+.tp-seg-count{position:relative;z-index:1;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--yel);color:var(--ink);font:700 11px/1 var(--m)}
+.tp-seg button[aria-pressed="true"] .tp-seg-count{background:var(--ink);color:var(--paper)}
+.tp-linkbtn{padding:0;border:0;background:none;color:var(--tp-fg);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tp-events-empty.is-compact .tp-ee-copy p{margin:0 0 4px;color:var(--tp-mute);font:400 15px/1.5 var(--u);max-width:46ch}
+/* Discovery UI regression: the three tabs share one capsule; the brand tile must fit its label. */
+.tt-night-events .tp-events-empty.is-compact .tp-ee-fan{width:clamp(150px,14vw,176px);aspect-ratio:1}
+.tt-night-events .tp-events-empty.is-compact .tp-ee-p2{left:0;top:0;width:100%;aspect-ratio:1}
+.tt-night-events .tp-events-empty.is-compact .tt-empty-graphic{
+ display:grid;place-items:center;background:#02070A;isolation:isolate
+}
+.tt-night-events .tp-events-empty.is-compact .tt-empty-graphic-glyph{
+ display:block;width:55%;aspect-ratio:1;
+ background:url('/brand/glyph-burst.svg') center/contain no-repeat
+}
+.tt-night-events .tp-events-empty.is-compact .tp-poster-art-tag{
+ left:50%;bottom:12px;transform:translateX(-50%);
+ box-sizing:border-box;max-width:calc(100% - 20px);
+ font-size:9.5px;letter-spacing:.04em;white-space:nowrap
+}
+@media (max-width:700px){
+ .tt-night-events .tp-events-empty.is-compact{
+  grid-template-columns:minmax(0,1fr);justify-items:center;gap:22px;text-align:center
+ }
+ .tt-night-events .tp-events-empty.is-compact .tp-ee-fan{width:min(160px,60vw)}
+ .tt-night-events .tp-events-empty.is-compact .tp-ee-copy{min-width:0}
+ .tt-night-events .tp-events-empty.is-compact .tp-ee-copy p{margin-inline:auto}
+}
+
+
+/* ---- saved events on the tickets page ---- */
+.tp-saved-section{margin-top:28px}
+.tp-saved-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.tp-saved-main{display:grid;flex:1;gap:3px;min-width:0;color:inherit;text-decoration:none}
+.tp-saved-main h3,.tp-saved-main p{margin:0;overflow-wrap:anywhere}
+.tp-saved-main small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-saved-row .ticket-row-right{display:flex;align-items:center;gap:10px}
+
+/* ---- event page: long descriptions wrap instead of widening the page ---- */
+html body .event-page .event-description{overflow-wrap:anywhere;white-space:pre-line}
+
+/* ---- organizer dashboard (ink on paper): one navigation row, a summary strip, readable cards ---- */
+.app-shell:has(.admin-heading,.admin-event-actions){--ad-bg:#fff;--ad-fg:var(--ink);--ad-line:var(--ink);--ad-shade:var(--shade)}
+html[data-theme="dark"] .app-shell:has(.admin-heading,.admin-event-actions){--ad-bg:var(--tp-surf);--ad-fg:var(--tp-fg);--ad-line:var(--tp-line);--ad-shade:var(--tp-surf2)}
+html[data-theme="dark"] body .admin-heading :is(h1,p,a:not(.button)){color:var(--tp-fg)}
+html[data-theme="dark"] body .app-shell:has(.admin-heading) :is(.tp-admin-toolbar label,.tp-form-section>h3,.tp-form-section>p,.tp-form-actions .form-note){color:var(--tp-fg)}
+.tp-admin-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin:12px 0 18px}
+.tp-admin-top h1{margin:6px 0 4px}
+.tp-admin-top p{margin:0;max-width:60ch}
+.tp-admin-primary{display:flex;flex-wrap:wrap;gap:10px}
+.tp-admin-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none}
+.tp-admin-nav a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1.5px solid var(--ad-line);border-radius:999px;background:var(--ad-bg);color:var(--ad-fg);font:600 14px/1 var(--u);text-decoration:none;transition:background .2s,color .2s}
+.tp-admin-nav a:hover{background:var(--ad-fg);color:var(--ad-bg)}
+.tp-admin-nav a:focus-visible{outline:3px solid var(--ad-fg);outline-offset:2px}
+.tp-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--yel);color:var(--ink);font:700 11px/1 var(--m)}
+.tp-admin-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:0 0 18px}
+.tp-admin-summary>div{display:grid;gap:3px;padding:14px 16px;border:1.5px solid var(--ad-line);border-radius:16px;background:var(--ad-bg);min-width:0}
+.tp-admin-summary strong{font:900 30px/1 var(--d);letter-spacing:0}
+.tp-admin-summary span{font:600 12px/1.3 var(--u);color:var(--ad-fg);opacity:.72;overflow-wrap:anywhere}
+.tp-admin-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}
+.tp-admin-toolbar label{display:grid;gap:4px;font:700 12px/1.2 var(--u)}
+.tp-admin-toolbar input,.tp-admin-toolbar select{min-height:42px;padding:0 12px;border:1.5px solid var(--ad-line);border-radius:12px;background:var(--ad-bg);font:500 14px/1 var(--u)}
+.tp-admin-toolbar .is-search{flex:1 1 220px}
+html body .admin-event-grid.tp-admin-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+html body .admin-event-card.tp-admin-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start;padding:14px;border:1.5px solid var(--ad-line);border-radius:18px;background:var(--ad-bg);color:var(--ad-fg);text-decoration:none;min-width:0}
+html body .admin-event-card.tp-admin-card:hover{transform:translateY(-2px);box-shadow:0 10px 24px -18px rgba(2,7,10,.5)}
+.tp-admin-card .tp-ecard-date{position:static;grid-row:1/span 4;display:grid;justify-items:center;gap:0;min-width:52px;padding:8px 9px 7px;border:1.5px solid var(--ad-line);border-radius:12px;background:var(--ad-shade);color:var(--ad-fg);transform:none!important}
+.tp-admin-card .tp-ecard-date strong{font:900 26px/.9 var(--d)}
+.tp-admin-card .tp-ecard-date span{font:700 9.5px/1.3 var(--m);letter-spacing:.06em}
+.tp-admin-card .tp-ecard-date.is-empty strong{font-size:20px;opacity:.5}
+/* The mock-phone header also uses .tp-status with height:52px. Override the
+   actual height, not only min-height, so dashboard labels never become tall. */
+.tp-admin-card .tp-status{
+  display:inline-flex;flex:none;align-self:start;justify-self:start;
+  align-items:center;justify-content:flex-start;
+  box-sizing:border-box;width:fit-content;max-width:100%;
+  height:30px;min-height:30px;max-height:30px;
+  margin:0;padding:0 11px;gap:7px;
+  border:1px solid var(--ad-line);border-radius:999px;
+  background:var(--ad-shade);color:var(--ad-fg);
+  font:700 11px/1 var(--m);letter-spacing:.025em;
+  text-align:left;text-transform:uppercase;white-space:nowrap;
+  text-shadow:none;
+}
+.tp-admin-card .tp-status > span{display:inline;flex:none;gap:0;line-height:1}
+.tp-admin-card .tp-status .tp-status-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tp-admin-card .tp-status .tp-status-divider{opacity:.65}
+.tp-admin-card .tp-status .tp-status-number{font-weight:650;letter-spacing:0;text-transform:none;opacity:.85}
+.tp-admin-card .tp-status.is-published{background:var(--tom);border-color:var(--tom);color:var(--ink)}
+.tp-admin-card .tp-status.is-scheduled{background:var(--yel);border-color:var(--yel);color:var(--ink)}
+.tp-admin-card .tp-status.is-cancelled{background:var(--fire);border-color:var(--fire);color:var(--paper)}
+@media(max-width:380px){
+ .tp-admin-card .tp-status{height:28px;min-height:28px;max-height:28px;padding:0 9px;gap:6px;font-size:10px}
+}
+html body .admin-event-card.tp-admin-card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;font:900 22px/1 var(--d);letter-spacing:0;text-transform:uppercase;overflow-wrap:anywhere}
+html body .admin-event-card.tp-admin-card p{margin:0;font:500 13px/1.35 var(--u);color:var(--ad-fg)!important;opacity:.72!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-admin-card .tp-admin-guests{display:grid;gap:5px;margin-top:4px;font:700 12px/1 var(--m)}
+.tp-admin-card .tp-admin-guests span{display:flex;justify-content:space-between;gap:8px;opacity:.85}
+.tp-admin-bar{height:6px;border-radius:999px;background:var(--ad-shade);overflow:hidden}
+.tp-admin-bar i{display:block;height:100%;border-radius:inherit;background:var(--tom)}
+.tp-admin-bar.is-full i{background:var(--fire)}
+
+/* ---- create event form: grouped sections, two columns on wide screens ---- */
+.tp-form-sections{display:grid;gap:14px}
+.tp-form-section{display:grid;gap:12px;min-width:0;padding:16px;border:1.5px solid var(--ad-shade);border-radius:16px;background:var(--ad-bg)}
+.tp-form-section>h3{margin:0;font:900 20px/1 var(--d);letter-spacing:0;text-transform:uppercase}
+.tp-form-section>p{margin:-6px 0 0;font:400 13px/1.45 var(--u);opacity:.75}
+@media (min-width:900px){.tp-form-sections{grid-template-columns:repeat(2,minmax(0,1fr))}.tp-form-section.is-wide{grid-column:1/-1}}
+.tp-form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;grid-column:1/-1}
+.tp-form-actions .form-note{margin:0}
+.event-language-options .event-language-flag svg{display:block}
+
+/* ---- event page in the dashboard: tabs instead of one long scroll ---- */
+.tp-tabs{position:sticky;top:0;z-index:5;display:flex;gap:6px;margin:0 0 18px;padding:8px 0 10px;overflow-x:auto;background:var(--tp-bg);border-bottom:1.5px solid var(--ad-shade);scrollbar-width:none}
+.tp-tabs::-webkit-scrollbar{display:none}
+.tp-tabs button{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border:1.5px solid transparent;border-radius:999px;background:transparent;color:var(--ad-fg);font:600 14px/1 var(--u);cursor:pointer;transition:background .2s,color .2s,border-color .2s;-webkit-tap-highlight-color:transparent}
+.tp-tabs button:hover{border-color:var(--ad-fg)}
+.tp-tabs button[aria-selected="true"]{background:var(--ad-fg);color:var(--ad-bg);border-color:var(--ad-fg)}
+.tp-tabs button[aria-selected="true"] .tp-badge{background:var(--yel);color:var(--ink)}
+.tp-tabs button:focus-visible{outline:3px solid var(--ad-fg);outline-offset:2px}
+.tp-tabpanel{display:grid;gap:16px}
+.tp-tabpanel>.panel{margin:0}
+.tp-event-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:start;margin:10px 0 14px}
+.tp-event-head h1{margin:6px 0 4px;overflow-wrap:anywhere}
+.tp-event-head p{margin:0;opacity:.75;overflow-wrap:anywhere}
+.tp-event-head .tp-admin-primary{justify-content:flex-end}
+@media (max-width:760px){.tp-event-head{grid-template-columns:minmax(0,1fr)}.tp-event-head .tp-admin-primary{justify-content:flex-start}}
+.tp-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.tp-quick>div{display:grid;gap:3px;padding:14px 16px;border:1.5px solid var(--ad-line);border-radius:16px;background:var(--ad-bg)}
+.tp-quick strong{font:900 30px/1 var(--d)}
+.tp-quick span{font:600 12px/1.3 var(--u);opacity:.72}
+
+/* three browse segments on narrow phones: tighter padding, no icon on the smallest screens */
+@media (max-width:420px){.tt-night-events .tp-seg button{padding:0 6px;gap:5px;font-size:14px}}
+@media (max-width:360px){.tt-night-events .tp-seg button svg{display:none}}
+
+
+/* 2026-11-15: event poster, swipe deck and cookie consent on mobile / Telegram WebView.
+   Do not compress a 4:5 event poster into a viewport-height-dependent strip. */
+html body .tp-deck-img > img {
+  object-fit:contain!important;
+  object-position:center!important;
+}
+html body .tt-consent-mobile-summary,
+html body .tt-consent-mobile-policy {
+  display:none;
+}
+@media (max-width:999px) {
+  html body .tp-deck-img {
+    height:auto!important;
+    aspect-ratio:4 / 5!important;
+    max-height:none!important;
+  }
+}
+@media (max-width:760px) {
+  html body .event-page .event-hero {
+    row-gap:12px!important;
+    margin-bottom:16px!important;
+    padding-top:0!important;
+  }
+  html body .event-page .event-hero-copy {gap:8px!important}
+  html body .event-page .event-badges:empty {display:none!important}
+  html body .event-page .detail-grid {margin-top:0!important}
+  html body .event-page .event-hero h1 {
+    font-size:clamp(40px,10.5vw,58px)!important;
+    line-height:.95!important;
+    overflow-wrap:anywhere;
+  }
+}
+@media (max-width:640px) {
+  html body .tt-consent-banner {
+    left:10px!important;
+    right:10px!important;
+    bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;
+    max-height:min(72dvh,520px)!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+  }
+  html body .tt-consent-inner {
+    padding:14px 15px!important;
+    gap:8px!important;
+  }
+  html body .tt-consent-heading h2 {font-size:20px!important}
+  html body .tt-consent-banner[data-editing="false"] .tt-consent-description,
+  html body .tt-consent-banner[data-editing="false"] .tt-consent-hint {display:none!important}
+  html body .tt-consent-banner[data-editing="false"] .tt-consent-mobile-summary {
+    display:block;
+    margin:0!important;
+    font:400 13px/1.4 var(--u)!important;
+    color:var(--tp-mute)!important;
+  }
+  html body .tt-consent-banner[data-editing="false"] .tt-consent-mobile-policy {
+    display:inline-block;
+    width:max-content;
+    max-width:100%;
+    font:600 12px/1.3 var(--u);
+    color:var(--tp-fg);
+    text-decoration:underline;
+    text-underline-offset:3px;
+  }
+  html body .tt-consent-actions {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px!important;
+    width:100%;
+  }
+  html body .tt-consent-actions .tt-consent-decision {
+    flex:none!important;
+    min-width:0!important;
+    min-height:44px!important;
+    width:100%;
+    padding:0 7px!important;
+    font-size:12.5px!important;
+    line-height:1.2!important;
+    white-space:normal;
+  }
+  html body .tt-consent-actions .tt-consent-secondary {
+    grid-column:1 / -1!important;
+    min-height:28px!important;
+    width:100%;
+    padding:0!important;
+    font-size:13px!important;
+    justify-content:center;
+  }
+  html body .tt-consent-banner[data-editing="true"] .tt-consent-actions {
+    position:sticky;
+    bottom:-14px;
+    z-index:1;
+    padding:8px 0 10px;
+    background:var(--tp-surf);
+  }
+}

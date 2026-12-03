@@ -33,7 +33,7 @@ export function LegalOperatorIdentity(){
     <div className="tt-legal-operator-czech" lang="cs">
       <h3>Kdo je odpovědný</h3>
       <p>
-        Ve zveřejněných podnikatelských údajích platformy <strong>TicketTreat</strong> je uvedena{" "}
+        Provozovatel platformy <strong>TicketTreat</strong>:{" "}
         {op.name?<strong>{op.name}</strong>:<span>podnikající fyzická osoba</span>}
         {op.identificationNumber&&<>, IČO <strong>{op.identificationNumber}</strong></>}
         {op.address&&<>, se sídlem <strong>{op.address}</strong></>}.

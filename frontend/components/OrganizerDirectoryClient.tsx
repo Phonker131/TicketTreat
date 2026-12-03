@@ -3,6 +3,11 @@ import Link from "next/link";
 import {AppHeader} from "@/components/AppHeader";
 import {useLanguage} from "@/components/LanguageProvider";
 import type {OrganizerPublicSummary,LanguageCode} from "@/lib/types";
+import {LaptopFrame} from "@/components/premium/Device";
+import {LaptopScreenView} from "@/components/premium/Screens";
+import {premium} from "@/components/premium/copy";
+import {PageFaq} from "@/components/premium/PageFaq";
+import {OrganizerRewardsNote} from "@/components/premium/RewardsPlates";
 
 const W:Record<LanguageCode,{title:string;intro:string;empty:string;view:string;future:string;futureHint:string;example:string}>={
  ru:{title:"Организаторы",intro:"Познакомься с организаторами мероприятий TicketTreat и найди их будущие и прошедшие события.",empty:"Публичные профили появятся здесь, когда организаторы опубликуют их.",view:"Открыть профиль",future:"Здесь будет профиль",futureHint:"Он появится, когда организатор его опубликует.",example:"Пример"},
@@ -20,17 +25,23 @@ export function OrganizerDirectoryClient({profiles}:{profiles:OrganizerPublicSum
          {p.logo_url?<img src={p.logo_url} alt="" loading="lazy"/>:p.display_name.slice(0,2).toUpperCase()}
        </div>
        <h2>{p.display_name}</h2>
-       {p.city&&<p>📍 {p.city}</p>}
-       <p>{p.bio.slice(0,180)}</p>
-       <strong className="tt-organizer-link">{t.view} ↗</strong>
+       {p.city&&<p>{p.city}</p>}
+       <p>{p.bio}</p>
+       <OrganizerRewardsNote name={p.display_name} slug={p.slug} language={language}/>
+       <strong className="tt-organizer-link">{t.view}</strong>
      </Link>)}
-     <div className="panel tt-organizer-ghost" aria-label={t.future}>
+     {!profiles.length&&<div className="panel tt-organizer-ghost" aria-label={t.future}>
        <span className="tt-example-stamp">{t.example}</span>
        <div className="tt-organizer-ghost-mark" aria-hidden="true">+</div>
        <h2>{t.future}</h2><p>{t.futureHint}</p>
-     </div>
+     </div>}
    </div>
    {!profiles.length&&<p className="form-note">{t.empty}</p>}
+   <section className="tp-pitch" aria-label={premium[language].pitch.title}>
+    <div className="tp-pitch-copy"><h2>{premium[language].pitch.title}</h2><p>{premium[language].pitch.text}</p><Link href="/business" className="button button-primary">{premium[language].pitch.cta}</Link></div>
+    <LaptopFrame glow="blu" className="tp-pitch-laptop"><LaptopScreenView kind="overview" language={language}/></LaptopFrame>
+   </section>
 
+<PageFaq topic="organizers"/>
  </main></div>;
 }

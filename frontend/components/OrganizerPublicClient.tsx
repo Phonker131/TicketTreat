@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
 import {AppHeader} from "@/components/AppHeader";
-import {EventCard} from "@/components/EventCard";
+import {EventBoard} from "@/components/premium/EventLists";
 import {useLanguage} from "@/components/LanguageProvider";
 import type {OrganizerPublicDetail,LanguageCode} from "@/lib/types";
+import {PageFaq} from "@/components/premium/PageFaq";
+import {RewardsPlate} from "@/components/premium/RewardsPlates";
 
 const W:Record<LanguageCode,Record<string,string>>={
   en:{back:"All organizers",about:"About organizer",upcoming:"Upcoming events",past:"Past events",held:"Held",planned:"Upcoming",none:"No events in this section yet.",instagram:"Instagram",website:"Website"},
@@ -14,7 +16,7 @@ const W:Record<LanguageCode,Record<string,string>>={
 export function OrganizerPublicClient({data}:{data:OrganizerPublicDetail}){
   const {language}=useLanguage(),w=W[language];
   return <div className="app-shell"><AppHeader/><main className="page tt-organizer-public">
-    <Link href="/organizers" className="back-link">← {w.back}</Link>
+    <Link href="/organizers" className="back-link">{w.back}</Link>
     <section className="tt-organizer-hero">
       <div className="tt-organizer-cover">
         {data.cover_url&&<img src={data.cover_url} alt="" loading="eager"/>}
@@ -25,15 +27,15 @@ export function OrganizerPublicClient({data}:{data:OrganizerPublicDetail}){
         </div>
         <div className="tt-organizer-name">
           <h1>{data.display_name}</h1>
-          {data.city&&<p>📍 {data.city}</p>}
+          {data.city&&<p>{data.city}</p>}
         </div>
       </div>
       <div className="tt-organizer-description">
         <h2>{w.about}</h2>
         <p>{data.bio}</p>
         <div className="tt-organizer-links">
-          {data.website_url&&<a href={data.website_url} target="_blank" rel="noopener noreferrer nofollow" className="button button-outline">{w.website} ↗</a>}
-          {data.instagram&&<a href={`https://www.instagram.com/${encodeURIComponent(data.instagram)}/`} target="_blank" rel="noopener noreferrer nofollow" className="button button-outline">{w.instagram} ↗</a>}
+          {data.website_url&&<a href={data.website_url} target="_blank" rel="noopener noreferrer nofollow" className="button button-outline">{w.website}</a>}
+          {data.instagram&&<a href={`https://www.instagram.com/${encodeURIComponent(data.instagram)}/`} target="_blank" rel="noopener noreferrer nofollow" className="button button-outline">{w.instagram}</a>}
         </div>
       </div>
       <div className="tt-organizer-stats">
@@ -41,13 +43,15 @@ export function OrganizerPublicClient({data}:{data:OrganizerPublicDetail}){
         <div><strong>{data.upcoming_count}</strong><span>{w.planned}</span></div>
       </div>
     </section>
+    <RewardsPlate organizer={data.upcoming_events[0]?.organizer||data.past_events[0]?.organizer||data.display_name} slug={data.slug} title={data.display_name} language={language}/>
     <section className="tt-organizer-section">
       <h2>{w.upcoming}</h2>
-      {data.upcoming_events.length>0?<div className="event-grid">{data.upcoming_events.map(event=><EventCard event={event} key={event.id}/>)}</div>:<div className="state-card">{w.none}</div>}
+      {data.upcoming_events.length>0?<EventBoard events={data.upcoming_events} language={language}/>:<div className="state-card">{w.none}</div>}
     </section>
     <section className="tt-organizer-section">
       <h2>{w.past}</h2>
-      {data.past_events.length>0?<div className="event-grid">{data.past_events.map(event=><EventCard event={event} key={event.id}/>)}</div>:<div className="state-card">{w.none}</div>}
+      {data.past_events.length>0?<EventBoard events={data.past_events} language={language}/>:<div className="state-card">{w.none}</div>}
     </section>
+<PageFaq topic="organizers"/>
   </main></div>;
 }

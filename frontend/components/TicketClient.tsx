@@ -1,4 +1,5 @@
 "use client";
+import {EventTitle} from "@/lib/use-event-translation";
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -25,14 +26,22 @@ const words = {
     qr:"Show this QR code at the entrance",invalid:"This ticket was cancelled",downloadError:"Unable to add ticket to Apple Wallet."}
 };
 
+function admissionReady(ticket:DemoTicket) {
+  return ticket.ticket_status==="active" && !ticket.event?.is_cancelled && ticket.payment_status!=="pending";
+}
+
 export function TicketClient() {
   const {language} = useLanguage();
   const tr = words[language];
   const params = useParams<{id: string}>();
   const search = useSearchParams();
   const [ticket, setTicket] = useState<DemoTicket | null>(null);
+  const pendingText=({en:"Awaiting organizer confirmation",cs:"Čeká na potvrzení pořadatele",ru:"Ожидаем подтверждения организатора",uk:"Очікуємо підтвердження організатора"})[language];
+  const unavailableText=ticket?.payment_status==="pending" && !ticket.cancelled_at && !ticket.event?.is_cancelled ? pendingText : tr.invalid;
   const [qr, setQr] = useState("");
-  const [flipped,setFlipped] = useState(false);
+  // Deep links from the bot open the specific ticket with its QR side visible.
+  const [flipped,setFlipped] = useState(search.get("show")==="qr");
+  useEffect(()=>{setFlipped(search.get("show")==="qr");},[params?.id,search]);
   const [clock,setClock] = useState<number|null>(null);
   useEffect(()=>{
     const sync=()=>setClock(Date.now());
@@ -77,7 +86,7 @@ export function TicketClient() {
       const guest = await restoreGuest();
       if (!guest || !params?.id) throw new Error("login_required");
       const data = await getDemoTicket(guest.access_token, params.id);
-      const image = data.ticket_status==="active"
+      const image = admissionReady(data)
         ? await QRCode.toDataURL(`TICKETTREAT:TICKET:${data.qr_token}`, {width: 360, margin: 2})
         : "";
       if (mounted) {setTicket(data);setQr(image);}
@@ -101,7 +110,7 @@ export function TicketClient() {
   }
 
   async function addToWallet() {
-    if (!ticket || ticket.ticket_status!=="active" || walletBusy) return;
+    if (!ticket || !admissionReady(ticket) || walletBusy) return;
     const url=`/api/gateway/demo/me/tickets/${ticket.id}/wallet`;
     const webSession=getWebToken()==="browser-session";
     // Native iOS Safari can directly handle the application/vnd.apple.pkpass MIME type.
@@ -129,8 +138,8 @@ export function TicketClient() {
   return <div className="app-shell">
     <AppHeader/>
     <main className="page narrow-page">
-      <Link href="/tickets" className="back-link">← {t(language,"tickets")}</Link>
-      {message&&<div className="success-banner" role="status">{translateMessage(message)}</div>}
+      <Link href="/tickets" className="back-link">{t(language,"tickets")}</Link>
+      {message && (message!=="registered" || ticket) && <div className="success-banner" role="status">{message==="registered" && ticket && !admissionReady(ticket) ? unavailableText : translateMessage(message)}</div>}
       {loading?<div className="state-card">{t(language,"loading")}</div>:
        !ticket?<div className="state-card state-error">{t(language,"loadError")}</div>:
        <article className={`ticket-card tt-pass tt-interactive-ticket ${flipped?"is-flipped":""} ${ticket.ticket_status==="cancelled"?"ticket-card-cancelled":""}`}>
@@ -142,16 +151,17 @@ export function TicketClient() {
          {ticket.event?.image_url&&<div className="tt-pass-photo" style={{backgroundImage:`url("${ticket.event.image_url.replace(/"/g,"%22")}")`}}/>}
          <div className="ticket-main tt-pass-body">
            <p className="eyebrow">TICKETTREAT / #{ticket.code}</p>
-           <h1>{ticket.event?.title||"TicketTreat"}</h1>
-           <p className="tt-pass-organizer">{tr.organizer} · {ticket.event?.organizer||"TicketTreat"}</p>
+           <h1>{ticket.event ? <EventTitle event={ticket.event}/> : "TicketTreat"}</h1>
+           <p className="tt-pass-organizer">{tr.organizer}: {ticket.event?.organizer||"TicketTreat"}</p>
            <div className="ticket-facts tt-pass-facts">
              <div><span>{t(language,"startsAt")}</span><strong>{formatDate(ticket.event?.starts_at||null,language)}</strong></div>
              <div><span>{t(language,"location")}</span><strong>{ticket.event?.location||"Czechia"}</strong></div>
              <div><span>{t(language,"price")}</span><strong>{ticket.event?formatPrice(ticket.event,language):`${ticket.payment_amount} ${ticket.currency}`}</strong></div>
            </div>
+           {ticket.payment_provider==="registration_only"&&<p className="form-note" role="note">{language==="ru"?"Запись подтверждена. TicketTreat не принимал и не проверял оплату. Условия уточни у организатора.":language==="cs"?"Registrace potvrzena. TicketTreat platbu nepřijal ani neověřil. Podmínky zjistěte u pořadatele.":language==="uk"?"Запис підтверджено. TicketTreat не приймав і не перевіряв оплату. Умови уточни в організатора.":"Registration confirmed. TicketTreat has not collected or verified payment; confirm terms with the organizer."}</p>}
            <div className="tt-pass-countdown" role="timer" aria-live="off">
              <span>{ticketText.until}</span>
-             {!countdown?<strong>—</strong>:countdown.started?<strong>{ticketText.started}</strong>:
+             {!countdown?<strong>-</strong>:countdown.started?<strong>{ticketText.started}</strong>:
               <div className="tt-countdown-values">
                 {countdown.days>0&&<span><strong>{countdown.days}</strong><small>{ticketText.days}</small></span>}
                 <span><strong>{digits(countdown.hours)}</strong><small>{ticketText.hours}</small></span>
@@ -159,16 +169,16 @@ export function TicketClient() {
                 <span><strong>{digits(countdown.seconds)}</strong><small>{ticketText.seconds}</small></span>
               </div>}
            </div>
-           {ticket.ticket_status==="active"&&qr?
-             <button type="button" className="button button-primary button-wide" onClick={()=>setFlipped(true)}>{ticketText.back} ↗</button>:
-             <div className="tt-pass-revoked" role="status">{tr.invalid}</div>}
+           {admissionReady(ticket)&&qr?
+             <button type="button" className="button button-primary button-wide" onClick={()=>setFlipped(true)}>{ticketText.back}</button>:
+             <div className="tt-pass-revoked" role="status">{unavailableText}</div>}
            <div className="ticket-status-grid tt-pass-status">
-             <span className={`status ${ticket.ticket_status==="active"?"status-success":"status-danger"}`}>{ticket.ticket_status==="active"?(language==="ru"?"ДЕЙСТВИТЕЛЕН":language==="cs"?"PLATNÁ":language==="uk"?"ДІЙСНИЙ":"VALID"):tr.invalid}</span>
+             <span className={`status ${admissionReady(ticket)?"status-success":"status-danger"}`}>{admissionReady(ticket)?(language==="ru"?"ДЕЙСТВИТЕЛЕН":language==="cs"?"PLATNÁ":language==="uk"?"ДІЙСНИЙ":"VALID"):unavailableText}</span>
              <span className={`status ${ticket.checked_in_at?"status-success":"status-muted"}`}>
                {ticket.checked_in_at?t(language,"checkedIn"):t(language,"notCheckedIn")}
              </span>
            </div>
-           {walletEnabled&&ticket.ticket_status==="active"&&
+           {walletEnabled&&admissionReady(ticket)&&
              <button type="button" className="button button-primary button-wide tt-pass-wallet"
                disabled={walletBusy} onClick={()=>void addToWallet()}>
                <span aria-hidden="true"></span> {tr.wallet}
@@ -179,13 +189,13 @@ export function TicketClient() {
          </div></div>
          <div className="tt-ticket-back" aria-hidden={!flipped} inert={!flipped}>
            <div className="tt-ticket-back-header"><strong>TICKETTREAT</strong><span>{ticket.code}</span></div>
-           <h2>{ticket.event?.title||"TicketTreat"}</h2>
-           {ticket.ticket_status==="active"&&qr?
+           <h2>{ticket.event ? <EventTitle event={ticket.event}/> : "TicketTreat"}</h2>
+           {admissionReady(ticket)&&qr?
              <div className="tt-pass-qr"><img src={qr} alt="QR code for TicketTreat check-in"/><strong>{ticket.code}</strong><p>{tr.qr}</p></div>:
-             <div className="tt-pass-revoked" role="status">{tr.invalid}</div>}
-           <p className="tt-ticket-guest"><small>{ticketText.guest}</small><strong>{[ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||"—"}</strong></p>
+             <div className="tt-pass-revoked" role="status">{unavailableText}</div>}
+           <p className="tt-ticket-guest"><small>{ticketText.guest}</small><strong>{[ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||"-"}</strong></p>
            <div className="tt-ticket-barcode" aria-hidden="true"/><small>{ticket.code}</small>
-           <button type="button" className="button button-secondary button-wide" onClick={()=>setFlipped(false)}>{ticketText.front} ↗</button>
+           <button type="button" className="button button-secondary button-wide" onClick={()=>setFlipped(false)}>{ticketText.front}</button>
          </div>
        </article>}
     </main>

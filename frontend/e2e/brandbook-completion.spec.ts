@@ -13,8 +13,11 @@ for(const theme of ["dark","light"] as const){
     const oversized=await page.locator("main h1,main h2,main h3").evaluateAll(els=>els.filter(el=>{
       const r=el.getBoundingClientRect();
       // only visible headings; wrapping must not leak outside the page.
-      // Neighboring slides in a horizontally scrollable tutorial are not page overflow.
-      if(el.closest(".tt-v12-phones,.tt-example-ticket-tray"))return false;
+      // Offscreen items in an intentionally scrollable carousel are not page
+      // overflow. The homepage now has an event rail as well as tutorial slides.
+      if(el.closest(".sr-only,[hidden],[aria-hidden='true'],.tt-v12-phones,.tt-example-ticket-tray,.tp-embla,.tt-rail"))return false;
+      const feed=el.closest<HTMLElement>(".tt-feed-row");
+      if(feed && feed.scrollWidth>feed.clientWidth+1)return false;
       return r.width>0 && (r.left< -2 || r.right>window.innerWidth+2);
     }).map(el=>({text:el.textContent?.slice(0,65),rect:el.getBoundingClientRect().toJSON()})));
     expect(oversized,path+" heading bounds").toEqual([]);
@@ -35,13 +38,13 @@ test("business header stays one row at desktop widths",async({page})=>{
 });
 test("home and organizer presentations show interface components rather than glyph placeholders",async({page})=>{
  await page.goto("/?nostory&lang=en");
- await expect(page.locator(".tt-night-hero .tt-device-phone")).toBeVisible();
- await expect(page.locator(".tt-v12-how .tt-device-phone")).toHaveCount(3);
- await expect(page.locator(".tt-v12-ticket .tt-device-phone")).toHaveCount(2);
+ // The home hero is the torn "TONIGHT" sheet with a real ticket underneath, not a drawn phone.
+ await expect(page.locator(".tt-tear .tt-tear-word").first()).toBeVisible();
+ await expect(page.locator(".tt-tear .tt-tk3")).toHaveCount(1);
  await page.goto("/business?lang=en");
- await expect(page.locator(".tt-business-hero .tt-device-laptop")).toHaveCount(1);
- await expect(page.locator(".tt-business-sides .tt-device-phone")).toHaveCount(2);
- await expect(page.locator(".tt-business-sides .tt-device-laptop")).toHaveCount(1);
+ await expect(page.locator(".tt-business-hero .tp-laptop")).toHaveCount(1);
+ await expect(page.locator(".tt-business-sides .tp-sides-row .tp-phone")).toHaveCount(2);
+ await expect(page.locator(".tt-business-sides .tp-sides-row .tp-laptop")).toHaveCount(1);
  await expect(page.locator(".tt-business-apply-form input")).toHaveCount(3);
  await expect(page.locator(".tt-business-apply-form textarea")).toHaveCount(1);
 });
@@ -59,6 +62,7 @@ test("sample tickets do not present a QR code as real admission",async({page})=>
 
 
 test("event language selector stays readable and selectable at mobile and desktop widths",async({page})=>{
+ test.setTimeout(120_000); // Twelve real navigations plus rendering across six viewports.
  for(const mode of ["dark","light"] as const)for(const width of [320,375,390,430,768,1280]){
   await page.setViewportSize({width,height:844});
   await page.addInitScript(t=>localStorage.setItem("tt4-theme",t),mode);
