@@ -62,10 +62,12 @@ class FinanceSandboxIntegration(unittest.TestCase):
             self.assertEqual(client.post(base + "/preview", headers=owner_headers,
                 json={"amount_minor":101}).status_code, 409)
             self.assertEqual(client.post(base + "/default", headers=owner_headers).status_code, 409)
-            one = client.post(base + "/approve", headers=owner_headers)
+            first_id = submitted.json()["id"]
+            self.assertEqual(client.post(base + "/approve", headers=owner_headers, json={"proposal_id": first_id, "confirm": False}).status_code,422)
+            one = client.post(base + "/approve", headers=owner_headers, json={"proposal_id":first_id,"confirm":True})
             self.assertEqual(one.status_code, 200, one.text)
             self.assertEqual(one.json()["status"], "pending")
-            approved = client.post(base + "/approve", headers=partner_headers)
+            approved = client.post(base + "/approve", headers=partner_headers, json={"proposal_id":first_id,"confirm":True})
             self.assertEqual(approved.status_code, 200, approved.text)
             self.assertEqual(approved.json()["status"], "approved")
             quote = client.post(base + "/preview", headers=owner_headers,
@@ -86,16 +88,28 @@ class FinanceSandboxIntegration(unittest.TestCase):
             self.assertEqual(client.post(base, headers=owner_headers, json={"shares": [
                 {"organization_account_id": owner_id, "basis_points": 7000},
                 {"organization_account_id": partner_id, "basis_points": 3100}]}).status_code, 422)
-            self.assertEqual(client.post(base + "/approve", headers=owner_headers).status_code, 200)
-            self.assertEqual(client.post(base + "/reject", headers=partner_headers).json()["status"], "rejected")
-            self.assertEqual(client.post(base + "/approve", headers=owner_headers).status_code, 409)
+            revision_id = revision.json()["id"]
+            self.assertEqual(client.post(base + "/approve", headers=owner_headers, json={"proposal_id":first_id,"confirm":True}).status_code,409)
+            self.assertEqual(client.post(base + "/approve", headers=owner_headers, json={"proposal_id":revision_id,"confirm":True}).status_code, 200)
+            self.assertEqual(client.post(base + "/reject", headers=partner_headers, json={"proposal_id":revision_id,"confirm":True}).json()["status"], "rejected")
+            self.assertEqual(client.post(base + "/approve", headers=owner_headers, json={"proposal_id":revision_id,"confirm":True}).status_code, 409)
 
             third = client.post(base, headers=owner_headers, json={"shares": [
                 {"organization_account_id": owner_id, "basis_points": 7000},
                 {"organization_account_id": partner_id, "basis_points": 3000}]})
             self.assertEqual(third.status_code, 201, third.text)
-            self.assertEqual(client.post(base + "/approve", headers=owner_headers).status_code, 200)
-            self.assertEqual(client.post(base + "/approve", headers=partner_headers).json()["status"], "approved")
+            third_id = third.json()["id"]
+            self.assertEqual(client.post(base + "/approve", headers=owner_headers,json={"proposal_id":third_id,"confirm":True}).status_code,200)
+            self.assertEqual(client.post(base + "/approve", headers=partner_headers,json={"proposal_id":third_id,"confirm":True}).json()["status"],"approved")
+
+            model_a = {"gross_minor":1000,"refund_minor":100,"fee_minor":50,
+                       "expense_minor":200,"reserve_minor":100}
+            result = client.post(base + "/model-a-preview",headers=owner_headers,json=model_a)
+            self.assertEqual(result.status_code,200,result.text)
+            self.assertFalse(result.json()["inputs_verified"])
+            self.assertFalse(result.json()["payment_enabled"])
+            self.assertEqual(result.json()["distributable_minor"],550)
+            self.assertEqual(client.post(base + "/model-a-preview",headers=outsider_headers,json=model_a).status_code,403)
 
             # Leaving invalidates a prior financial agreement, even if later re-invited.
             self.assertEqual(client.delete(
