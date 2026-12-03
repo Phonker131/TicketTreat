@@ -41,6 +41,7 @@ from demo_roles import EventOwnership
 from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                           OrganizerContractVersion, FinanceLedgerEntry,
                           FinanceDocument, FinanceDocumentPayload, contract_digest)
+from demo_econtracts import ContractEvidence, ContractSigningApproval, canonical, digest
 from demo_stripe_api import install_stripe_api
 from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent, active_hold_count
 from demo_stripe_sandbox import StripeSandboxError
@@ -65,7 +66,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             EventPublication.__table__, EventPilotSettings.__table__,
             WaitlistOffer.__table__,
             OrganizerFinanceProfile.__table__, OrganizerContractVersion.__table__,
-            OrganizerContractAcceptance.__table__, FinanceLedgerEntry.__table__,
+            OrganizerContractAcceptance.__table__, ContractSigningApproval.__table__, ContractEvidence.__table__, FinanceLedgerEntry.__table__,
             FinanceDocument.__table__, FinanceDocumentPayload.__table__,
             StripeCheckoutAttempt.__table__, StripeWebhookReceipt.__table__, StripeSellerSecurityEvent.__table__,
         ])
@@ -76,7 +77,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             db.add(main.DemoGuest(id=self.guest_id, access_token=secrets.token_urlsafe(32),
                                   first_name="Buyer", email="buyer@example.invalid"))
             db.add(WebAccount(id=self.owner_id, password_hash="not-a-real-secret",
-                              first_name="Seller", last_name="Test", guest_id=999))
+                              first_name="Seller", last_name="Test", email="seller@example.invalid", guest_id=999))
             db.add(Event(id=41, title="Test Concert", price=Decimal("129.90"),
                          currency="CZK", max_participants=1,
                          starts_at=datetime.utcnow()+timedelta(hours=3), is_cancelled=False))
@@ -86,12 +87,34 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                         vat_status="non_payer",
                         stripe_account_id=CONNECTED, charges_enabled=True,
                         payouts_enabled=True, verified_at=datetime.now(timezone.utc)))
-            db.add(OrganizerContractVersion(id=1, version="ci-test", language="en",
+            db.add(OrganizerContractVersion(id=1, version="ci-test", language="cs",
                     body="Test agreement", sha256=contract_digest("Test agreement"), status="published",
                     published_at=datetime.now(timezone.utc)))
             db.add(OrganizerContractAcceptance(id=1, owner_account_id=self.owner_id,
                     signer_account_id=self.owner_id, contract_id=1,
                     contract_sha256=contract_digest("Test agreement"), accepted_at=datetime.now(timezone.utc)))
+            db.add(OrganizerContractVersion(id=2, version="ci-test", language="en",
+                    body="English test agreement", sha256=contract_digest("English test agreement"), status="published",
+                    published_at=datetime.now(timezone.utc)-timedelta(seconds=1)))
+            db.add(WebAccount(id=8, password_hash="not-a-real-secret", first_name="Reviewer",
+                              last_name="Test", guest_id=998))
+            identity = {"seller_name":"Concert Seller s.r.o.","seller_ico":"00177041",
+                        "seller_address":"Test address","signer_name":"Seller Test",
+                        "signer_email":"seller@example.invalid","authority_reference":"test authority",
+                        "operator_name":"Test operator","operator_ico":"12345678",
+                        "operator_address":"Test address","operator_offer_reference":"test offer"}
+            db.add(ContractSigningApproval(id=1, owner_account_id=self.owner_id, signer_account_id=self.owner_id,
+                        reviewer_account_id=8, version="ci-test", cs_sha256=digest("Test agreement"),
+                        en_sha256=digest("English test agreement"), identity_json=canonical(identity),
+                        reviewed_at=datetime.now(timezone.utc)-timedelta(seconds=1)))
+            payload=canonical({"fixture":"synthetic"})
+            db.add(ContractEvidence(id=1, acceptance_id=1, owner_account_id=self.owner_id, approval_id=1,
+                        version="ci-test", evidence_json=payload, evidence_sha256=digest(payload),
+                        pdf_bytes=b"%PDF-fixture", pdf_sha256=digest(b"%PDF-fixture")))
+        self.legal_switches = patch.dict(os.environ, {"TT_ECONTRACT_SIGNING_ENABLED":"YES",
+            "TT_ECONTRACT_APPROVED_VERSION":"ci-test", "TT_ECONTRACT_CS_SHA256":digest("Test agreement"),
+            "TT_ECONTRACT_EN_SHA256":digest("English test agreement")})
+        self.legal_switches.start()
         self.fake_main = SimpleNamespace(
             Event=Event, DemoGuest=main.DemoGuest, DemoTicket=main.DemoTicket,
             event_has_started=main.event_has_started,
@@ -125,6 +148,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
 
     def tearDown(self):
         self.switches.stop()
+        self.legal_switches.stop()
         self.client.close()
         self.engine.dispose()
 
@@ -168,6 +192,16 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             db.get(OrganizerContractAcceptance, 1).signature_method = "qa_session_ack"
         self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
 
+    def test_checkout_rejects_legacy_acceptance_without_evidence(self):
+        with self.sessions.begin() as db:
+            db.query(ContractEvidence).delete()
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_checkout_rejects_revoked_signatory(self):
+        with self.sessions.begin() as db:
+            db.get(ContractSigningApproval, 1).revoked_at=datetime.now(timezone.utc)
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
     def test_checkout_rechecks_account_when_resuming_session(self):
         first = self.client.post("/demo/me/events/41/stripe-checkout", json={})
         self.assertEqual(first.status_code, 201, first.text)
@@ -180,6 +214,8 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
     def test_qa_checkout_defers_local_legal_review_without_weakening_stripe(self):
         with self.sessions.begin() as db:
             db.get(OrganizerFinanceProfile, self.owner_id).verified_at = None
+            db.query(ContractEvidence).delete()
+            db.query(ContractSigningApproval).delete()
             db.query(OrganizerContractAcceptance).delete()
             db.query(OrganizerContractVersion).delete()
         self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])

@@ -60,6 +60,13 @@ def active_release(cs, en):
 def approved_identity(approval, account, profile, cs, en):
     if not approval or approval.revoked_at or not profile or not account or not cs or not en:
         return None
+    if not approval.reviewed_at:
+        return None
+    reviewed = approval.reviewed_at
+    if reviewed.tzinfo is None:
+        reviewed = reviewed.replace(tzinfo=timezone.utc)
+    if reviewed > datetime.now(timezone.utc):
+        return None
     if (approval.owner_account_id != account.id or approval.signer_account_id != account.id
         or approval.reviewer_account_id == account.id or approval.version != cs.version
         or approval.cs_sha256 != cs.sha256 or approval.en_sha256 != en.sha256):

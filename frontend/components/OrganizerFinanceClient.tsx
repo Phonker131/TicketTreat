@@ -262,7 +262,7 @@ export function OrganizerFinanceClient(){
       setExpenses(manual.entries);setExpenseTotal(manual.summary.manual_expenses_minor);
       setExpenseCategories(manual.summary.by_category);
       setExpenseEvents(eventChoices.events);
-      setContract(agreement);setProfile(details);
+      setContract(agreement);setAgreed(false);setContractCode("");setProfile(details);
       setName(details.legal_name||"");setIco(details.ico||"");
       setDic(details.dic||"");
       setVat(details.vat_status==="payer"||details.vat_status==="exempt"?details.vat_status:"non_payer");

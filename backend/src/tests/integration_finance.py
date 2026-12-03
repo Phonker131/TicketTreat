@@ -138,39 +138,28 @@ class OrganizerFinanceIntegration(unittest.TestCase):
             self.assertEqual(client.get("/demo/manage/finance/export",headers=owner_auth).status_code,405)
             self.assertEqual(self.finance_step(client,owner_auth,3,
                 "/demo/manage/finance/export",{"month":"2026-11"}).status_code,401)
-            self.assertEqual(self.finance_step(client,owner_auth,4,
-                "/demo/manage/finance/contract/accept",{"contract_id":999999,
-                "digest":"0"*64,"confirm_authority":True}).status_code,409)
-
+            # A legal release requires both approved languages and a separately verified signatory.
             with SessionLocal() as db:
                 contract=OrganizerContractVersion(version="ci-"+secrets.token_hex(8),
                     language="cs",body=contract_body,sha256=contract_digest(contract_body),
                     status="published",published_at=datetime.now(timezone.utc))
                 db.add(contract);db.commit()
                 contract_id=contract.id
+            payload={"contract_id":contract_id,"digest":contract_digest(contract_body),
+                     "confirm_authority":True,"confirm_terms":True,"approval_id":999999}
             self.assertEqual(client.post("/demo/manage/finance/contract/accept",
-                headers=member_auth,json={"contract_id":contract_id,
-                    "digest":contract_digest(contract_body),
-                    "confirm_authority":True,"mfa_code":"000000"}).status_code,403)
-            accepted=self.finance_step(client,owner_auth,4,
-                "/demo/manage/finance/contract/accept",{"contract_id":contract_id,
-                    "digest":contract_digest(contract_body),"confirm_authority":True})
-            self.assertEqual(accepted.status_code,200,accepted.text)
-            self.assertEqual(accepted.json()["signature_method"],"web_mfa_ack")
-            self.assertEqual(self.finance_step(client,owner_auth,5,
-                "/demo/manage/finance/contract/accept",{"contract_id":contract_id,
-                    "digest":contract_digest(contract_body),
-                    "confirm_authority":True}).json()["status"],"already_accepted")
-
+                headers=member_auth,json={**payload,"mfa_code":"000000"}).status_code,403)
+            rejected=self.finance_step(client,owner_auth,4,
+                "/demo/manage/finance/contract/accept",payload)
+            self.assertEqual(rejected.status_code,409,rejected.text)
             with SessionLocal() as db:
                 record=db.query(OrganizerContractAcceptance).filter(
                     OrganizerContractAcceptance.owner_account_id==owner_id,
                     OrganizerContractAcceptance.contract_id==contract_id).first()
-                self.assertIsNotNone(record)
-                self.assertEqual(record.contract_sha256,contract_digest(contract_body))
+                self.assertIsNone(record)
                 audit=db.query(FinanceAccessAudit).filter(
                     FinanceAccessAudit.owner_account_id==owner_id).all()
-                self.assertTrue(any(row.action=="contract_accepted" for row in audit))
+                self.assertFalse(any(row.action=="contract_accepted" for row in audit))
                 self.assertTrue(any(row.action=="summary_viewed" for row in audit))
                 self.assertTrue(any(row.action=="csv_exported" for row in audit))
                 # A permanent ban overrides an existing 15-minute unlock.

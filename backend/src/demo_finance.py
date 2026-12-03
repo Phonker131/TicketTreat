@@ -1155,7 +1155,7 @@ def install_finance_api(app, get_db):
         if dic and not re.fullmatch(r"[A-Z0-9]{3,32}", dic):
             raise HTTPException(422, "invalid_finance_dic")
         # Serialization by immutable owner ID; no self-approval of KYC/taxes.
-        db.query(type(account)).filter(type(account).id == account.id).with_for_update().first()
+        db.query(type(account)).filter(type(account).id == account.id).populate_existing().with_for_update().first()
         profile = db.query(OrganizerFinanceProfile).filter(OrganizerFinanceProfile.owner_account_id==account.id).with_for_update().first()
         if profile is not None:
             from demo_stripe_payments import StripeCheckoutAttempt
@@ -1428,9 +1428,9 @@ def install_finance_api(app, get_db):
         if qa_relaxed_auth() or not active_release(cs, en) or not _verified_email(db, account.id):
             return None
         q = db.query(ContractSigningApproval).filter_by(owner_account_id=account.id, version=cs.version)
-        approval = (q.with_for_update() if lock else q).first()
+        approval = (q.populate_existing().with_for_update() if lock else q).first()
         profile_q = db.query(OrganizerFinanceProfile).filter_by(owner_account_id=account.id)
-        profile = (profile_q.with_for_update() if lock else profile_q).first()
+        profile = (profile_q.populate_existing().with_for_update() if lock else profile_q).first()
         identity = approved_identity(approval, account, profile, cs, en)
         return (cs, en, approval, identity) if identity else None
 
