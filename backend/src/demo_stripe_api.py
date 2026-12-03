@@ -202,10 +202,11 @@ def _process_refund(db: Session, main, signed: dict) -> dict:
         ticket = db.query(main.DemoTicket).filter(
             main.DemoTicket.stripe_attempt_id == row.attempt_id,
         ).first()
-        if ticket and ticket.ticket_status == "active":
-            ticket.ticket_status = "cancelled"
+        if ticket:
+            if ticket.ticket_status == "active":
+                ticket.ticket_status = "cancelled"
+                ticket.cancelled_at = utcnow()
             ticket.payment_status = "refunded"
-            ticket.cancelled_at = utcnow()
     db.add(StripeWebhookReceipt(stripe_event_id=signed["id"],
                                 attempt_id=row.attempt_id, event_type="charge.refunded"))
     db.commit()
@@ -486,10 +487,12 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             minor = exact_minor_units(event.price, event.currency)
         except StripeSandboxError:
             raise HTTPException(409, "invalid_event_price") from None
-        if not _checkout_available(db, event_id):
-            raise HTTPException(409, "organizer_stripe_unavailable")
         owner = db.get(EventOwnership, event_id)
-        profile = db.get(OrganizerFinanceProfile, owner.owner_account_id)
+        profile = (db.query(OrganizerFinanceProfile).filter(
+            OrganizerFinanceProfile.owner_account_id == owner.owner_account_id).with_for_update().first()
+            if owner else None)
+        if profile is None or not _checkout_available(db, event_id):
+            raise HTTPException(409, "organizer_stripe_unavailable")
         if db.query(main.DemoTicket).filter(main.DemoTicket.event_id == event_id,
                                             main.DemoTicket.guest_id == guest.id,
                                             main.DemoTicket.ticket_status == "active").first():
@@ -636,7 +639,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             raise HTTPException(400, "checkout_session_mismatch")
         row.session_id = session_id
         row.payment_intent_id = session["payment_intent"]
-        if row.status != "paid":
+        if row.status not in {"paid", "refunded", "needs_review"}:
             from demo_finance import FinanceLedgerEntry
             if not db.query(FinanceLedgerEntry.id).filter(
                 FinanceLedgerEntry.source == "stripe",
