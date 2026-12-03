@@ -456,6 +456,25 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             self.assertEqual(db.query(main.DemoTicket).count(),0)
             self.assertEqual(db.query(FinanceLedgerEntry).one().amount_minor,12990)
 
+    def test_webhook_cannot_bind_unknown_session_to_unbound_order(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions.begin() as db:
+            row=db.query(StripeCheckoutAttempt).one()
+            attempt=row.attempt_id
+            row.session_id=None
+            row.status="creating"
+        event=self.signed("checkout.session.completed","evt_unbound_attempt",
+                          {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=event), \
+             patch("demo_stripe_api.retrieve_session") as provider:
+            reply=self.client.post("/demo/stripe/connect/webhook",content=b"signed")
+            self.assertEqual(reply.status_code,409,reply.text)
+            provider.assert_not_called()
+        with self.sessions() as db:
+            self.assertIsNone(db.query(StripeCheckoutAttempt).one().session_id)
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),0)
+            self.assertEqual(db.query(main.DemoTicket).count(),0)
+
     def test_wrong_checkout_metadata_fails_without_sale(self):
         self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
         with self.sessions() as db:
