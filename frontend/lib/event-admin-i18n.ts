@@ -434,8 +434,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "Старые записи Telegram учитываются во вместимости, но не во всех QR-метриках.",
-    "Legacy Telegram registrations count toward occupancy, but not every QR metric.",
-    "Starší registrace z Telegramu se počítají do obsazenosti, ale ne do všech QR metrik.",
+    "Legacy registrations count toward occupancy, but not every QR metric.",
+    "Starší registrace se počítají do obsazenosti, ale ne do všech QR metrik.",
     "Старі реєстрації Telegram враховуються в заповненості, але не в усіх QR-показниках."
   ],
   [
@@ -590,8 +590,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "В Telegram бот может написать только тем, кто ранее открыл чат с TicketTreat. Подтверждения входа и пароли по этому каналу не отправляются.",
-    "The Telegram bot can only message people who already started it. Login codes and passwords are never sent here.",
-    "Bot na Telegramu může psát jen lidem, kteří s ním již začali chat. Přihlašovací kódy ani hesla se takto neposílají.",
+    "The existing messaging channel reaches only previously connected recipients. Login codes and passwords are never sent here.",
+    "Dřívější doručovací kanál osloví jen dříve propojené příjemce. Přihlašovací kódy ani hesla se takto neposílají.",
     "Telegram-бот може писати лише користувачам, які раніше відкрили чат. Коди входу та паролі тут не надсилаються."
   ],
   [
@@ -884,8 +884,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "доставок через email и/или Telegram.",
-    "deliveries via email and/or Telegram.",
-    "doručení e-mailem a/nebo Telegramem.",
+    "deliveries via email and/or the existing channel.",
+    "doručení e-mailem a/nebo dřívějším kanálem.",
     "доставок через email і/або Telegram."
   ],
   [
@@ -1136,8 +1136,8 @@ const messages: Array<[string,string,string,string]> = [
   ],
   [
     "Permanent operation. If linked Telegram registrations, future events or retained financial records exist, the API refuses deletion for manual review.",
-    "Permanent operation. Linked Telegram registrations, upcoming events or retained financial records will block automatic erasure for manual review.",
-    "Nevratná operace. Propojené registrace Telegramu, budoucí akce nebo uchovávané finanční údaje mohou automatický výmaz zablokovat a vyžadovat ruční kontrolu.",
+    "Permanent operation. Linked legacy registrations, upcoming events or retained financial records will block automatic erasure for manual review.",
+    "Nevratná operace. Propojené starší registrace, budoucí akce nebo uchovávané finanční údaje mohou automatický výmaz zablokovat a vyžadovat ruční kontrolu.",
     "Незворотна дія. Пов’язані реєстрації Telegram, майбутні події або фінансові записи можуть заблокувати автоматичне видалення для ручної перевірки."
   ],
   [
