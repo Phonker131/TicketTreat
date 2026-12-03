@@ -1576,14 +1576,17 @@ def install_account_moderation(app, get_db):
                          admin:WebAccount=Depends(admin_account),
                          db:Session=Depends(get_db)):
         from demo_account_recovery import email_is_verified
+        # Same lock order as resubmission; prevent stale role grants.
+        target=db.query(WebAccount).filter(WebAccount.id==account_id).with_for_update().first()
         application=db.query(OrganizerApplication).filter(
             OrganizerApplication.account_id==account_id).with_for_update().first()
         if application is None or (application.status!="pending" and
                 not (application.status=="needs_info" and not payload.approve)):
             raise HTTPException(404,"pending_application_not_found")
-        target=db.query(WebAccount).filter(WebAccount.id==account_id).first()
         if target is None or (payload.approve and not email_is_verified(db,target.id)):
             raise HTTPException(409,"account_or_verification_missing")
+        if payload.approve and role_for(db,target)!="participant":
+            raise HTTPException(409,"account_role_changed")
         if payload.approve and active_ban(db, account_id):
             raise HTTPException(409, "account_banned")
         if account_id==admin.id:

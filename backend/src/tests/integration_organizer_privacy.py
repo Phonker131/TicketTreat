@@ -103,6 +103,24 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 stale=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
                     headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":"1","language":"en"})
                 self.assertEqual(stale.status_code,409,stale.text)
+                reason="The submitted event is outside our current format policy."
+                rejected=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
+                    headers=admin,json={"approve":False,"format_category":"excluded","reason_code":"format","reason":reason,"revision":current["revision"],"language":"en"})
+                self.assertEqual(rejected.status_code,200,rejected.text)
+                rejected_state=client.get("/demo/auth/organizer-application",headers=applicant).json()
+                self.assertEqual(rejected_state["role"],"participant")
+                self.assertEqual(rejected_state["decision"]["reason"],reason)
+                self.assertEqual(rejected_state["decision"]["reason_code"],"format")
+                self.assertNotIn("reviewer_id",rejected_state["decision"])
+                retry=client.post("/demo/auth/organizer-application",headers=applicant,
+                    json={**data,"description":"We plan to organize small social workshops in Prague."})
+                self.assertEqual(retry.status_code,429,retry.text)
+                fresh=client.post("/demo/auth/organizer-application",headers=applicant,
+                    json={**data,"description":"We plan to organize a board game community evening in Prague."})
+                self.assertEqual(fresh.status_code,202,fresh.text)
+                current=client.get("/demo/auth/organizer-application",headers=applicant).json()
+                self.assertIsNone(current["decision"])
+                self.assertEqual(current["status"],"pending")
                 approved=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
                     headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":current["revision"],"language":"en"})
                 self.assertEqual(approved.status_code,200,approved.text)

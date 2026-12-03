@@ -84,7 +84,10 @@ def review_transition(row,payload,admin_id):
     if first:
         if first["reviewer_id"]==admin_id:
             raise ValueError("independent_reviewer_required")
-        if not payload.approve or payload.format_category!="borderline":
+        # A distinct reviewer may disagree and issue a reasoned rejection.
+        if not payload.approve:
+            return False
+        if payload.format_category!="borderline":
             raise ValueError("borderline_review_requires_resolution")
         if first["decision"]!=decision_snapshot(payload):
             raise ValueError("borderline_review_changed")
