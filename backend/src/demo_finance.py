@@ -43,6 +43,7 @@ class OrganizerFinanceProfile(Base):
     charges_enabled = Column(Boolean, nullable=False, default=False)
     payouts_enabled = Column(Boolean, nullable=False, default=False)
     verified_at = Column(DateTime(timezone=True), nullable=True)
+    verified_payout_sha256 = Column(String(64), nullable=True)
     __table_args__ = (CheckConstraint(
         "vat_status IN ('unverified', 'non_payer', 'payer', 'exempt')",
         name="ck_finance_vat_status"),)
@@ -903,6 +904,7 @@ def install_finance_api(app, get_db):
         record_rate(db, "finance_connect_provision", str(owner), 3600)
         if os.getenv("STRIPE_EMBEDDED_FINANCE_ENABLED", "false").lower() != "true":
             raise HTTPException(409, "stripe_finance_not_enabled")
+        sensitive_otp(db, account.id, payload.mfa_code)
         profile = db.query(OrganizerFinanceProfile).filter(
             OrganizerFinanceProfile.owner_account_id == owner).with_for_update().first()
         if profile is None or not profile.legal_name or not profile.ico:
@@ -924,7 +926,6 @@ def install_finance_api(app, get_db):
             raise HTTPException(503, "stripe_finance_unavailable") from None
         intent = db.get(StripeAccountProvision, owner)
         if intent is None:
-            sensitive_otp(db, account.id, payload.mfa_code)
             intent = StripeAccountProvision(
                 owner_account_id=owner, country=payload.country,
                 entity_type=payload.entity_type, dashboard=payload.dashboard,
@@ -933,7 +934,7 @@ def install_finance_api(app, get_db):
             db.add(intent)
             db.commit()
         elif (intent.country != payload.country or intent.entity_type != payload.entity_type or
-              intent.dashboard != payload.dashboard):
+              intent.dashboard != payload.dashboard or intent.display_name != profile.legal_name.strip()):
             raise HTTPException(409, "stripe_provision_identity_immutable")
         else:
             # Retrying a previous provider call is still a sensitive action.
@@ -950,6 +951,8 @@ def install_finance_api(app, get_db):
         # must attach the same provider account and never replace ownership.
         profile = db.query(OrganizerFinanceProfile).filter(
             OrganizerFinanceProfile.owner_account_id == owner).with_for_update().first()
+        if profile is None or profile.legal_name.strip() != intent.display_name:
+            raise HTTPException(409, "stripe_provision_identity_immutable")
         if profile.stripe_account_id and profile.stripe_account_id != provisioned:
             raise HTTPException(409, "stripe_account_race_detected")
         profile.stripe_account_id = provisioned
@@ -1062,6 +1065,10 @@ def install_finance_api(app, get_db):
             raise HTTPException(409,"pilot_seller_review_not_allowed") from None
         guard_rate(db,"finance_pilot_review",str(account.id),5,3600)
         record_rate(db,"finance_pilot_review",str(account.id),3600)
+        if os.getenv("STRIPE_PILOT_NEW_SALES") == "YES":
+            raise HTTPException(409,"pilot_pause_required_for_review")
+        # Rate recording commits, so consume the OTP before taking the seller lock.
+        sensitive_otp(db,account.id,payload.mfa_code)
         profile = db.query(OrganizerFinanceProfile).filter(
             OrganizerFinanceProfile.owner_account_id==payload.owner_account_id).with_for_update().first()
         if (profile is None or profile.ico!=payload.expected_ico
@@ -1071,9 +1078,9 @@ def install_finance_api(app, get_db):
                                                profile.legal_name, profile.stripe_account_id)
                 or profile.stripe_account_id!=os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT")):
             raise HTTPException(409,"pilot_seller_identity_mismatch")
-        sensitive_otp(db,account.id,payload.mfa_code)
         if not account_ready(profile.stripe_account_id) or not payout_destination_ready(profile.stripe_account_id):
             raise HTTPException(409,"stripe_seller_not_verified")
+        profile.verified_payout_sha256=os.getenv("STRIPE_PILOT_PAYOUT_SHA256")
         profile.verified_at=datetime.now(timezone.utc)
         profile.charges_enabled=True
         profile.payouts_enabled=True
@@ -1102,9 +1109,11 @@ def install_finance_api(app, get_db):
         profile = db.query(OrganizerFinanceProfile).filter(OrganizerFinanceProfile.owner_account_id==account.id).with_for_update().first()
         if profile is not None:
             from demo_stripe_payments import StripeCheckoutAttempt
-            if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.owner_account_id==account.id).first():
+            if (profile.stripe_account_id or db.get(StripeAccountProvision, account.id) is not None
+                    or db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.owner_account_id==account.id).first()):
                 if (profile.legal_name, profile.ico, profile.dic, profile.vat_status) != (legal_name, payload.ico, dic, payload.vat_status):
                     raise HTTPException(409, "stripe_financial_history_locked")
+                access_audit(db, request, account.id, account.id, "profile_unchanged")
                 return profile_dict(profile)
         if profile is None:
             profile = OrganizerFinanceProfile(owner_account_id=account.id)
@@ -1112,6 +1121,7 @@ def install_finance_api(app, get_db):
         profile.legal_name, profile.ico, profile.dic = legal_name, payload.ico, dic
         profile.vat_status = payload.vat_status
         profile.verified_at = None
+        profile.verified_payout_sha256 = None
         # Changing legal seller identity invalidates payout readiness.
         profile.charges_enabled = False
         profile.payouts_enabled = False
