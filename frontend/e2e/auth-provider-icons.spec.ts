@@ -54,7 +54,9 @@ test("Facebook joins Google as a second public icon when enabled",async({page})=
   const row=page.locator(".tt-auth-social-row");
   await expect(row.locator("button.tt-auth-provider-button")).toHaveCount(2);
   await expect(row.locator("button.tt-auth-provider-facebook")).toHaveAttribute("aria-label","Pokračovat přes Facebook");
-  await expect(row.getByText("V testování")).toBeVisible();
+  await expect(row.locator(".tt-facebook-beta-tag")).toHaveCount(0);
+  await expect(row).not.toContainText(/V testování|In testing/i);
+  await expect(row.locator("button.tt-auth-provider-facebook")).toBeEnabled();
   await expect(page.getByRole("button",{name:/Telegram/i})).toHaveCount(0);
   const positions=await row.locator("button.tt-auth-provider-button").evaluateAll(buttons=>buttons.map(button=>{
     const box=button.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top};
