@@ -210,7 +210,7 @@ export function BroadcastClient(){
         <label>{language==="cs"?"Přiložit obrázek z telefonu nebo počítače (nepovinné)":"Attach an image from your phone or computer (optional)"}
           <input type="file" accept="image/*" disabled={busy||imageBusy}
             onChange={e=>{void addImage(e.target.files?.[0]);e.currentTarget.value="";}}/>
-          <small>{language==="cs"?"Vyberte fotku do 25 MB. Před odesláním ji zmenšíme a bezpečně uložíme pro e-mail i Telegram.":"Choose a photo up to 25 MB. It is resized and stored for email and Telegram delivery."}</small>
+          <small>{language==="cs"?"Vyberte fotku do 25 MB. Před odesláním ji zmenšíme a bezpečně uložíme pro e-mail a další dříve nastavený kanál.":"Choose a photo up to 25 MB. It is resized and stored for email and existing-channel delivery."}</small>
           {imageBusy&&<span role="status">{language==="cs"?"Nahrávání obrázku…":"Uploading image…"}</span>}
         </label>
         {imageUrl&&<button type="button" className="button button-outline" onClick={()=>{setImageUrl("");invalidate();}}>{language==="cs"?"Odebrat obrázek":"Remove image"}</button>}
@@ -230,7 +230,7 @@ export function BroadcastClient(){
         {preview&&<>
           <div className="tt-broadcast-stats">
             <div><strong>{preview.email_recipients}</strong><span>Email</span><small>{preview.email_available?tr("Подключён"):tr("Провайдер отключён")}</small></div>
-            <div><strong>{preview.telegram_recipients}</strong><span>Telegram</span><small>{preview.telegram_available?tr("Подключён"):tr("Бот недоступен")}</small></div>
+            <div><strong>{preview.telegram_recipients}</strong><span>{language==="cs"?"Dřívější kanál":"Previous channel"}</span><small>{preview.telegram_available?tr("Подключён"):tr("Бот недоступен")}</small></div>
           </div>
           {allCount===0&&<p role="status">{tr("Сейчас нет адресатов для рассылки.")}</p>}
           <label className="tt-broadcast-consent">
@@ -261,7 +261,7 @@ export function BroadcastClient(){
         {history.map(c=><article className="tt-broadcast-history" key={c.id}>
           <div><strong>{c.subject}</strong><small>#{c.id}, {c.scope==="global"?tr("Все пользователи"):tr("Ивент #")+c.event_id}, {new Date(c.created_at).toLocaleString(localeForLanguage(language))}</small></div>
           <p>Email: {c.emails.sent||0}/{c.email_count} {tr("отправлено")}, {c.emails.failed||0} {tr("ошибок")}</p>
-          <p>Telegram: {c.telegram.sent||0}/{c.telegram_count} {tr("отправлено")}, {c.telegram.failed||0} {tr("ошибок")}, {c.telegram.skipped||0} {tr("недоступно")}</p>
+          <p>{language==="cs"?"Dřívější kanál":"Previous channel"}: {c.telegram.sent||0}/{c.telegram_count} {tr("отправлено")}, {c.telegram.failed||0} {tr("ошибок")}, {c.telegram.skipped||0} {tr("недоступно")}</p>
         </article>)}
       </section>
     </>}
