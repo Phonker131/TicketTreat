@@ -31,3 +31,28 @@ def equal_shares(organization_ids: list[int]) -> dict[int, int]:
         raise ValueError("Invalid organization set")
     base, remainder = divmod(10000, len(ids))
     return {account_id: base + (index < remainder) for index, account_id in enumerate(ids)}
+
+
+def settlement_preview(*, gross_minor: int, refund_minor: int, fee_minor: int,
+                       expense_minor: int, reserve_minor: int,
+                       shares: Mapping[int, int]) -> dict:
+    """Provisional Model A calculation, not an instruction to transfer money.
+
+    Only amounts for the same event/currency/period may be supplied. The caller
+    must independently verify provider evidence and approve expenses/reserve
+    before using a result for an actual organizer-to-organizer settlement.
+    """
+    values = (gross_minor, refund_minor, fee_minor, expense_minor, reserve_minor)
+    if any(type(value) is not int or not 0 <= value <= 100_000_000 for value in values):
+        raise ValueError("Invalid settlement amount")
+    if refund_minor > gross_minor:
+        raise ValueError("Refund exceeds verified gross")
+    net = gross_minor - refund_minor - fee_minor - expense_minor - reserve_minor
+    allocations = allocate_minor_units(max(0, net), shares)
+    return {
+        "gross_minor": gross_minor, "refund_minor": refund_minor,
+        "fee_minor": fee_minor, "expense_minor": expense_minor,
+        "reserve_minor": reserve_minor, "platform_fee_minor": 0,
+        "distributable_minor": max(0, net), "shortfall_minor": max(0, -net),
+        "allocations": allocations,
+    }
