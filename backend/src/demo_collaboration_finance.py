@@ -16,7 +16,7 @@ from sqlalchemy import (CheckConstraint, Column, DateTime, ForeignKey, Integer,
                         String, UniqueConstraint)
 from sqlalchemy.orm import Session
 
-from collaboration_split import allocate_minor_units, equal_shares
+from collaboration_split import allocate_minor_units, equal_shares, settlement_preview
 from db.base import Base
 
 
@@ -76,6 +76,21 @@ class SplitProposalInput(BaseModel):
 
 class SplitPreviewInput(BaseModel):
     amount_minor: int = Field(ge=0, le=100_000_000)
+
+class SplitDecisionInput(BaseModel):
+    # A click must refer to the exact proposal the organizer saw, never
+    # whichever proposal happens to be latest when the request arrives.
+    proposal_id: int = Field(gt=0)
+    confirm: bool = Field(strict=True)
+
+
+class ModelASettlementPreviewInput(BaseModel):
+    gross_minor: int = Field(strict=True, ge=0, le=100_000_000)
+    refund_minor: int = Field(strict=True, ge=0, le=100_000_000)
+    fee_minor: int = Field(strict=True, ge=0, le=100_000_000)
+    expense_minor: int = Field(strict=True, ge=0, le=100_000_000)
+    reserve_minor: int = Field(strict=True, ge=0, le=100_000_000)
+
 
 
 def membership(db: Session, event_id: int) -> tuple[list[int], str]:
@@ -193,10 +208,15 @@ def propose(db: Session, main, event_id: int, account_id: int,
     return _split_dict(db, row, fingerprint)
 
 
-def decide(db: Session, main, event_id: int, account_id: int, approve: bool) -> dict:
+def decide(db: Session, main, event_id: int, account_id: int, approve: bool,
+           proposal_id: int, confirm: bool) -> dict:
     _lock_event(db, main, event_id)
     ids, fingerprint = _signer(db, event_id, account_id)
     row = _validate_current(_latest(db, event_id), fingerprint)
+    if row.id != proposal_id:
+        raise HTTPException(409, "split_proposal_changed")
+    if confirm is not True:
+        raise HTTPException(422, "split_confirmation_required")
     if row.status != "pending":
         raise HTTPException(409, "split_proposal_not_pending")
     approved = db.get(EventSplitApproval, (row.id, account_id))
@@ -264,14 +284,37 @@ def install_collaboration_finance_test_api(app, get_db, main):
         return propose(db, main, event_id, account.id, body.shares)
 
     @app.post("/demo/manage/events/{event_id}/collaboration-split/approve")
-    def approve_split(event_id: int, db: Session = Depends(get_db), account=Depends(authenticated)):
-        return decide(db, main, event_id, account.id, True)
+    def approve_split(event_id: int, body: SplitDecisionInput, db: Session = Depends(get_db),
+                      account=Depends(authenticated)):
+        return decide(db, main, event_id, account.id, True, body.proposal_id, body.confirm)
 
     @app.post("/demo/manage/events/{event_id}/collaboration-split/reject")
-    def reject_split(event_id: int, db: Session = Depends(get_db), account=Depends(authenticated)):
-        return decide(db, main, event_id, account.id, False)
+    def reject_split(event_id: int, body: SplitDecisionInput, db: Session = Depends(get_db),
+                     account=Depends(authenticated)):
+        return decide(db, main, event_id, account.id, False, body.proposal_id, body.confirm)
 
     @app.post("/demo/manage/events/{event_id}/collaboration-split/preview")
     def preview_split(event_id: int, body: SplitPreviewInput, db: Session = Depends(get_db),
                       account=Depends(authenticated)):
         return preview(db, event_id, account.id, body.amount_minor)
+
+
+    @app.post("/demo/manage/events/{event_id}/collaboration-split/model-a-preview")
+    def model_a_preview(event_id: int, body: ModelASettlementPreviewInput,
+                        db: Session = Depends(get_db), account=Depends(authenticated)):
+        ids, fingerprint = _signer(db, event_id, account.id)
+        row = _validate_current(_latest(db, event_id), fingerprint)
+        if row.status != "approved":
+            raise HTTPException(409, "split_unapproved")
+        parts = db.query(EventSplitShare).filter(EventSplitShare.split_version_id == row.id).all()
+        approvals = {v[0] for v in db.query(EventSplitApproval.organization_account_id).filter(
+            EventSplitApproval.split_version_id == row.id).all()}
+        shares = {part.organization_account_id: part.basis_points for part in parts}
+        if set(shares) != set(ids) or approvals != set(ids):
+            raise HTTPException(409, "split_unapproved")
+        try:
+            quote = settlement_preview(**body.model_dump(), shares=shares)
+        except ValueError:
+            raise HTTPException(422, "invalid_settlement_amount") from None
+        return {"test_only": True, "payment_enabled": False, "inputs_verified": False,
+                "split_version_id": row.id, **quote}

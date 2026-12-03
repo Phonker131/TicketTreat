@@ -381,9 +381,9 @@ export function proposeCollaborationSplit(token:string,eventId:number,shares?:Co
   return request(splitPath(eventId)+(isDefault?"/default":""),{
     method:"POST",headers:accountHeaders(token),...(isDefault?{}:{body:JSON.stringify({shares})})});
 }
-export function decideCollaborationSplit(token:string,eventId:number,approve:boolean):Promise<CollaborationSplitProposal>{
+export function decideCollaborationSplit(token:string,eventId:number,approve:boolean,proposalId:number):Promise<CollaborationSplitProposal>{
   return request(splitPath(eventId)+(approve?"/approve":"/reject"),{
-    method:"POST",headers:accountHeaders(token)});
+    method:"POST",headers:accountHeaders(token),body:JSON.stringify({proposal_id:proposalId,confirm:true})});
 }
 export function previewCollaborationSplit(token:string,eventId:number,amountMinor:number):Promise<{
   test_only:true;payment_enabled:false;split_version_id:number;amount_minor:number;
