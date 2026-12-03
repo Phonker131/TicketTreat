@@ -325,7 +325,7 @@ function PaidCheckout({event,guest,language,source,invite}:{
   const [stripeReady,setStripeReady]=useState(false);
   const [embedded,setEmbedded]=useState<{client_secret:string;publishable_key:string;connected_account:string}|null>(null);
   const checkoutRoot=useRef<HTMLDivElement|null>(null);
-  const refresh=()=>getStripeCheckoutStatus(event.id).then(setState).catch(e=>setError(userFacingError(e,language)));
+  const refresh=()=>getStripeCheckoutStatus(event.id,invite).then(setState).catch(e=>setError(userFacingError(e,language)));
   useEffect(()=>{
     if(!guest)return;
     void refresh();
