@@ -55,12 +55,21 @@ class FacebookPostgresTests(unittest.TestCase):
             me=client.get("/demo/auth/me",headers={"Authorization":"Bearer "+token})
             self.assertEqual(me.status_code,200,me.text)
             self.assertTrue(me.json()["email_verified"])
+            self.assertIs(confirmed.json()["profile"]["facebook_linked"],True)
+            self.assertIs(me.json()["facebook_linked"],True)
             account_id=me.json()["account"]["id"]
             with SessionLocal() as db:
                 self.assertEqual(db.get(FacebookIdentity,profile["id"]).account_id,account_id)
                 self.assertIsNotNone(db.get(VerifiedEmail,account_id))
                 self.assertIsNotNone(db.get(QuickPrivacyConsent,account_id))
                 self.assertEqual(db.query(FacebookPending).filter(FacebookPending.subject==profile["id"]).count(),0)
+            # The flag is computed from the actual identity, not from an OAuth callback or email.
+            with SessionLocal() as db:
+                db.delete(db.get(FacebookIdentity,profile["id"]))
+                db.commit()
+            unlinked=client.get("/demo/auth/me",headers={"Authorization":"Bearer "+token})
+            self.assertEqual(unlinked.status_code,200,unlinked.text)
+            self.assertIs(unlinked.json()["facebook_linked"],False)
 
 
 if __name__=="__main__":unittest.main()
