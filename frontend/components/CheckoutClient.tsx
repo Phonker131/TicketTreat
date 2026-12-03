@@ -175,6 +175,7 @@ export function CheckoutClient() {
               <strong>{isFree ? freeLabel : price}</strong>
             </section>
 
+            {!isFree&&event.stripe_checkout_required!==true&&<p className="state-card" role="status">{paidNotice}</p>}
             {event.stripe_checkout_required===true ? <PaidCheckout event={event} guest={guest} language={language} source={attributionSource} invite={invite}/> : !guest ? (
               <>
               <div className="panel form-stack">
