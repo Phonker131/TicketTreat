@@ -78,3 +78,32 @@ def budget(p: Pilot, *, amount_minor: int, currency: str,
             and type(attempts) is int and 0 <= attempts < p.max_attempts
             and type(committed_minor) is int and 0 <= committed_minor
             and committed_minor + amount_minor <= p.max_total_minor)
+
+
+def onboarding_allowed(owner_id: int, ico: str, legal_name: str,
+                       env: Mapping[str, str] | None = None) -> bool:
+    """Independent, explicit live onboarding approval; no sales switch needed."""
+    e = os.environ if env is None else env
+    owner = e.get("STRIPE_PILOT_OWNER_ID", "")
+    return bool(e.get("STRIPE_PILOT_ONBOARDING") == "YES"
+                and type(owner_id) is int and owner_id > 0 and owner == str(owner_id)
+                and isinstance(ico, str) and re.fullmatch(r"[0-9]{8}", ico)
+                and ico == e.get("STRIPE_PILOT_SELLER_ICO")
+                and isinstance(legal_name, str) and 2 <= len(legal_name) <= 255
+                and legal_name == e.get("STRIPE_PILOT_SELLER_NAME"))
+
+
+def merchant_access_allowed(owner_id: int, ico: str, legal_name: str,
+                            account: str, env: Mapping[str, str] | None = None) -> bool:
+    """Permit only the pinned seller; preserve finance access after sales stop."""
+    e = os.environ if env is None else env
+    return bool(type(owner_id) is int and owner_id > 0
+                and str(owner_id) == e.get("STRIPE_PILOT_OWNER_ID")
+                and isinstance(ico, str) and re.fullmatch(r"[0-9]{8}", ico)
+                and ico == e.get("STRIPE_PILOT_SELLER_ICO")
+                and isinstance(legal_name, str) and 2 <= len(legal_name) <= 255
+                and legal_name == e.get("STRIPE_PILOT_SELLER_NAME")
+                and isinstance(account, str) and re.fullmatch(r"acct_[A-Za-z0-9]{8,64}", account)
+                and (account == e.get("STRIPE_PILOT_CONNECTED_ACCOUNT")
+                     or (not e.get("STRIPE_PILOT_CONNECTED_ACCOUNT")
+                         and onboarding_allowed(owner_id, ico, legal_name, e))))
