@@ -258,3 +258,71 @@ class OrganizerFinanceIntegration(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_verified_bilingual_acceptance_pdf_and_outbox(self):
+        from demo_accounts import WebAccount
+        from demo_account_recovery import VerifiedEmail
+        from demo_finance import OrganizerFinanceProfile
+        from demo_econtracts import ContractEvidence, ContractSigningApproval, canonical, evidence_valid, render_contract_copy
+        from demo_email import EmailOutbox
+        with SessionLocal() as db:
+            owner, _, password, auth = account_with_session(db, "organizer")
+            other, _, other_password, other_auth = account_with_session(db, "organizer")
+            owner_id, other_id = owner.id, other.id
+            identity = {"seller_name":"CI Seller","seller_ico":"00177041","seller_address":"CI address",
+                        "signer_name":owner.first_name+" "+owner.last_name,"signer_email":owner.email,
+                        "authority_reference":"CI only","operator_name":"CI Operator","operator_ico":"12345679",
+                        "operator_address":"CI address","operator_offer_reference":"CI only",
+                        "material_terms_cs":"Pouze testovací podmínky","material_terms_en":"Test terms only"}
+            db.add(VerifiedEmail(account_id=owner_id,verified_at=datetime.now(timezone.utc))) if not db.get(VerifiedEmail,owner_id) else None
+            db.add(OrganizerFinanceProfile(owner_account_id=owner_id,legal_name="CI Seller",ico="00177041"))
+            version="ci-evidence-"+secrets.token_hex(8)
+            cs=OrganizerContractVersion(version=version,language="cs",body="Český test",
+                    sha256=contract_digest("Český test"),status="published",published_at=datetime.now(timezone.utc))
+            en=OrganizerContractVersion(version=version,language="en",body="English test",
+                    sha256=contract_digest("English test"),status="published",published_at=datetime.now(timezone.utc))
+            db.add_all([cs,en]);db.flush()
+            approval=ContractSigningApproval(owner_account_id=owner_id,signer_account_id=owner_id,
+                       version=version,cs_sha256=cs.sha256,en_sha256=en.sha256,identity_json=canonical(identity),
+                       reviewer_account_id=other_id,reviewed_at=datetime.now(timezone.utc))
+            db.add(approval);db.commit()
+            cs_id,en_id,cs_hash,en_hash,approval_id=cs.id,en.id,cs.sha256,en.sha256,approval.id
+        # The provider is never contacted. A synthetic outbox payload is rendered only.
+        env={"TT_ECONTRACT_SIGNING_ENABLED":"YES","TT_ECONTRACT_APPROVED_VERSION":version,
+             "TT_ECONTRACT_CS_SHA256":cs_hash,"TT_ECONTRACT_EN_SHA256":en_hash,
+             "TT_ECONTRACT_EMAIL_APPROVED":"YES","EMAIL_NOTIFICATIONS_ENABLED":"false",
+             "TT_ECONTRACT_EVIDENCE_KEY_ID":"ci","TT_ECONTRACT_EVIDENCE_KEYS_JSON":'{"ci":"'+"a"*64+'"}',
+             "EMAIL_FROM":"test@example.invalid"}
+        with patch.dict(os.environ,env), patch("demo_email.configured",return_value=True), \
+             patch("demo_email._send_resend",side_effect=AssertionError("network not allowed")), TestClient(main.app) as client:
+            enroll_mfa(client,auth,password)
+            enroll_mfa(client,other_auth,other_password)
+            self.assertEqual(self.finance_step(client,auth,1,"/demo/manage/finance/unlock",{}).status_code,200)
+            self.assertEqual(self.finance_step(client,other_auth,1,"/demo/manage/finance/unlock",{}).status_code,200)
+            current=client.get("/demo/manage/finance/contract?language=en",headers=auth)
+            self.assertEqual(current.status_code,200,current.text)
+            self.assertEqual(current.json()["contract"]["id"],en_id)
+            self.assertNotIn("authority_reference",current.json()["contract"]["identity"])
+            payload={"contract_id":en_id,"digest":en_hash,"approval_id":approval_id,
+                     "confirm_authority":True,"confirm_terms":True}
+            signed=self.finance_step(client,auth,2,"/demo/manage/finance/contract/accept",payload)
+            self.assertEqual(signed.status_code,200,signed.text)
+            evidence_id=signed.json()["evidence_id"]
+            self.assertTrue(client.get("/demo/manage/finance/contract?language=cs",headers=auth).json()["accepted"])
+            response=client.get(f"/demo/manage/finance/contract/archive/{evidence_id}",headers=auth)
+            self.assertEqual(response.status_code,200,response.text[:100])
+            self.assertTrue(response.content.startswith(b"%PDF-"))
+            self.assertEqual(client.get(f"/demo/manage/finance/contract/archive/{evidence_id}",headers=other_auth).status_code,404)
+            source=client.get(f"/demo/manage/finance/contract/archive/{evidence_id}/source",headers=auth)
+            self.assertEqual(source.json()["source"]["body_cs"],"Český test")
+            with SessionLocal() as db:
+                row=db.get(ContractEvidence,evidence_id)
+                self.assertTrue(evidence_valid(row))
+                outbox=db.query(EmailOutbox).filter_by(event_key=f"contract-copy:{evidence_id}").one()
+                self.assertEqual(outbox.recipient,identity["signer_email"].lower())
+                rendered=render_contract_copy(outbox,db)
+                self.assertEqual(rendered["attachments"][0]["filename"],f"tickettreat-agreement-{evidence_id}.pdf")
+                db.get(WebAccount,owner_id).email="changed@example.invalid"
+                self.assertIsNone(render_contract_copy(outbox,db))
+                db.rollback()

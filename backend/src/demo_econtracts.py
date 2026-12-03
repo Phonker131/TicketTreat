@@ -79,10 +79,10 @@ def approved_identity(approval, account, profile, cs, en):
         ident = json.loads(approval.identity_json)
         required = ("seller_name", "seller_ico", "seller_address", "signer_name", "signer_email",
                     "authority_reference", "operator_name", "operator_ico", "operator_address",
-                    "operator_offer_reference")
+                    "operator_offer_reference", "material_terms_cs", "material_terms_en")
         if not isinstance(ident, dict) or set(ident) != set(required):
             return None
-        if any(not isinstance(ident[k], str) or not ident[k].strip() or len(ident[k]) > 500 for k in required):
+        if any(not isinstance(ident[k], str) or not ident[k].strip() or len(ident[k]) > (4000 if k.startswith("material_terms_") else 500) for k in required):
             return None
         if (ident["seller_name"] != profile.legal_name or ident["seller_ico"] != profile.ico
             or ident["signer_name"] != (account.first_name + " " + account.last_name)
@@ -144,6 +144,7 @@ def bound_evidence(row, acceptance, approval, cs, en):
             and data["version"] == row.version and data["cs_sha256"] == cs.sha256 and data["en_sha256"] == en.sha256
             and data["identity"] == json.loads(approval.identity_json)
             and data["method"] == METHOD and data["declaration"] == DECLARATION[data["language"]]
+            and data["confirmed_authority"] is True and data["confirmed_terms"] is True
             and digest(data["body_cs"]) == cs.sha256 and digest(data["body_en"]) == en.sha256)
     except (ValueError, KeyError, TypeError, AttributeError):
         return False

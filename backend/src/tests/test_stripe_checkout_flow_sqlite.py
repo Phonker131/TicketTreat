@@ -105,7 +105,8 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                         "seller_address":"Test address","signer_name":"Seller Test",
                         "signer_email":"seller@example.invalid","authority_reference":"test authority",
                         "operator_name":"Test operator","operator_ico":"12345678",
-                        "operator_address":"Test address","operator_offer_reference":"test offer"}
+                        "operator_address":"Test address","operator_offer_reference":"test offer",
+                        "material_terms_cs":"Test CS terms","material_terms_en":"Test EN terms"}
             db.add(ContractSigningApproval(id=1, owner_account_id=self.owner_id, signer_account_id=self.owner_id,
                         reviewer_account_id=8, version="ci-test", cs_sha256=digest("Test agreement"),
                         en_sha256=digest("English test agreement"), identity_json=canonical(identity),
@@ -114,7 +115,8 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                                "signer_account_id":self.owner_id,"version":"ci-test",
                                "cs_sha256":digest("Test agreement"),"en_sha256":digest("English test agreement"),
                                "identity":identity,"method":"web_mfa_ack","language":"cs","declaration":DECLARATION["cs"],
-                               "body_cs":"Test agreement","body_en":"English test agreement"})
+                               "body_cs":"Test agreement","body_en":"English test agreement",
+                               "confirmed_authority":True,"confirmed_terms":True})
             evidence=ContractEvidence(id=1, acceptance_id=1, owner_account_id=self.owner_id, approval_id=1,
                         version="ci-test", evidence_json=payload, evidence_sha256=digest(payload),
                         pdf_bytes=b"%PDF-fixture", pdf_sha256=digest(b"%PDF-fixture"),seal_key_id="ci")

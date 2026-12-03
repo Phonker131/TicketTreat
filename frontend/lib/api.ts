@@ -1274,7 +1274,7 @@ export type FinanceProfile={
 export type FinanceContract={
   status:"pending_legal_review"|"published";accepted:boolean;
   history?:{id:number;version:string;pdf_sha256:string}[];
-  contract:null|{id:number;version:string;language:string;body:string;sha256:string;approval_id:number;identity:Record<string,string>;declaration:string};
+  contract:null|{id:number;version:string;language:string;body:string;sha256:string;approval_id:number;identity:Record<string,string>;material_terms:string;declaration:string};
 };
 export function getFinanceUnlockStatus():Promise<{unlocked:boolean;expires_at:string|null;unlock_minutes:number}>{
   return request("/demo/manage/finance/status");
@@ -1395,6 +1395,10 @@ export function acceptFinanceContract(contractId:number,digest:string,mfaCode:st
   Promise<{status:string;contract_id:number;signature_method?:string}>{
   return request("/demo/manage/finance/contract/accept",{method:"POST",body:JSON.stringify({
     contract_id:contractId,digest,confirm_authority:true,confirm_terms:true,approval_id:approvalId,mfa_code:mfaCode})});
+}
+export function getContractSource(id:number):Promise<{source:Record<string,unknown>;pdf_sha256:string}>{
+  if(!Number.isSafeInteger(id)||id<=0)throw new Error("invalid_document_id");
+  return request(`/demo/manage/finance/contract/archive/${id}/source`);
 }
 export function downloadContractEvidence(id:number):Promise<Blob>{
   if(!Number.isSafeInteger(id)||id<=0)throw new Error("invalid_document_id");

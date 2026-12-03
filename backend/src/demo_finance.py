@@ -709,16 +709,17 @@ def install_finance_api(app, get_db):
                           "Differences can include non-TicketTreat sales or timing differences. "
                           "Not a VAT invoice or verified tax return."}
 
-    def contract_for(db, language):
+    def contract_for(db, language, lock=False):
         if language not in {"cs", "en"}:
             raise HTTPException(422, "invalid_contract_language")
-        return db.query(OrganizerContractVersion).filter(
+        query = db.query(OrganizerContractVersion).filter(
             OrganizerContractVersion.language == language,
             OrganizerContractVersion.status == "published",
             OrganizerContractVersion.published_at.isnot(None),
             OrganizerContractVersion.published_at <= datetime.now(timezone.utc),
         ).order_by(OrganizerContractVersion.published_at.desc(),
-                   OrganizerContractVersion.id.desc()).first()
+                   OrganizerContractVersion.id.desc())
+        return (query.populate_existing().with_for_update() if lock else query).first()
 
     @app.get("/demo/manage/finance/summary")
     def finance_summary(request: Request, organization_id: int | None = None, month: str | None = None,
@@ -1425,8 +1426,8 @@ def install_finance_api(app, get_db):
 
     def signing_context(db, account, lock=False):
         from demo_accounts import _verified_email
-        cs, en = contract_for(db, "cs"), contract_for(db, "en")
-        if qa_relaxed_auth() or not active_release(cs, en) or not delivery_enabled() or not current_seal_key_id() or not _verified_email(db, account.id):
+        cs, en = contract_for(db, "cs", lock), contract_for(db, "en", lock)
+        if qa_relaxed_auth() or not valid_owner(db, account.id) or not active_release(cs, en) or not delivery_enabled() or not current_seal_key_id() or not _verified_email(db, account.id):
             return None
         q = db.query(ContractSigningApproval).filter_by(owner_account_id=account.id, version=cs.version)
         approval = (q.populate_existing().with_for_update() if lock else q).first()
@@ -1455,7 +1456,8 @@ def install_finance_api(app, get_db):
         result = {"status": "published", "accepted": existing is not None, "history": history,
                   "contract": {"id": contract.id, "version": contract.version, "language": language,
                                "body": contract.body, "sha256": contract.sha256,
-                               "approval_id": approval.id, "identity": {k:v for k,v in identity.items() if k not in {"authority_reference","operator_offer_reference"}},
+                               "approval_id": approval.id, "identity": {k:v for k,v in identity.items() if k not in {"authority_reference","operator_offer_reference","material_terms_cs","material_terms_en"}},
+                               "material_terms": identity["material_terms_"+language],
                                "declaration": DECLARATION[language]}}
         access_audit(db, request, account.id, owner, "contract_viewed")
         return result
@@ -1496,7 +1498,7 @@ def install_finance_api(app, get_db):
                     "reviewed_at": approval.reviewed_at.isoformat(), "accepted_at_utc": now.isoformat(),
                     "version": cs.version, "cs_sha256": cs.sha256, "en_sha256": en.sha256,
                     "language": chosen.language, "declaration": DECLARATION[chosen.language],
-                    "method": "web_mfa_ack", "request_id": getattr(request.state, "incident_request_id", None)}
+                    "method": "web_mfa_ack", "confirmed_authority": True, "confirmed_terms": True, "request_id": getattr(request.state, "incident_request_id", None)}
         body = canonical({**snapshot, "body_cs": cs.body, "body_en": en.body})
         pdf = make_pdf(snapshot, cs.body, en.body)
         row = ContractEvidence(acceptance_id=record.id, owner_account_id=account.id, approval_id=approval.id,
