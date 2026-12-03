@@ -1,6 +1,6 @@
 # TicketTreat — production Railway operations and disaster recovery
 
-**Verified: 24 October 2026.** This runbook describes an operating production system, not a future-only release plan. Keep all credential values and backup plaintext out of GitHub, email, chat and logs.
+**Inventory refreshed: 3 December 2026.** Historical restore evidence is dated separately. This runbook describes an operating production system, not a future-only release plan. Keep all credential values and backup plaintext out of GitHub, email, chat and logs.
 
 ## Service inventory
 
@@ -14,8 +14,9 @@
 | Encrypted DB Backups | Twice-daily encrypted backup to private AMS bucket | Cron `0 3,15 * * *` UTC |
 | Pilot Health Monitor | Checks website, primary API, legacy Backend, Telegram Bot, email forwarding and incident receiver | Cron `*/15 * * * *` UTC |
 | Production Incident Alerts | Sends Railway incident alerts to admin Telegram chats | Secret-gated callback, no guest PII |
+| TicketTreat Email Forwarding | Inbound email and privacy forwarding | Keep privacy mailbox routing restricted to the designated controller |
 
-Application services, backup/alert functions and the database were observed Online, and the latest deployment was successful. Resource-usage dashboards and alert receivers do **not** establish that a real customer's full booking flow has been tested.
+Production service inventory was confirmed; API/Backend/Bot/Postgres and operational functions report successful deployments, while the newest frontend deployment was still waiting at the audit. Resource-usage dashboards and alert receivers do **not** establish that a real customer's full booking flow has been tested.
 
 ## API migration and safety boundaries
 
@@ -71,10 +72,17 @@ business audit log; this rehearsal does not authorize replacing production.
 
 1. Prepare reviewable change on a feature branch; run Python unit/integration, Chromium E2E, production frontend build and vulnerability audits. Record exact commit SHA.
 2. For data/schema changes, test migrations on an isolated database. Never apply irreversible schema changes just to rename a brand or API path.
-3. Store approved changes on canonical `release/tickettreat-production`; point the website, API, bot, legacy Backend and backup worker to that exact branch. Wait for actual deployment success.
+3. Merge approved server/bot/backups changes into `release/tickettreat-production` and frontend changes into `release/frontend-production`. Both Railway sources wait for CI. Do not deploy from `main` or `dev/frontend-design`. Wait for actual deployment success.
 4. Check Railway readiness, HTTPS response codes, bot webhook startup, email/Telegram queues, pending offers/expiries and scanner success with test accounts.
 5. For outages, roll back **application code** independently and consult the proven encrypted backup. Do not blindly restore an old database or lose new registrations. Stop paid-event registration if data consistency is uncertain.
 
-## Remaining pre-pilot conditions
+## Test environments and cost controls
 
-Real-phone login/check-in and Telegram-message smoke tests; an attendee rehearsal with 10–20 volunteers; isolated full-time staging and separate test bot; approved operator/retention documentation; backup-key custody outside Railway; staff fallback process. **TicketTreat does not currently process payments.** See [engineering status](FREE_PILOT_ENGINEERING_STATUS.md), [release checklist](UNIFIED_RELEASE_GATE.md) and [24 October technical audit](PRODUCTION_TECHNICAL_AUDIT_2026-10-24.md).
+- **TicketTreat Staging**: isolated Postgres and API on `feature/facebook-auth-review`. Serverless configured for API; keep branch and credentials until retired deliberately.
+- **TicketTreat Payments QA**: isolated Postgres, API and Web on `feature/buyer-payment-history-20261129`. Web serverless configured; keep API running for payment webhook tests. Never copy live Stripe keys or production user data into QA.
+- Old failed TicketTreat services in `empowering-manifestation` and `resplendent-essence` removed; obsolete PostgreSQL was stopped after checking no user tables or other active connections. Detached volume retained. Stale staged changes may still appear; do not apply them blindly.
+- Do not sleep production API, Bot, webhook/notification endpoints, or database; preserve backup and health cron schedules. Do not consolidate Backend into primary API without dependency/security tests. CPU/RAM telemetry unavailable through current connector, so no arbitrary limits were reduced.
+
+## Remaining release conditions
+
+Real-phone login/check-in and Telegram smoke tests; attendee rehearsal; independent backup-key custody/DR verification; staff fallback; Stripe QA validation before live checkout; confirm direct privacy inbox daily reminder access (#302). The owner confirmed legal checklist completion; actual signed records are maintained separately. See [engineering status](FREE_PILOT_ENGINEERING_STATUS.md), [release checklist](UNIFIED_RELEASE_GATE.md) and [24 October technical audit](PRODUCTION_TECHNICAL_AUDIT_2026-10-24.md).
