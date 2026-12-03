@@ -34,9 +34,21 @@ Před účinností: oba zakladatelé schválí politiku, právník ověří pou�
 GDPR: omezit přístup k žádostem na oprávněné osoby, uchovávat jen potřebné údaje s doloženým účelem a schválenou retenční lhůtou (pracovní návrh: 12 měsíců po konečném odmítnutí, pokud je to nezbytné; právní hold jen při konkrétní potřebě), respektovat práva subjektů, nemonitorovat žadatele plošně. Rozhodnutí není výlučně automatizované. Nepublikovat osobní údaje v repozitáři. Politika zatím není nasazena.
 
 ## 8. Veřejný text před žádostí (návrh CS)
+Na stránce žádosti se zobrazí pouze pozitivní vymezení zaměření:
+
+TicketTreat je platforma zaměřená především na menší společenské, komunitní, tematické a zážitkové akce. Každou žádost posuzujeme individuálně s ohledem na charakter plánovaných akcí, aktuální zaměření a možnosti platformy.
+
+Viditelný odkaz **Pravidla pro pořadatele** vede před odesláním žádosti na veřejnou stránku `/organizer/rules#cs`, bez nutnosti přihlášení. Níže uvedená podrobná kritéria jsou součástí této stránky, nikoli výčtem zákazů nad formulářem.
+
 TicketTreat se zaměřuje především na menší komunitní, společenské, tematické a zážitkové akce. V aktuální fázi nepodporujeme koncerty, koncertně zaměřené hudební festivaly a DJ show, turné, křty alb a singlů zaměřené na konkrétního interpreta ani afterparty spojené s interpretem nebo koncertem. Hudebně tematické večery, taneční akce a doprovodná hudba jsou možné, pokud hlavním účelem není hudební vystoupení nebo akce navázaná na konkrétního interpreta. Žádosti posuzujeme individuálně podle formátu a provozních, právních a bezpečnostních požadavků, nikoli podle osobních charakteristik pořadatele či návštěvníků. Pokud je žádost zamítnuta, sdělíme důvod a možnost požádat o přezkum nebo podat novou žádost. Schválení pořadatele samo o sobě nezaručuje dostupnost online plateb.
 
 ## 9. Public wording before application (draft EN)
+The application page displays a positive summary only:
+
+TicketTreat is a platform focused primarily on smaller social, community, themed and experience-based events. We review each application individually, taking into account the nature of the planned events, our current focus and the capabilities of the platform.
+
+A visible **Organizer guidelines** link leads to the public `/organizer/rules#en` page before submission, without sign-in. The detailed criteria below remain publicly available on that page rather than listed as prohibitions above the form.
+
 TicketTreat focuses on smaller community, social, themed and experience-based events. At this stage we do not support concerts, concert-led music festivals and DJ shows, tours, artist-focused album or single launch events, or afterparties associated with an artist or concert. Music-themed evenings, dance events and accompanying music may be eligible when the principal purpose is not a musical performance or an artist-linked event. Applications are reviewed individually against event format and operational, legal and safety requirements, not personal characteristics of organizers or attendees. If an application is declined, we communicate the reason and how to request a review or submit a new application. Organizer approval does not itself enable online payments.
 
 ## 10. Standardní sdělení — nesoulad formátu (CS)
