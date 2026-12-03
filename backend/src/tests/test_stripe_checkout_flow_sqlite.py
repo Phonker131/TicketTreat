@@ -33,6 +33,8 @@ def _sqlite_bigint_as_integer(element, compiler, **kw):
 from db.base import Base
 from db.models import Event
 from demo_accounts import WebAccount
+from demo_account_recovery import VerifiedEmail
+from demo_email import EmailOutbox
 from demo_event_access import EventAccess
 from demo_publication import EventPublication
 from demo_pilot_ops import EventPilotSettings
@@ -62,7 +64,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                                     poolclass=StaticPool)
         Base.metadata.create_all(self.engine, tables=[
             Event.__table__, main.DemoGuest.__table__, main.DemoTicket.__table__,
-            WebAccount.__table__, EventOwnership.__table__, EventAccess.__table__,
+            WebAccount.__table__, VerifiedEmail.__table__, EmailOutbox.__table__, EventOwnership.__table__, EventAccess.__table__,
             EventPublication.__table__, EventPilotSettings.__table__,
             WaitlistOffer.__table__,
             OrganizerFinanceProfile.__table__, OrganizerContractVersion.__table__,
@@ -143,7 +145,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                 yield db
 
         def guest_for():
-            return SimpleNamespace(id=self.guest_id)
+            return SimpleNamespace(id=self.guest_id,email="buyer@example.invalid")
         self.guest_dependency = guest_for
 
         self.app = FastAPI()
@@ -188,6 +190,36 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             event["id"]="evt_other_bank_change"
             event["account"]="acct_foreign123456789"
             self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("ignored"),True)
+
+    def test_sandbox_security_hold_is_opt_in_scoped_and_sticky(self):
+        signed={"id":"evt_qa_bank_change","type":"account.external_account.updated",
+                "account":CONNECTED,"livemode":False,"data":{"object":{}}}
+        env={"STRIPE_TEST_SECURITY_HOLD_ENABLED":"YES",
+             "STRIPE_TEST_SECURITY_HOLD_EVENT_ID":"41"}
+        with patch.dict(os.environ,env), patch("demo_stripe_api.signed_event",return_value=signed):
+            # Outside the explicit QA boundary the test event is ignored.
+            with patch("demo_qa_access.qa_relaxed_auth",return_value=False):
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+            with patch("demo_qa_access.qa_relaxed_auth",return_value=True):
+                self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                with patch.dict(os.environ,{"STRIPE_TEST_SECURITY_HOLD_EVENT_ID":"42"}):
+                    self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+                signed["account"]="acct_foreign123456789"
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+                signed["account"]=CONNECTED
+                result=self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+                self.assertEqual(result.status_code,200,result.text)
+                self.assertTrue(result.json()["seller_review_required"])
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["duplicate"])
+                with self.sessions.begin() as db:
+                    row=db.get(OrganizerFinanceProfile,self.owner_id)
+                    self.assertIsNone(row.verified_at)
+                    self.assertEqual(db.query(StripeSellerSecurityEvent).count(),1)
+                    # Refreshing provider capabilities must not clear a legal hold.
+                    row.charges_enabled=row.payouts_enabled=True
+                with patch.dict(os.environ,{"STRIPE_TEST_SECURITY_HOLD_ENABLED":"NO"}):
+                    self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                    self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,409)
 
     def test_checkout_rejects_client_supplied_payment_fields(self):
         for extra in ({"amount":1},{"currency":"EUR"},{"connected_account":"acct_foreign123456789"},{"return_url":"https://example.invalid"}):
@@ -285,6 +317,60 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             "client_reference_id": attempt, "currency": "czk", "amount_total": 12990,
             "payment_intent": PI, "metadata": {"tt_attempt": attempt,
                  "tt_event": "41", "tt_guest": "2", "tt_owner": "7"}}
+
+    def test_buyer_terms_gate_and_private_durable_copy(self):
+        from demo_buyer_terms import digest, parse_snapshot, render_copy
+        with self.sessions.begin() as db:
+            db.get(Event,41).location="CI venue"
+            db.add(WebAccount(id=9,email="buyer@example.invalid",password_hash="synthetic",
+                first_name="Buyer",last_name="Test",guest_id=self.guest_id))
+            db.add(VerifiedEmail(account_id=9,verified_at=datetime.now(timezone.utc)))
+        env={"TT_BUYER_TERMS_TEST_REQUIRED":"YES","TT_BUYER_TEST_TERMS_APPROVED":"YES",
+            "TT_BUYER_TEST_TERMS_EVENT_ID":"41","TT_BUYER_TEST_TERMS_VERSION":"ci-buyer",
+            "TT_BUYER_TEST_TERMS_CS_BODY":"Pouze test","TT_BUYER_TEST_TERMS_EN_BODY":"Test only",
+            "TT_BUYER_TEST_TERMS_CS_SHA256":digest("Pouze test"),
+            "TT_BUYER_TEST_TERMS_EN_SHA256":digest("Test only"),"EMAIL_FROM":"test@example.invalid"}
+        with patch.dict(os.environ,env):
+            result=self.client.get("/demo/me/events/41/stripe-checkout").json()
+            self.assertTrue(result["available"],result)
+            offer=result["purchase_offer"]
+            self.assertEqual(offer["amount_minor"],12990)
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,409)
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={"confirm_purchase_terms":True,"terms_quote_sha256":"0"*64}).status_code,409)
+            payload={"language":"cs","confirm_purchase_terms":True,"terms_quote_sha256":offer["quote_sha256"]}
+            created=self.client.post("/demo/me/events/41/stripe-checkout",json=payload)
+            self.assertEqual(created.status_code,201,created.text)
+            with self.sessions() as db:
+                row=db.query(StripeCheckoutAttempt).one()
+                attempt=row.attempt_id
+                self.assertEqual(parse_snapshot(row)["language"],"cs")
+            # An updated approved body must never be attached to a previously created session.
+            with patch.dict(os.environ,{"TT_BUYER_TEST_TERMS_CS_BODY":"Nový test",
+                    "TT_BUYER_TEST_TERMS_CS_SHA256":digest("Nový test")}):
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json=payload).status_code,409)
+            signed=self.signed("checkout.session.completed","evt_buyer_terms_ci",{"id":SESSION,"client_reference_id":attempt})
+            with patch("demo_stripe_api.signed_event",return_value=signed), \
+                 patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)), \
+                 patch("demo_email.configured",return_value=True),patch("demo_email.queue_event_reminder"):
+                response=self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+            path=f"/demo/me/payments/{attempt}/purchase-terms"
+            own=self.client.get(path)
+            self.assertEqual(own.status_code,200,own.text)
+            self.assertIn("Pouze test",own.json()["text"])
+            self.assertIn("TEST",own.json()["text"])
+            self.app.dependency_overrides[self.guest_dependency]=lambda:SimpleNamespace(id=999)
+            self.assertEqual(self.client.get(path).status_code,404)
+            self.app.dependency_overrides.clear()
+            with self.sessions() as db:
+                queued=db.query(EmailOutbox).filter_by(kind="buyer_contract_copy").one()
+                self.assertIsNone(queued.notice_id)
+                self.assertEqual(queued.recipient,"buyer@example.invalid")
+                copy=render_copy(queued,db)
+                self.assertTrue(copy["attachments"][0]["filename"].endswith(".txt"))
+                db.get(WebAccount,9).email="changed@example.invalid"
+                self.assertIsNone(render_copy(queued,db))
 
     def test_checkout_confirm_duplicate_refund_exact_once(self):
         self.assertEqual(self.client.get("/demo/me/payments").json()["payments"], [])

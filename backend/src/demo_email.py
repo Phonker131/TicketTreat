@@ -88,7 +88,7 @@ def queue_email(
     """
     if not configured() or not recipient:
         return
-    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy", "event_collab_invite", "organizer_application_notice", "contract_copy"}:
+    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy", "event_collab_invite", "organizer_application_notice", "contract_copy", "buyer_contract_copy"}:
         raise ValueError("unknown_email_kind")
     if kind in {"ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer"}:
         # Only mail registered website accounts during the public demo.
@@ -408,6 +408,9 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
     attachments = []
     details_plain = ""
 
+    if row.kind == "buyer_contract_copy":
+        from demo_buyer_terms import render_copy
+        return render_copy(row,db)
     if row.kind == "contract_copy":
         from demo_econtracts import render_contract_copy
         return render_contract_copy(row, db)

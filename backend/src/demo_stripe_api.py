@@ -36,6 +36,8 @@ class CheckoutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     language: str = Field(default="en", pattern=r"^(en|cs|ru|uk)$")
     source: str = Field(default="direct", pattern=r"^[a-z0-9_-]{1,40}$")
+    terms_quote_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    confirm_purchase_terms: bool = False
 
 
 def _expected(row: StripeCheckoutAttempt, session_id: str = "") -> ExpectedCheckout:
@@ -50,6 +52,20 @@ def _config_mode() -> str:
     except StripeSandboxError as error:
         LOG.warning("stripe_config_disabled reason=%s", error)
         return "disabled"
+
+
+def _qa_security_hold_owner(db):
+    """Only a deliberately selected fixture in the isolated payments QA."""
+    from demo_qa_access import qa_relaxed_auth
+    from demo_roles import EventOwnership
+    raw = os.getenv("STRIPE_TEST_SECURITY_HOLD_EVENT_ID", "")
+    if (_config_mode() != "test" or not qa_relaxed_auth()
+            or os.getenv("STRIPE_TEST_SECURITY_HOLD_ENABLED") != "YES"
+            or not raw.isascii() or not raw.isdecimal() or len(raw) > 10
+            or not 1 <= int(raw) <= 2**31-1):
+        return None
+    ownership = db.get(EventOwnership, int(raw))
+    return ownership.owner_account_id if ownership else None
 
 
 def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
@@ -67,7 +83,13 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id)
     if profile is None or not profile.stripe_account_id:
         return False, "seller_stripe_not_connected"
+    from demo_buyer_terms import required as terms_required, release as terms_release
+    if terms_required(checkout_mode) and not terms_release(checkout_mode,event_id):
+        return False, "buyer_terms_unapproved"
     if checkout_mode == "live":
+        from demo_email import configured as email_configured
+        if not email_configured():
+            return False, "buyer_terms_delivery_unavailable"
         from demo_organizer_teams import valid_owner
         if not valid_owner(db, ownership.owner_account_id):
             return False, "seller_ineligible"
@@ -100,6 +122,11 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
         # unreachable or KYC is restricted; never alter legal approval here.
         if not profile.legal_name or not valid_czech_ico(profile.ico or ""):
             return False, "seller_billing_identity_missing"
+        # A recorded QA security hold must not be bypassed by provider-ready
+        # capabilities or by switching off the test event ingestion flag.
+        if db.query(StripeSellerSecurityEvent.stripe_event_id).filter_by(
+                owner_account_id=ownership.owner_account_id).first() and not profile.verified_at:
+            return False, "sandbox_seller_security_hold"
         if not account_ready(profile.stripe_account_id):
             return False, "stripe_provider_not_ready"
         return True, None
@@ -146,6 +173,26 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
                 and acceptance.accepted_at >= cs.published_at):
             return True, None
     return False, "organizer_agreement_not_accepted"
+
+
+def _buyer_offer(db, main, event, guest):
+    from demo_buyer_terms import release, quote, verified_buyer_email
+    from demo_finance import OrganizerFinanceProfile
+    from demo_roles import EventOwnership
+    if not event or not verified_buyer_email(db,guest):
+        return None
+    mode_now=_config_mode()
+    released=release(mode_now,event.id)
+    owner=db.get(EventOwnership,event.id)
+    profile=db.get(OrganizerFinanceProfile,owner.owner_account_id) if owner else None
+    if not released or not profile:
+        return None
+    pilot=pilot_config() if mode_now=="live" else None
+    seller={"legal_name":profile.legal_name,"ico":profile.ico,"address":pilot.address if pilot else "TEST ONLY", "claims_email":pilot.claims_email if pilot else "TEST ONLY"}
+    try:
+        return quote(released,event,main.normalize_event_datetime(event.starts_at),seller,exact_minor_units(event.price,event.currency),event.currency)
+    except (StripeSandboxError,AttributeError,TypeError,ValueError):
+        return None
 
 
 def _checkout_available(db: Session, event_id: int) -> bool:
@@ -370,6 +417,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                                      if payment_document and
                                      payment_document.kind == "payment_confirmation" else None),
                 "refunds": items,
+                "purchase_terms_available": bool(row.buyer_terms_snapshot_json),
             })
         return {"payments": results, "has_more": has_more,
                 "next_offset": offset + limit if has_more else None,
@@ -420,6 +468,21 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             "Content-Disposition": f'attachment; filename="{document.document_number}.pdf"',
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
+    @app.get("/demo/me/payments/{attempt_id}/purchase-terms")
+    def buyer_purchase_terms(attempt_id: str, response: Response, guest=Depends(guest_for), db: Session=Depends(get_db)):
+        from demo_buyer_terms import copy_text
+        from demo_finance import FinanceLedgerEntry
+        row=db.query(StripeCheckoutAttempt).filter_by(attempt_id=attempt_id,guest_id=guest.id).first()
+        if not row or row.status not in {"paid","refunded","needs_review"}:
+            raise HTTPException(404,"purchase_terms_not_found")
+        if not db.query(FinanceLedgerEntry.id).filter_by(owner_account_id=row.owner_account_id,category="sale",order_reference=row.attempt_id).first():
+            raise HTTPException(404,"purchase_terms_not_found")
+        content=copy_text(row)
+        if not content:
+            raise HTTPException(404,"purchase_terms_not_found")
+        response.headers["Cache-Control"]="private, no-store"
+        return {"text":content}
+
     @app.get("/demo/me/events/{event_id}/stripe-checkout")
     def status(event_id: int, response: Response,
                x_event_invite: str | None = Header(default=None),
@@ -454,6 +517,14 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 data["seller"] = {"legal_name": pilot.legal_name, "ico": pilot.ico,
                                   "address": pilot.address, "claims_email": pilot.claims_email}
 
+        from demo_buyer_terms import required as terms_required
+        if data["available"] and terms_required(_config_mode()):
+            offer=_buyer_offer(db,main,db.get(main.Event,event_id),guest)
+            if not offer:
+                data["available"]=False
+                reason="buyer_terms_or_verified_email_required"
+            else:
+                data["purchase_offer"]=offer
         from demo_qa_access import qa_relaxed_auth
         if qa_relaxed_auth():
             data["unavailable_reason"] = reason
@@ -569,6 +640,19 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 if not pilot_budget(pilot, amount_minor=minor, currency=event.currency,
                                     attempts=int(count), committed_minor=int(committed)):
                     raise HTTPException(409, "pilot_budget_exhausted")
+        from demo_buyer_terms import required as terms_required, accepted_snapshot, verified_buyer_email, parse_snapshot
+        buyer_snapshot=None
+        if terms_required(_config_mode()):
+            offer=_buyer_offer(db,main,event,guest)
+            email=verified_buyer_email(db,guest)
+            if not offer or not email or not payload.confirm_purchase_terms or payload.terms_quote_sha256 != offer["quote_sha256"]:
+                raise HTTPException(409,"buyer_terms_confirmation_required")
+            if row is not None:
+                saved=parse_snapshot(row)
+                if not saved or saved["offer"]["quote_sha256"] != offer["quote_sha256"]:
+                    raise HTTPException(409,"checkout_terms_changed")
+            else:
+                buyer_snapshot=accepted_snapshot(offer,payload.language,email,now)
         if row is None:
             from demo_waitlist_offers import offer_count
             active = main.get_registered_count(db, event_id)
@@ -582,6 +666,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 amount_minor=minor, currency=event.currency,
                 seller_snapshot_json=json.dumps({"legal_name":profile.legal_name,"ico":profile.ico,
                     "dic":profile.dic,"vat_status":profile.vat_status},sort_keys=True),
+                buyer_terms_snapshot_json=buyer_snapshot,
                 status="creating", source=payload.source,
                 language=payload.language, created_at=now,
                 expires_at=now + timedelta(minutes=HOLD_MINUTES),
@@ -657,12 +742,20 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                           "account.external_account.deleted", "account.application.deauthorized"}:
             # Signed provider security events can revoke, but never grant,
             # local approval. Keep refund and payment reconciliation available.
-            if _config_mode() != "live" or signed["account"] != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT"):
-                return {"received": True, "ignored": True}
+            webhook_mode = _config_mode()
+            if webhook_mode == "live":
+                if signed["account"] != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT"):
+                    return {"received": True, "ignored": True}
+                expected_owner = os.getenv("STRIPE_PILOT_OWNER_ID")
+            else:
+                qa_owner = _qa_security_hold_owner(db)
+                if qa_owner is None:
+                    return {"received": True, "ignored": True}
+                expected_owner = str(qa_owner)
             from demo_finance import OrganizerFinanceProfile
             profile = db.query(OrganizerFinanceProfile).filter(
                 OrganizerFinanceProfile.stripe_account_id == signed["account"]).with_for_update().first()
-            if profile is None or str(profile.owner_account_id) != os.getenv("STRIPE_PILOT_OWNER_ID"):
+            if profile is None or str(profile.owner_account_id) != expected_owner:
                 return {"received": True, "ignored": True}
             if db.get(StripeSellerSecurityEvent, signed["id"]):
                 return {"received": True, "duplicate": True}
@@ -674,7 +767,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                        owner_account_id=profile.owner_account_id,event_type=event_type))
             db.commit()
             LOG.error("stripe_pilot_seller_security_hold event_type=%s",event_type)
-            if db.get_bind().dialect.name == "postgresql":
+            if webhook_mode == "live" and db.get_bind().dialect.name == "postgresql":
                 from db.session import SessionLocal
                 from demo_security_alerts import record_in_separate_transaction
                 record_in_separate_transaction(SessionLocal,"stripe_seller_hold",
@@ -767,9 +860,15 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             occupying = row.status in {"creating", "open"} and aware(row.expires_at) > utcnow()
             already_full = (event is None or event.max_participants is not None and
                             main.get_registered_count(db, row.event_id) - int(occupying) >= event.max_participants)
+            from demo_buyer_terms import parse_snapshot, event_snapshot
+            saved_terms=parse_snapshot(row)
+            material_change=bool(saved_terms and event and (not event.starts_at or saved_terms["offer"]["event"] != event_snapshot(event,main.normalize_event_datetime(event.starts_at))))
+            missing_live_terms=mode()=="live" and not saved_terms
             reason = ("event_unavailable" if not event or event.is_cancelled or main.event_has_started(event)
                       else "hold_expired" if not occupying
                       else "seller_changed" if not current_owner or current_owner.owner_account_id != row.owner_account_id
+                      else "purchase_terms_missing" if missing_live_terms
+                      else "event_terms_changed" if material_change
                       else "price_changed" if not unchanged_price
                       else "existing_ticket" if existing and existing.ticket_status == "active"
                       else "event_full" if already_full else "")
@@ -808,6 +907,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                                          language=row.language)
                 row.status = "paid"
                 row.paid_at = utcnow()
+        from demo_buyer_terms import queue_copy
+        queue_copy(db,row,db.get(main.DemoGuest,row.guest_id))
         db.add(StripeWebhookReceipt(stripe_event_id=signed["id"],
                                     attempt_id=row.attempt_id, event_type=event_type))
         db.commit()

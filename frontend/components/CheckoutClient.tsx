@@ -324,6 +324,10 @@ function PaidCheckout({event,guest,language,source,invite}:{
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [stripeReady,setStripeReady]=useState(false);
+  const [confirmedQuote,setConfirmedQuote]=useState("");
+  const offer=state?.purchase_offer;
+  const offerLanguage=language==="cs"?"cs":"en";
+  const offerAccepted=confirmedQuote===`${offer?.quote_sha256}:${offerLanguage}`;
   const [embedded,setEmbedded]=useState<{client_secret:string;publishable_key:string;connected_account:string}|null>(null);
   const checkoutRoot=useRef<HTMLDivElement|null>(null);
   const refresh=()=>getStripeCheckoutStatus(event.id,invite).then(setState).catch(e=>setError(userFacingError(e,language)));
@@ -377,7 +381,8 @@ function PaidCheckout({event,guest,language,source,invite}:{
   async function startStripe(){
     setBusy(true);setError("");
     try{
-      const result=await createStripeCheckout(event.id,language,source,invite);
+      if(offer&&!offerAccepted)return;
+      const result=await createStripeCheckout(event.id,language,source,invite,offer?.quote_sha256);
       if(!/^pk_(test|live)_[A-Za-z0-9]+$/.test(result.publishable_key)||
          !/^acct_[A-Za-z0-9]+$/.test(result.connected_account)||
          !result.client_secret.startsWith("cs_"))throw new Error("invalid_checkout_session");
@@ -432,8 +437,19 @@ function PaidCheckout({event,guest,language,source,invite}:{
           "Ожидаем загрузку Stripe. Если сообщение не исчезает, проверь блокировщики содержимого в браузере и обнови страницу.",
           "Čekáme na zabezpečený skript Stripe. Pokud zpráva nezmizí, zkontrolujte blokování obsahu a obnovte stránku.",
           "Очікуємо на завантаження Stripe. Якщо повідомлення не зникає, перевірте блокувальники в браузері й оновіть сторінку.")}</p>}
-        {!embedded&&<button type="button" className="button button-primary" disabled={busy||!stripeReady||!state.available||event.is_cancelled||event.spots_left===0} onClick={()=>void startStripe()}>
-          {busy?label("Preparing…","Подготовка…","Připravuji…","Підготовка…"):label("Pay here securely","Оплатить здесь","Zaplatit zde bezpečně","Оплатити тут")}
+        {offer&&!embedded&&<section className="state-card">
+          <h3>{language==="cs"?"Podmínky nákupu":"Purchase terms"}</h3>
+          {offer.release.test_only&&<p role="status">TEST ONLY / POUZE TEST</p>}
+          <p>{offer.event.title} · {offer.event.location} · {new Date(offer.event.starts_at).toLocaleString(language==="cs"?"cs-CZ":"en-GB",{timeZone:"Europe/Prague"})}</p>
+          <p>{offer.seller.legal_name} · IČO {offer.seller.ico} · {offer.seller.address}</p>
+          <p><strong>{language==="cs"?"Celkem včetně poplatků":"Total including fees"}: {(offer.amount_minor/100).toFixed(2)} {offer.currency}</strong></p>
+          <p>{offer.release.version}</p>
+          <div className="tt-finance-contract" style={{whiteSpace:"pre-wrap"}}>{offer.release.terms[offerLanguage].body}</div>
+          <button type="button" className="button button-outline" onClick={()=>{const url=URL.createObjectURL(new Blob([offer.release.terms[offerLanguage].body],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="purchase-terms-"+offer.release.version+".txt";a.click();URL.revokeObjectURL(url);}}>{language==="cs"?"Uložit podmínky":"Save terms"}</button>
+          <label><input type="checkbox" checked={offerAccepted} onChange={e=>setConfirmedQuote(e.target.checked?offer.quote_sha256+":"+offerLanguage:"")}/>{language==="cs"?"Seznámil/a jsem se s podmínkami nákupu a celkovou cenou.":"I have reviewed the purchase terms and total price."}</label>
+        </section>}
+        {!embedded&&<button type="button" className="button button-primary" disabled={busy||!stripeReady||!state.available||event.is_cancelled||event.spots_left===0||Boolean(offer&&!offerAccepted)} onClick={()=>void startStripe()}>
+          {busy?label("Preparing…","Подготовка…","Připravuji…","Підготовка…"):label("Continue to payment","Перейти к оплате","Pokračovat k platbě","Перейти до оплати")}
         </button>}
       </>}
     </>}
