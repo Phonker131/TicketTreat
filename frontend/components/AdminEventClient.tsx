@@ -787,7 +787,7 @@ export function AdminEventClient(){
         <div className="pilot-analytics-bars">
           {pilotInsights.channels.length?pilotInsights.channels.map(c=>
             <div className="pilot-bar-row" key={c.source}>
-              <span>{c.source}</span><div className="pilot-bar-track"><div style={{
+              <span>{c.source.toLowerCase().includes("telegram")?(language==="cs"?"Dřívější registrace":"Legacy registrations"):c.source}</span><div className="pilot-bar-track"><div style={{
                 width:`${100*c.registrations/Math.max(1,...pilotInsights.channels.map(v=>v.registrations))}%`
               }}/></div><strong>{c.registrations}</strong>
             </div>):<p>{tr("Пока нет данных по источникам.")}</p>}
