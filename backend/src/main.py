@@ -29,6 +29,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    ForeignKey,
     Integer,
     LargeBinary,
     String,
@@ -63,6 +64,10 @@ from demo_telegram_notifications import TelegramNotificationOutbox, install_noti
 from demo_organizer_telegram import (OrganizerTelegramSettings, OrganizerActivity,
                                      queue_organizer_activity, install_organizer_telegram_api)
 from demo_organizer_teams import OrganizerTeamMember, OrganizerTeamAudit, install_organizer_teams_api
+from demo_finance import (OrganizerFinanceProfile, OrganizerFinanceAudit, FinanceSessionGrant, FinanceAccessAudit,
+                          FinanceLedgerEntry, FinanceDocument,
+                          OrganizerContractVersion, OrganizerContractAcceptance,
+                          install_finance_api)
 from demo_event_collaborations import EventCollaboration, EventCollaborationAudit, install_event_collaborations_api
 from demo_privacy import PrivacyRequest, install_privacy_routes, install_privacy_maintenance_worker
 from demo_mfa import MFAFactor, MFASession, install_mfa
@@ -72,6 +77,7 @@ from demo_security_alerts import SecurityAlertWindow
 from demo_principal_api import install_principal_api
 from demo_support import SupportTicket, SupportMessage, SupportAdminRead, install_support_api
 from demo_paid_reservations import PaidReservation, pending_count, install_paid_admin_api, install_paid_expiry_worker
+from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, active_hold_count
 from demo_quick_signup import QuickSignupPending,QuickPrivacyConsent
 from demo_publication import EventPublication, state as event_publication_state, require_published
 from demo_event_access import EventAccess, is_unlisted, public_only, require_invite
@@ -248,6 +254,9 @@ class DemoTicket(Base):
         default="demo",
         server_default="demo",
     )
+    # A refund of an older purchase cannot cancel a later replacement ticket.
+    stripe_attempt_id = Column(String(32), ForeignKey("tt_stripe_checkout_attempts.attempt_id"),
+                               nullable=True, unique=True)
     payment_amount = Column(String(32), nullable=False, default="0")
     currency = Column(String(3), nullable=False, default="CZK")
     acquisition_source = Column(String(40), nullable=False, default="direct", server_default="direct")
@@ -912,7 +921,8 @@ def get_registered_count(
         or 0
     )
 
-    return int(telegram_count) + int(demo_count) + pending_count(db,event_id)
+    return (int(telegram_count) + int(demo_count) + pending_count(db,event_id)
+            + active_hold_count(db,event_id))
 
 
 def normalize_event_datetime(value: datetime) -> datetime:
@@ -987,8 +997,9 @@ def event_to_dict(
             if db is not None
             else []
         ),
-        # Event price remains visible, but booking has no payment stage.
-        "payment_required": False,
+        # Explicit pilot routing; external bookings remain unchanged.
+        "stripe_checkout_required": bool(price_decimal(event.price)>0 and __import__("demo_stripe_pilot").requires_stripe(event.id, db)),
+        "payment_required": bool(price_decimal(event.price)>0 and __import__("demo_stripe_pilot").requires_stripe(event.id, db)),
         "payment_instructions_configured": False,
         "image_url": public_event_image_url(event),
         "starts_at": event.starts_at,
@@ -1684,7 +1695,7 @@ def update_event(
     event = (
         db.query(Event)
         .filter(Event.id == event_id)
-        .first()
+        .with_for_update().first()
     )
 
     if event is None:
@@ -1753,6 +1764,11 @@ def update_event(
             if isinstance(currency, Currency)
             else str(currency)
         )
+
+    if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.event_id==event_id).first():
+        if ("price" in update_data and price_decimal(update_data["price"]) != price_decimal(event.price)
+                or "currency" in update_data and update_data["currency"] != event.currency):
+            return {"error": "stripe_financial_history_locked"}
 
     if "title" in update_data:
         update_data["title"] = (
@@ -2001,8 +2017,11 @@ def register_to_event(
     if booking_cutoff_reached(db, event):
         return {"error": "event_registration_closed"}
 
-    # The ticket/registration flow never creates a payment hold in this pilot.
-    # Event pricing is informational; settlement happens outside TicketTreat.
+    # Legacy bot cannot create a registration on a selected paid pilot event.
+    from demo_stripe_pilot import requires_stripe
+    if price_decimal(event.price)>0 and requires_stripe(event_id, db):
+        raise HTTPException(409, "stripe_checkout_required")
+    # Other events retain their existing external booking flow.
     user = (
         db.query(User)
         .filter(
@@ -2383,11 +2402,15 @@ def unsubscribe_from_event(
             raise HTTPException(409, "telegram_identity_incomplete")
         if ticket.ticket_status == "active":
             ticket.ticket_status = "cancelled"
-            ticket.payment_status = (
-                "not_required" if ticket.payment_provider in {"free", "legacy_free"}
-                else "not_collected" if ticket.payment_provider == "registration_only"
-                else "cancelled_demo"
-            )
+            if ticket.payment_provider == "stripe_connect":
+                from demo_stripe_payments import flag_cancelled_paid_ticket
+                flag_cancelled_paid_ticket(db, ticket)
+            else:
+                ticket.payment_status = (
+                    "not_required" if ticket.payment_provider in {"free", "legacy_free"}
+                    else "not_collected" if ticket.payment_provider == "registration_only"
+                    else "cancelled_demo"
+                )
             ticket.cancelled_at = utc_now()
             db.flush()
             queue_organizer_activity(db, event_id=event_id, action="cancelled",
@@ -2641,12 +2664,15 @@ def demo_ticket_to_dict(
         .first()
     )
 
+    from demo_ticket_payment import entry_eligible
+    eligible = entry_eligible(ticket, event, db)
     return {
         "id": ticket.id,
         "code": ticket_code(ticket),
         "event_id": ticket.event_id,
         "guest_id": ticket.guest_id,
-        "qr_token": ticket.qr_token,
+        "qr_token": ticket.qr_token if eligible else "",
+        "entry_eligible": eligible,
         "ticket_status": ticket.ticket_status,
         "payment_status": ticket.payment_status,
         "payment_provider": ticket.payment_provider,
@@ -2699,7 +2725,9 @@ def promote_demo_waitlist(
         .first()
     )
 
-    if event is None or getattr(event, "is_cancelled", False) or event_has_started(event):
+    if (event is None or getattr(event, "is_cancelled", False)
+            or event_has_started(event) or price_decimal(event.price) > 0):
+        # Never promote a paid-event waitlist into a non-payment ticket.
         return None
     expire_for_event(db,event_id)
     registered=get_registered_count(db,event_id)
@@ -3064,6 +3092,10 @@ def demo_checkout(
         from demo_event_collaborations import has_active_collaboration
         if has_active_collaboration(db, event_id):
             raise HTTPException(status_code=409, detail="collaboration_payments_not_enabled")
+        # The selected pilot cannot use registration-only checkout.
+        from demo_stripe_pilot import requires_stripe
+        if requires_stripe(event_id, db):
+            raise HTTPException(status_code=409, detail="stripe_checkout_required")
     # Preserve explicit campaign attribution inside a signed Telegram Mini App.
     # With no tracked link, record Telegram itself as the signup channel.
     # Source tags are user-supplied labels, not authenticated ad-click evidence.
@@ -3388,14 +3420,23 @@ def cancel_demo_ticket(
             "ticket": demo_ticket_to_dict(ticket, db),
         }
 
+    if ticket.payment_provider == "stripe_connect" and ticket.payment_status == "paid":
+        # Provider refunds require their own verified workflow. Never free a
+        # paid seat while implying money was returned.
+        raise HTTPException(status_code=409, detail="stripe_refund_workflow_required")
+
     ticket.ticket_status = "cancelled"
     # Cancellation of a free QR entry is not a payment or a refund.
     # Never report simulated transactions as real money refunded.
-    ticket.payment_status = (
-        "not_required" if ticket.payment_provider in {"free","legacy_free"}
-        else "not_collected" if ticket.payment_provider == "registration_only"
-        else "cancelled_demo"
-    )
+    if ticket.payment_provider == "stripe_connect":
+        from demo_stripe_payments import flag_cancelled_paid_ticket
+        flag_cancelled_paid_ticket(db, ticket)
+    else:
+        ticket.payment_status = (
+            "not_required" if ticket.payment_provider in {"free","legacy_free"}
+            else "not_collected" if ticket.payment_provider == "registration_only"
+            else "cancelled_demo"
+        )
     ticket.cancelled_at = utc_now()
 
     db.flush()
@@ -3508,6 +3549,9 @@ def demo_admin_check_in(
     event=db.query(Event).filter(Event.id==ticket.event_id).first()
     if event is None or getattr(event,"is_cancelled",False):
         raise HTTPException(status_code=409, detail="event_cancelled")
+    from demo_ticket_payment import entry_eligible
+    if not entry_eligible(ticket, event, db):
+        raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
 
     if ticket.checked_in_at is not None:
         return {
@@ -3564,6 +3608,7 @@ def demo_email_status(
 # All owner/role authorization on server; no shared admin key for organizers.
 install_demo_roles(app, get_db, __import__("sys").modules[__name__])
 install_organizer_teams_api(app, get_db)
+install_finance_api(app, get_db)
 install_organizer_public_profiles(app, get_db, __import__("sys").modules[__name__])
 install_event_collaborations_api(app, get_db, __import__("sys").modules[__name__])
 

@@ -1,0 +1,496 @@
+"""Offline full HTTP checkout/webhook/refund flow on an isolated SQLite DB.
+
+This exercises ownership, SQL state transitions and exact-once issuance, but
+SQLite cannot prove PostgreSQL event-row concurrency. Run staging PG tests too.
+"""
+from __future__ import annotations
+
+import os
+import secrets
+import unittest
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import patch
+
+# Main registers FastAPI routes at import but this test never opens its engine.
+# Explicitly route any default DSN to a non-listening local port.
+os.environ.setdefault("DATABASE_URL", "postgresql://invalid@127.0.0.1:1/tickettreat_ci")
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import BigInteger, create_engine, func
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+
+@compiles(BigInteger, "sqlite")
+def _sqlite_bigint_as_integer(element, compiler, **kw):
+    # SQLite autoincrements only a column whose DDL type is literally INTEGER.
+    return "INTEGER"
+
+from db.base import Base
+from db.models import Event
+from demo_accounts import WebAccount
+from demo_event_access import EventAccess
+from demo_publication import EventPublication
+from demo_pilot_ops import EventPilotSettings
+from demo_waitlist_offers import WaitlistOffer
+from demo_roles import EventOwnership
+from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
+                          OrganizerContractVersion, FinanceLedgerEntry,
+                          FinanceDocument, FinanceDocumentPayload, contract_digest)
+from demo_stripe_api import install_stripe_api
+from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent, active_hold_count
+from demo_stripe_sandbox import StripeSandboxError
+# The actual app initializes PostgreSQL tables at import time. This offline
+# test only uses the model classes; suppress that one global DDL call.
+with patch.dict(os.environ, {"APP_ENV": "test"}), patch("sqlalchemy.schema.MetaData.create_all"):
+    import main
+
+CONNECTED = "acct_sellerTest0123456789"
+SESSION = "cs_test_" + "s" * 30
+PI = "pi_payment0123456789"
+
+
+class StripeCheckoutFlowSQLite(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite:///:memory:",
+                                    connect_args={"check_same_thread": False},
+                                    poolclass=StaticPool)
+        Base.metadata.create_all(self.engine, tables=[
+            Event.__table__, main.DemoGuest.__table__, main.DemoTicket.__table__,
+            WebAccount.__table__, EventOwnership.__table__, EventAccess.__table__,
+            EventPublication.__table__, EventPilotSettings.__table__,
+            WaitlistOffer.__table__,
+            OrganizerFinanceProfile.__table__, OrganizerContractVersion.__table__,
+            OrganizerContractAcceptance.__table__, FinanceLedgerEntry.__table__,
+            FinanceDocument.__table__, FinanceDocumentPayload.__table__,
+            StripeCheckoutAttempt.__table__, StripeWebhookReceipt.__table__, StripeSellerSecurityEvent.__table__,
+        ])
+        self.sessions = sessionmaker(bind=self.engine)
+        self.guest_id = 2
+        self.owner_id = 7
+        with self.sessions.begin() as db:
+            db.add(main.DemoGuest(id=self.guest_id, access_token=secrets.token_urlsafe(32),
+                                  first_name="Buyer", email="buyer@example.invalid"))
+            db.add(WebAccount(id=self.owner_id, password_hash="not-a-real-secret",
+                              first_name="Seller", last_name="Test", guest_id=999))
+            db.add(Event(id=41, title="Test Concert", price=Decimal("129.90"),
+                         currency="CZK", max_participants=1,
+                         starts_at=datetime.utcnow()+timedelta(hours=3), is_cancelled=False))
+            db.add(EventOwnership(event_id=41, owner_account_id=self.owner_id))
+            db.add(OrganizerFinanceProfile(owner_account_id=self.owner_id,
+                        legal_name="Concert Seller s.r.o.", ico="00177041",
+                        vat_status="non_payer",
+                        stripe_account_id=CONNECTED, charges_enabled=True,
+                        payouts_enabled=True, verified_at=datetime.now(timezone.utc)))
+            db.add(OrganizerContractVersion(id=1, version="ci-test", language="en",
+                    body="Test agreement", sha256=contract_digest("Test agreement"), status="published",
+                    published_at=datetime.now(timezone.utc)))
+            db.add(OrganizerContractAcceptance(id=1, owner_account_id=self.owner_id,
+                    signer_account_id=self.owner_id, contract_id=1,
+                    contract_sha256=contract_digest("Test agreement"), accepted_at=datetime.now(timezone.utc)))
+        self.fake_main = SimpleNamespace(
+            Event=Event, DemoGuest=main.DemoGuest, DemoTicket=main.DemoTicket,
+            event_has_started=main.event_has_started,
+            normalize_event_datetime=main.normalize_event_datetime,
+            price_decimal=main.price_decimal,
+            telegram_guest_has_bot_registration=lambda db, guest, event_id: False,
+            get_registered_count=lambda db, event_id: int(db.query(func.count(main.DemoTicket.id)).filter(
+                main.DemoTicket.event_id == event_id,
+                main.DemoTicket.ticket_status == "active").scalar() or 0)
+                + active_hold_count(db,event_id),
+        )
+
+        def get_db():
+            with self.sessions() as db:
+                yield db
+
+        def guest_for():
+            return SimpleNamespace(id=self.guest_id)
+        self.guest_dependency = guest_for
+
+        self.app = FastAPI()
+        install_stripe_api(self.app, get_db, self.fake_main, guest_for)
+        self.client = TestClient(self.app)
+        self.switches = patch.multiple("demo_stripe_api", mode=lambda: "test",
+                  account_ready=lambda account: account == CONNECTED,
+                  create_session=lambda *args, **kwargs: {
+                      "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
+                      "connected_account": CONNECTED,
+                      "publishable_key": "pk_test_" + "k" * 30})
+        self.switches.start()
+
+    def tearDown(self):
+        self.switches.stop()
+        self.client.close()
+        self.engine.dispose()
+
+    def test_signed_bank_change_revokes_approval_without_duplicate_revocation(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerFinanceProfile,self.owner_id).verified_payout_sha256="a"*64
+        event={"id":"evt_bank_change_123","type":"account.external_account.updated",
+               "account":CONNECTED,"livemode":True,"data":{"object":{}}}
+        with patch.dict(os.environ,{"STRIPE_PILOT_CONNECTED_ACCOUNT":CONNECTED,
+                                    "STRIPE_PILOT_OWNER_ID":str(self.owner_id)}), \
+             patch("demo_stripe_api.mode",return_value="live"), \
+             patch("demo_stripe_api.signed_event",return_value=event):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+            with self.sessions.begin() as db:
+                row=db.get(OrganizerFinanceProfile,self.owner_id)
+                self.assertIsNone(row.verified_at)
+                self.assertIsNone(row.verified_payout_sha256)
+                self.assertFalse(row.charges_enabled)
+                self.assertFalse(row.payouts_enabled)
+                self.assertEqual(db.query(StripeSellerSecurityEvent).count(),1)
+                row.verified_at=datetime.now(timezone.utc)
+                row.verified_payout_sha256="b"*64
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("duplicate"),True)
+            with self.sessions() as db:
+                self.assertEqual(db.get(OrganizerFinanceProfile,self.owner_id).verified_payout_sha256,"b"*64)
+            event["id"]="evt_other_bank_change"
+            event["account"]="acct_foreign123456789"
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("ignored"),True)
+
+    def test_checkout_rejects_client_supplied_payment_fields(self):
+        for extra in ({"amount":1},{"currency":"EUR"},{"connected_account":"acct_foreign123456789"},{"return_url":"https://example.invalid"}):
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json=extra).status_code,422)
+        self.assertEqual(self.client.post("/demo/stripe/connect/webhook",content=b"x"*(128*1024+1)).status_code,413)
+
+    def test_checkout_rejects_tampered_contract_and_qa_acceptance(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerContractVersion, 1).body = "Changed without approval"
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with self.sessions.begin() as db:
+            db.get(OrganizerContractVersion, 1).body = "Test agreement"
+            db.get(OrganizerContractAcceptance, 1).signature_method = "qa_session_ack"
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_checkout_rechecks_account_when_resuming_session(self):
+        first = self.client.post("/demo/me/events/41/stripe-checkout", json={})
+        self.assertEqual(first.status_code, 201, first.text)
+        with patch("demo_stripe_api.account_ready", return_value=False), \
+             patch("demo_stripe_api.retrieve_session") as lookup:
+            second = self.client.post("/demo/me/events/41/stripe-checkout", json={})
+            self.assertEqual(second.status_code, 503)
+            lookup.assert_not_called()
+
+    def test_qa_checkout_defers_local_legal_review_without_weakening_stripe(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerFinanceProfile, self.owner_id).verified_at = None
+            db.query(OrganizerContractAcceptance).delete()
+            db.query(OrganizerContractVersion).delete()
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+            with patch("demo_stripe_api.account_ready", return_value=False):
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,409)
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_qa_checkout_still_requires_entered_seller_identity(self):
+        with self.sessions.begin() as db:
+            profile=db.get(OrganizerFinanceProfile, self.owner_id)
+            profile.verified_at=None
+            profile.ico=None
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+            self.assertFalse(result["available"])
+            self.assertEqual(result["unavailable_reason"], "seller_billing_identity_missing")
+
+    def test_qa_checkout_uses_live_stripe_status_when_local_flags_are_stale(self):
+        # This is the actual post-onboarding QA case: Stripe verifies the
+        # merchant after TicketTreat seeded its local flags as False.
+        with self.sessions.begin() as db:
+            profile = db.get(OrganizerFinanceProfile, self.owner_id)
+            profile.charges_enabled = False
+            profile.payouts_enabled = False
+            profile.verified_at = None
+            db.query(OrganizerContractAcceptance).delete()
+            db.query(OrganizerContractVersion).delete()
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with patch("demo_qa_access.qa_relaxed_auth", return_value=True):
+            with patch("demo_stripe_api.account_ready", return_value=False):
+                result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+                self.assertFalse(result["available"])
+                self.assertEqual(result["unavailable_reason"], "stripe_provider_not_ready")
+                self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,409)
+            result = self.client.get("/demo/me/events/41/stripe-checkout").json()
+            self.assertTrue(result["available"])
+            self.assertIsNone(result["unavailable_reason"])
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout", json={}).status_code,201)
+        with self.sessions() as db:
+            profile = db.get(OrganizerFinanceProfile, self.owner_id)
+            self.assertFalse(profile.charges_enabled)
+            self.assertFalse(profile.payouts_enabled)
+            self.assertIsNone(profile.verified_at)
+
+    @staticmethod
+    def signed(event_type, event_id, data):
+        return {"id": event_id, "account": CONNECTED, "livemode": False,
+                "type": event_type, "data": {"object": data}}
+
+    def paid_session(self, attempt):
+        return {"id": SESSION, "object": "checkout.session", "livemode": False,
+            "mode": "payment", "status": "complete", "payment_status": "paid",
+            "client_reference_id": attempt, "currency": "czk", "amount_total": 12990,
+            "payment_intent": PI, "metadata": {"tt_attempt": attempt,
+                 "tt_event": "41", "tt_guest": "2", "tt_owner": "7"}}
+
+    def test_checkout_confirm_duplicate_refund_exact_once(self):
+        self.assertEqual(self.client.get("/demo/me/payments").json()["payments"], [])
+        created = self.client.post("/demo/me/events/41/stripe-checkout",json={"language":"en"})
+        self.assertEqual(created.status_code,201,created.text)
+        self.assertEqual(created.json()["connected_account"], CONNECTED)
+        self.assertIn("_secret_", created.json()["client_secret"])
+        with patch("demo_stripe_api.retrieve_session",return_value={
+              "id": SESSION, "client_secret": SESSION + "_secret_" + "a" * 30,
+              "ui_mode":"embedded_page", "mode":"payment", "livemode":False}), \
+             patch("demo_stripe_provider.publishable_key",return_value="pk_test_" + "k" * 30):
+            again = self.client.post("/demo/me/events/41/stripe-checkout",json={})
+        self.assertEqual(again.status_code,201,again.text)
+        with self.sessions() as db:
+            attempts = db.query(StripeCheckoutAttempt).all()
+            self.assertEqual(len(attempts),1)
+            self.assertEqual(active_hold_count(db,41),1)
+            attempt = attempts[0].attempt_id
+        signed = self.signed("checkout.session.completed","evt_checkout_1",
+                             {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=signed), \
+             patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)), \
+             patch("demo_email.queue_email"), patch("demo_email.queue_event_reminder"):
+            ok = self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+            self.assertEqual(ok.status_code,200,ok.text)
+            duplicate = self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+            self.assertEqual(duplicate.status_code,200,duplicate.text)
+        with self.sessions() as db:
+            self.assertEqual(db.query(main.DemoTicket).count(),1)
+            ticket = db.query(main.DemoTicket).one()
+            self.assertEqual((ticket.payment_status,ticket.payment_provider),("paid","stripe_connect"))
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),1)
+            self.assertEqual(db.query(FinanceLedgerEntry).one().amount_minor,12990)
+            self.assertEqual(db.query(FinanceDocument).count(),1)
+            self.assertEqual(db.query(FinanceDocument).one().kind,"payment_confirmation")
+            self.assertEqual(db.query(FinanceDocumentPayload).count(),1)
+        receipt = self.client.get("/demo/me/events/41/payment-confirmation")
+        self.assertEqual(receipt.status_code,200,receipt.text[:300] if receipt.status_code!=200 else "")
+        self.assertTrue(receipt.content.startswith(b"%PDF-"))
+        self.assertEqual(receipt.headers["cache-control"],"private, no-store")
+        history = self.client.get("/demo/me/payments")
+        self.assertEqual(history.status_code,200,history.text)
+        self.assertEqual(len(history.json()["payments"]),1)
+        purchase = history.json()["payments"][0]
+        self.assertEqual(purchase["id"],attempt)
+        self.assertEqual((purchase["status"],purchase["amount_minor"],purchase["refunded_minor"]),
+                         ("paid",12990,0))
+        self.assertEqual(purchase["event_title"],"Test Concert")
+        self.assertFalse(purchase["refunds"])
+        payment_doc = purchase["payment_document"]["id"]
+        download_path = f"/demo/me/payments/{attempt}/documents/{payment_doc}"
+        self.assertEqual(self.client.get(download_path).status_code,200)
+        self.assertTrue(self.client.get(download_path).content.startswith(b"%PDF-"))
+        self.assertEqual(self.client.get(download_path).headers["cache-control"],"private, no-store")
+        self.assertEqual(self.client.get(f"/demo/me/payments/{attempt}/documents/999999").status_code,404)
+        self.assertEqual(self.client.get("/demo/me/payments?limit=0").status_code,422)
+        self.app.dependency_overrides[self.guest_dependency] = lambda: SimpleNamespace(id=999)
+        self.assertEqual(self.client.get("/demo/me/events/41/payment-confirmation").status_code, 404)
+        self.assertEqual(self.client.get("/demo/me/payments").json()["payments"],[])
+        self.assertEqual(self.client.get(download_path).status_code,404)
+        self.app.dependency_overrides.clear()
+        charge = {"id":"ch_ci", "object":"charge", "livemode":False,
+                  "currency":"czk", "payment_intent":PI,
+                  "amount":12990,"amount_refunded":12990}
+        refund = self.signed("charge.refunded","evt_refund_1",
+                             {"id":"ch_ci", "payment_intent":PI})
+        with patch("demo_stripe_api.signed_event",return_value=refund), \
+             patch("demo_stripe_api.retrieve_charge",return_value=charge):
+            response = self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            entries = db.query(FinanceLedgerEntry).order_by(FinanceLedgerEntry.id).all()
+            self.assertEqual([x.amount_minor for x in entries],[12990,-12990])
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"refunded")
+            self.assertEqual([r.kind for r in db.query(FinanceDocument).order_by(FinanceDocument.id)],
+                             ["payment_confirmation","refund_confirmation"])
+        after_refund = self.client.get("/demo/me/payments")
+        self.assertEqual(after_refund.status_code,200,after_refund.text)
+        purchase = after_refund.json()["payments"][0]
+        self.assertEqual((purchase["status"],purchase["refunded_minor"]),("refunded",12990))
+        self.assertEqual(len(purchase["refunds"]),1)
+        self.assertEqual(purchase["refunds"][0]["amount_minor"],12990)
+        refund_doc = purchase["refunds"][0]["document"]["id"]
+        self.assertTrue(self.client.get(
+            f"/demo/me/payments/{attempt}/documents/{refund_doc}").content.startswith(b"%PDF-"))
+        self.app.dependency_overrides[self.guest_dependency] = lambda: SimpleNamespace(id=999)
+        self.assertEqual(self.client.get(
+            f"/demo/me/payments/{attempt}/documents/{refund_doc}").status_code,404)
+        self.app.dependency_overrides.clear()
+
+    def test_cancellation_and_late_completion_do_not_invent_refund(self):
+        from demo_stripe_payments import flag_cancelled_paid_ticket
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions() as db:
+            attempt=db.query(StripeCheckoutAttempt).one().attempt_id
+        for event_id in ("evt_paid_first","evt_paid_replay"):
+            if event_id=="evt_paid_replay":
+                with self.sessions.begin() as db:
+                    ticket=db.query(main.DemoTicket).one()
+                    ticket.ticket_status="cancelled"
+                    flag_cancelled_paid_ticket(db,ticket)
+                    self.assertEqual(ticket.payment_status,"paid")
+            signed=self.signed("checkout.session.completed",event_id,
+                               {"id":SESSION,"client_reference_id":attempt})
+            with patch("demo_stripe_api.signed_event",return_value=signed), \
+                 patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)), \
+                 patch("demo_email.queue_email"), patch("demo_email.queue_event_reminder"):
+                self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"needs_review")
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),1)
+        charge={"id":"ch_cancel_ci","object":"charge","livemode":False,
+                "currency":"czk","payment_intent":PI,"amount":12990,"amount_refunded":12990}
+        refund=self.signed("charge.refunded","evt_cancel_refund",{"id":"ch_cancel_ci","payment_intent":PI})
+        with patch("demo_stripe_api.signed_event",return_value=refund), \
+             patch("demo_stripe_api.retrieve_charge",return_value=charge):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        late=self.signed("checkout.session.async_payment_succeeded","evt_after_refund",
+                         {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=late), \
+             patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"refunded")
+            self.assertEqual(db.query(main.DemoTicket).one().payment_status,"refunded")
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),2)
+
+    def test_verified_dispute_freezes_ticket_without_false_refund(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions() as db:
+            attempt = db.query(StripeCheckoutAttempt).one().attempt_id
+        paid = self.signed("checkout.session.completed", "evt_checkout_dispute",
+                           {"id": SESSION, "client_reference_id": attempt})
+        with patch("demo_stripe_api.signed_event", return_value=paid), \
+             patch("demo_stripe_api.retrieve_session", return_value=self.paid_session(attempt)), \
+             patch("demo_email.queue_email"), patch("demo_email.queue_event_reminder"):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        dispute = self.signed("charge.dispute.created", "evt_dispute_1",
+                              {"id":"dp_ci123456", "charge":"ch_ci123456"})
+        with patch("demo_stripe_api.signed_event", return_value=dispute), \
+             patch("demo_stripe_api.retrieve_dispute", return_value={
+                 "id":"dp_ci123456", "charge":"ch_ci123456", "livemode":False}), \
+             patch("demo_stripe_api.retrieve_charge", return_value={
+                 "id":"ch_ci123456", "payment_intent":PI, "livemode":False}):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"needs_review")
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual([e.amount_minor for e in db.query(FinanceLedgerEntry).all()],[12990])
+            self.assertEqual(db.query(StripeWebhookReceipt).count(),2)
+        review=self.client.get("/demo/me/payments").json()["payments"][0]
+        self.assertEqual(review["status"],"needs_review")
+        self.assertEqual(review["refunded_minor"],0)
+
+    def test_payment_history_tracks_incremental_refunds_without_duplicates(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions() as db:
+            attempt=db.query(StripeCheckoutAttempt).one().attempt_id
+        paid=self.signed("checkout.session.completed","evt_paid_partial",
+                         {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=paid), \
+             patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)), \
+             patch("demo_email.queue_email"), patch("demo_email.queue_event_reminder"):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        for count,total in enumerate((3000,7500),start=1):
+            charge={"id":"ch_partial_ci", "object":"charge","livemode":False,
+                    "currency":"czk","payment_intent":PI,"amount":12990,
+                    "amount_refunded":total}
+            refund=self.signed("charge.refunded",f"evt_partial_{count}",
+                               {"id":"ch_partial_ci","payment_intent":PI})
+            with patch("demo_stripe_api.signed_event",return_value=refund), \
+                 patch("demo_stripe_api.retrieve_charge",return_value=charge):
+                self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+                self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+            result=self.client.get("/demo/me/payments").json()["payments"][0]
+            self.assertEqual(result["status"],"partially_refunded")
+            self.assertEqual(result["refunded_minor"],total)
+            self.assertEqual(len(result["refunds"]),count)
+            self.assertTrue(all(refund_item["document"] for refund_item in result["refunds"]))
+        self.assertEqual([item["amount_minor"] for item in result["refunds"]],[3000,4500])
+        with self.sessions() as db:
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"active")
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),3)
+
+    def test_failed_provider_check_keeps_no_ticket_or_ledger(self):
+        with patch("demo_stripe_api.account_ready",return_value=False):
+            response = self.client.post("/demo/me/events/41/stripe-checkout",json={})
+        self.assertEqual(response.status_code,503,response.text)
+        with self.sessions() as db:
+            self.assertEqual(db.query(main.DemoTicket).count(),0)
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),0)
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"creating")
+
+    def test_late_paid_webhook_is_audited_but_does_not_issue_qr(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions.begin() as db:
+            row=db.query(StripeCheckoutAttempt).one()
+            attempt=row.attempt_id
+            row.created_at=datetime.now(timezone.utc)-timedelta(hours=2)
+            row.expires_at=datetime.now(timezone.utc)-timedelta(seconds=5)
+            # No new user can claim a paid ticket just because this expired.
+        event=self.signed("checkout.session.completed","evt_checkout_late",
+                          {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=event), \
+             patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)):
+            response=self.client.post("/demo/stripe/connect/webhook",content=b"signed")
+        self.assertEqual(response.status_code,200,response.text)
+        with self.sessions() as db:
+            row=db.query(StripeCheckoutAttempt).one()
+            self.assertEqual((row.status,row.review_reason),("needs_review","hold_expired"))
+            self.assertEqual(db.query(main.DemoTicket).count(),0)
+            self.assertEqual(db.query(FinanceLedgerEntry).one().amount_minor,12990)
+
+    def test_webhook_cannot_bind_unknown_session_to_unbound_order(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions.begin() as db:
+            row=db.query(StripeCheckoutAttempt).one()
+            attempt=row.attempt_id
+            row.session_id=None
+            row.status="creating"
+        event=self.signed("checkout.session.completed","evt_unbound_attempt",
+                          {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=event), \
+             patch("demo_stripe_api.retrieve_session") as provider:
+            reply=self.client.post("/demo/stripe/connect/webhook",content=b"signed")
+            self.assertEqual(reply.status_code,409,reply.text)
+            provider.assert_not_called()
+        with self.sessions() as db:
+            self.assertIsNone(db.query(StripeCheckoutAttempt).one().session_id)
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),0)
+            self.assertEqual(db.query(main.DemoTicket).count(),0)
+
+    def test_wrong_checkout_metadata_fails_without_sale(self):
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions() as db:
+            attempt=db.query(StripeCheckoutAttempt).one().attempt_id
+        tampered=self.paid_session(attempt)
+        tampered["metadata"]["tt_guest"]="999"
+        signed=self.signed("checkout.session.completed","evt_wrong_guest",
+                           {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=signed), \
+             patch("demo_stripe_api.retrieve_session",return_value=tampered):
+            response=self.client.post("/demo/stripe/connect/webhook",content=b"signed")
+        self.assertEqual(response.status_code,400,response.text)
+        with self.sessions() as db:
+            self.assertEqual(db.query(main.DemoTicket).count(),0)
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),0)
+
+
+if __name__ == "__main__":
+    unittest.main()

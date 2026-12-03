@@ -119,7 +119,10 @@ def _ensure_target(db: Session, account_id: int) -> None:
 def _forbid_financial_history(db: Session, event_id: int) -> None:
     """Existing money must not silently acquire a new legal beneficiary."""
     from demo_paid_reservations import PaidReservation
+    from demo_stripe_payments import StripeCheckoutAttempt
 
+    if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.event_id == event_id).first():
+        raise HTTPException(409, "stripe_financial_history_locked")
     exists = db.query(PaidReservation.id).filter(
         PaidReservation.event_id == event_id,
         PaidReservation.status.in_(["pending", "confirmed"]),
@@ -199,6 +202,9 @@ def install_event_collaborations_api(app, get_db, main):
         if event.is_cancelled:
             raise HTTPException(409, "event_is_cancelled")
         owner_id = _ensure_direct_owner(db, event_id, account)
+        from demo_stripe_payments import StripeCheckoutAttempt
+        if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.event_id == event_id).first():
+            raise HTTPException(409, "stripe_financial_history_locked")
         _ensure_target(db, owner_id)
         profile = db.query(OrganizerPublicProfile).filter(
             OrganizerPublicProfile.slug == payload.organizer_slug,
