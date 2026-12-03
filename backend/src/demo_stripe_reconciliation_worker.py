@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 import os
 import re
+import secrets
 import threading
 from sqlalchemy import text
 
@@ -27,6 +28,15 @@ def periods(now):
     local = now.astimezone(PRAGUE)
     first = local.replace(day=1)
     return ((first-timedelta(days=1)).strftime("%Y-%m"), first.strftime("%Y-%m"))
+
+
+def _notify(session_factory, owner, kind):
+    # Reconciliation has no authority to alter sales or financial records.
+    # Delivery is isolated from the evidence transaction, and no provider
+    # payload, bank information or amounts are included in the alert.
+    from demo_security_alerts import record_in_separate_transaction
+    record_in_separate_transaction(session_factory, kind, owner,
+                                   "Scheduled Stripe reconciliation", secrets.token_hex(16))
 
 
 def reconcile_once(session_factory, now=None):
@@ -95,11 +105,13 @@ def reconcile_once(session_factory, now=None):
                 db.commit()
                 if mismatch:
                     LOG.warning("stripe_periodic_reconciliation_review_required")
+                    _notify(session_factory, owner, "stripe_reconcile_review")
                 result = "recorded"
             except Exception:
                 db.rollback()
                 # No provider response bodies, account identifiers or secrets.
                 LOG.error("stripe_periodic_reconciliation_failed")
+                _notify(session_factory, owner, "stripe_reconcile_error")
                 return "failed"
     return result
 
