@@ -1,7 +1,7 @@
 """Pure split math for the disabled-payment sandbox."""
 import unittest
 
-from collaboration_split import allocate_minor_units, equal_shares
+from collaboration_split import allocate_minor_units, equal_shares, settlement_preview
 
 
 class AllocationTests(unittest.TestCase):
@@ -17,6 +17,29 @@ class AllocationTests(unittest.TestCase):
 
     def test_custom(self):
         self.assertEqual(allocate_minor_units(1000, {4: 7000, 9: 3000}), {4: 700, 9: 300})
+
+    def test_model_a_net_and_rounding(self):
+        quote = settlement_preview(gross_minor=10_000_000, refund_minor=500_000,
+            fee_minor=200_000, expense_minor=3_000_000, reserve_minor=1_000_000,
+            shares={4:6000,9:4000})
+        self.assertEqual(quote["distributable_minor"], 5_300_000)
+        self.assertEqual(quote["allocations"], {4:3_180_000,9:2_120_000})
+        self.assertEqual(quote["platform_fee_minor"], 0)
+
+    def test_model_a_shortfall_is_not_a_platform_debt(self):
+        quote = settlement_preview(gross_minor=100, refund_minor=50,
+            fee_minor=10, expense_minor=90, reserve_minor=20,
+            shares={4:5000,9:5000})
+        self.assertEqual(quote["shortfall_minor"], 70)
+        self.assertEqual(quote["allocations"], {4:0,9:0})
+
+    def test_model_a_rejects_invalid_amounts(self):
+        args = dict(gross_minor=100, refund_minor=0, fee_minor=1,
+                    expense_minor=0, reserve_minor=0, shares={4:5000,9:5000})
+        for bad in ({"refund_minor":101}, {"fee_minor":-1},
+                    {"reserve_minor":True}, {"expense_minor":1.5}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                settlement_preview(**(args | bad))
 
     def test_reject_invalid(self):
         for shares in ({4: 5000, 9: 4999}, {4: -1, 9: 10001}, {4: 10000},
