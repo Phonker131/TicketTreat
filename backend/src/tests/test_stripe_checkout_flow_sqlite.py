@@ -40,7 +40,7 @@ from demo_waitlist_offers import WaitlistOffer
 from demo_roles import EventOwnership
 from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                           OrganizerContractVersion, FinanceLedgerEntry,
-                          FinanceDocument, FinanceDocumentPayload)
+                          FinanceDocument, FinanceDocumentPayload, contract_digest)
 from demo_stripe_api import install_stripe_api
 from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, active_hold_count
 from demo_stripe_sandbox import StripeSandboxError
@@ -87,11 +87,11 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
                         stripe_account_id=CONNECTED, charges_enabled=True,
                         payouts_enabled=True, verified_at=datetime.now(timezone.utc)))
             db.add(OrganizerContractVersion(id=1, version="ci-test", language="en",
-                    body="Test agreement", sha256="a"*64, status="published",
+                    body="Test agreement", sha256=contract_digest("Test agreement"), status="published",
                     published_at=datetime.now(timezone.utc)))
             db.add(OrganizerContractAcceptance(id=1, owner_account_id=self.owner_id,
                     signer_account_id=self.owner_id, contract_id=1,
-                    contract_sha256="a"*64, accepted_at=datetime.now(timezone.utc)))
+                    contract_sha256=contract_digest("Test agreement"), accepted_at=datetime.now(timezone.utc)))
         self.fake_main = SimpleNamespace(
             Event=Event, DemoGuest=main.DemoGuest, DemoTicket=main.DemoTicket,
             event_has_started=main.event_has_started,
@@ -127,6 +127,24 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.switches.stop()
         self.client.close()
         self.engine.dispose()
+
+    def test_checkout_rejects_tampered_contract_and_qa_acceptance(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerContractVersion, 1).body = "Changed without approval"
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+        with self.sessions.begin() as db:
+            db.get(OrganizerContractVersion, 1).body = "Test agreement"
+            db.get(OrganizerContractAcceptance, 1).signature_method = "qa_session_ack"
+        self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+
+    def test_checkout_rechecks_account_when_resuming_session(self):
+        first = self.client.post("/demo/me/events/41/stripe-checkout", json={})
+        self.assertEqual(first.status_code, 201, first.text)
+        with patch("demo_stripe_api.account_ready", return_value=False), \
+             patch("demo_stripe_api.retrieve_session") as lookup:
+            second = self.client.post("/demo/me/events/41/stripe-checkout", json={})
+            self.assertEqual(second.status_code, 503)
+            lookup.assert_not_called()
 
     def test_qa_checkout_defers_local_legal_review_without_weakening_stripe(self):
         with self.sessions.begin() as db:
