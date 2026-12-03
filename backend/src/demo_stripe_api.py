@@ -123,7 +123,7 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
                                 OrganizerContractVersion.id.desc()).first()
     if latest is None or (checkout_mode == "live" and latest.version != required_version):
         return False, "organizer_agreement_unpublished"
-    from demo_econtracts import ContractEvidence, ContractSigningApproval, active_release, approved_identity, bound_evidence
+    from demo_econtracts import ContractEvidence, ContractSigningApproval, active_release, approved_identity, bound_evidence, operator_matches
     from demo_accounts import WebAccount
     versions = {v.language: v for v in published.filter(OrganizerContractVersion.version == latest.version).all()}
     cs, en = versions.get("cs"), versions.get("en")
@@ -132,7 +132,8 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     approval = db.query(ContractSigningApproval).filter_by(owner_account_id=ownership.owner_account_id,
                                                            version=latest.version).first()
     account = db.get(WebAccount, ownership.owner_account_id)
-    if not approved_identity(approval, account, profile, cs, en):
+    identity = approved_identity(approval, account, profile, cs, en)
+    if not identity or (checkout_mode == "live" and not operator_matches(identity)):
         return False, "organizer_agreement_approval_required"
     evidence = db.query(ContractEvidence).filter_by(owner_account_id=ownership.owner_account_id,
                                                    version=latest.version, approval_id=approval.id).first()

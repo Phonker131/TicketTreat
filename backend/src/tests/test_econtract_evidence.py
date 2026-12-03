@@ -37,3 +37,13 @@ class ContractEvidenceTests(unittest.TestCase):
             self.assertFalse(evidence_valid(row))
             row.pdf_sha256=digest(row.pdf_bytes)
             self.assertFalse(evidence_valid(row))
+
+
+def test_operator_identity_change_blocks_new_signing(monkeypatch):
+    from demo_econtracts import operator_matches
+    identity = {"operator_name": "Test operator", "operator_ico": "12345679", "operator_address": "Test address"}
+    for key, env in (("operator_name", "TT_ECONTRACT_OPERATOR_NAME"), ("operator_ico", "TT_ECONTRACT_OPERATOR_ICO"), ("operator_address", "TT_ECONTRACT_OPERATOR_ADDRESS")):
+        monkeypatch.setenv(env, identity[key])
+    assert operator_matches(identity)
+    monkeypatch.setenv("TT_ECONTRACT_OPERATOR_ICO", "00000000")
+    assert not operator_matches(identity)
