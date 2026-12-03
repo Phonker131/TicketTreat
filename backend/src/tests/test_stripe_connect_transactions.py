@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError,
                                   checkout_form, verified_refund_delta,
                                   validate_paid_session)
-from demo_stripe_provider import account_ready, create_session, mode, retrieve_dispute
+from demo_stripe_provider import account_ready, create_session, mode, retrieve_dispute, payout_destination_ready
 
 ACCOUNT = "acct_sellerTest0123456789"
 ATTEMPT = "f" * 32
@@ -65,6 +66,34 @@ class StripeConnectTransactions(unittest.TestCase):
                 self.assertFalse(account_ready(ACCOUNT))
             get.return_value = {"id": ACCOUNT, "configuration": {}}
             self.assertFalse(account_ready(ACCOUNT))
+
+    def test_live_payout_pin_rejects_replaced_bank_or_added_destination(self):
+        bank = {"id":"ba_approved12345678","object":"bank_account",
+                "fingerprint":"fingerprint123456","country":"CZ","currency":"czk",
+                "default_for_currency":True,"status":"verified","account":ACCOUNT}
+        digest = hashlib.sha256(f"{ACCOUNT}|{bank['id']}|{bank['fingerprint']}|CZ|czk".encode()).hexdigest()
+        good = {"object":"list","has_more":False,"data":[bank]}
+        settings = {"APP_ENV":"production","STRIPE_CHECKOUT_MODE":"live",
+                    "STRIPE_LIVE_CHECKOUT_APPROVED":"YES",
+                    "STRIPE_PILOT_CONNECTED_ACCOUNT":ACCOUNT,"STRIPE_PILOT_PAYOUT_SHA256":digest}
+        with patch.dict(os.environ, settings), patch("demo_stripe_provider._request",return_value=good) as call:
+            self.assertTrue(payout_destination_ready(ACCOUNT))
+            call.assert_called_once_with("GET","/v1/accounts/"+ACCOUNT+"/external_accounts",params={"limit":100})
+            self.assertFalse(payout_destination_ready("acct_wrong123456789"))
+            for changes in ({"fingerprint":"different123456"}, {"id":"ba_replaced123456"},
+                            {"currency":"eur"}, {"default_for_currency":False},
+                            {"status":"errored"}, {"country":"US"}, {"account":"acct_wrong123456789"},
+                            {"fingerprint":None}):
+                call.return_value = good | {"data":[bank | changes]}
+                self.assertFalse(payout_destination_ready(ACCOUNT), changes)
+            for changed in (good | {"has_more":True}, good | {"data":[]},
+                            good | {"data":[bank,{"id":"card_new123456","object":"card"}]}):
+                call.return_value = changed
+                self.assertFalse(payout_destination_ready(ACCOUNT))
+            call.side_effect = StripeSandboxError("stripe_provider_unavailable")
+            self.assertFalse(payout_destination_ready(ACCOUNT))
+        with patch.dict(os.environ,settings | {"STRIPE_PILOT_PAYOUT_SHA256":""}):
+            self.assertFalse(payout_destination_ready(ACCOUNT))
 
     def test_sessions_derive_amount_seller_origin_and_idempotency(self):
         with patch.dict(os.environ, {"STRIPE_CHECKOUT_MODE": "test",
