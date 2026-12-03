@@ -26,4 +26,5 @@ cryptography>=50,<51
 
 google-auth>=2.40,<3
 requests>=2.32,<3
+reportlab>=4.4.9,<5
 boto3>=1.35,<2
