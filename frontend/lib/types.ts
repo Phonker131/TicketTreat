@@ -65,6 +65,7 @@ export type DemoTicket = {
   event_id: number;
   guest_id: number;
   qr_token: string;
+  entry_eligible?: boolean;
   ticket_status: string;
   payment_status: string;
   payment_provider: string;
