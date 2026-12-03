@@ -24,7 +24,7 @@ from demo_stripe_sandbox import (ExpectedCheckout, StripeSandboxError, exact_min
 from demo_stripe_provider import (account_ready, create_session, embedded_session,
                                   mode, payout_destination_ready, retrieve_charge, retrieve_dispute,
                                   retrieve_session, signed_event)
-from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt,
+from demo_stripe_payments import (StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent,
                                    active_hold_count, aware, expire_event_holds, public_status, utcnow)
 
 LOG = logging.getLogger("tickettreat.stripe")
@@ -87,7 +87,8 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
             return False, "pilot_collaboration_not_supported"
         if not account_ready(profile.stripe_account_id):
             return False, "stripe_provider_not_ready"
-        if not payout_destination_ready(profile.stripe_account_id):
+        if (not profile.verified_payout_sha256 or profile.verified_payout_sha256 != os.getenv("STRIPE_PILOT_PAYOUT_SHA256")
+                or not payout_destination_ready(profile.stripe_account_id)):
             LOG.warning("stripe_pilot_payout_destination_unverified")
             return False, "pilot_payout_destination_unverified"
     if checkout_mode == "test" and qa_relaxed_auth():
@@ -591,6 +592,10 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             # from Stripe only for this authenticated buyer's existing hold.
             row.status = "open"
             db.commit()
+        if _config_mode() == "live" and not _checkout_available(db,event_id):
+            # A security event may have arrived while Stripe was creating the session.
+            # Keep its reference for reconciliation, but never hand out its secret.
+            raise HTTPException(409,"pilot_sales_unavailable")
         return {"status": row.status,
                 **{key: result[key] for key in ("client_secret", "connected_account", "publishable_key")},
                 "expires_at": aware(row.expires_at).isoformat()}
@@ -613,6 +618,28 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             raise HTTPException(400, "invalid_stripe_signature") from None
         response.headers["Cache-Control"] = "no-store"
         event_type = signed.get("type")
+        if event_type in {"account.external_account.created", "account.external_account.updated",
+                          "account.external_account.deleted", "account.application.deauthorized"}:
+            # Signed provider security events can revoke, but never grant,
+            # local approval. Keep refund and payment reconciliation available.
+            if _config_mode() != "live" or signed["account"] != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT"):
+                return {"received": True, "ignored": True}
+            from demo_finance import OrganizerFinanceProfile
+            profile = db.query(OrganizerFinanceProfile).filter(
+                OrganizerFinanceProfile.stripe_account_id == signed["account"]).with_for_update().first()
+            if profile is None or str(profile.owner_account_id) != os.getenv("STRIPE_PILOT_OWNER_ID"):
+                return {"received": True, "ignored": True}
+            if db.get(StripeSellerSecurityEvent, signed["id"]):
+                return {"received": True, "duplicate": True}
+            profile.verified_at = None
+            profile.verified_payout_sha256 = None
+            profile.charges_enabled = False
+            profile.payouts_enabled = False
+            db.add(StripeSellerSecurityEvent(stripe_event_id=signed["id"],
+                       owner_account_id=profile.owner_account_id,event_type=event_type))
+            db.commit()
+            LOG.error("stripe_pilot_seller_security_hold event_type=%s",event_type)
+            return {"received": True, "seller_review_required": True}
         if event_type == "charge.refunded":
             return _process_refund(db, main, signed)
         if event_type in {"charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"}:
