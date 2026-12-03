@@ -191,6 +191,36 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             event["account"]="acct_foreign123456789"
             self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("ignored"),True)
 
+    def test_sandbox_security_hold_is_opt_in_scoped_and_sticky(self):
+        signed={"id":"evt_qa_bank_change","type":"account.external_account.updated",
+                "account":CONNECTED,"livemode":False,"data":{"object":{}}}
+        env={"STRIPE_TEST_SECURITY_HOLD_ENABLED":"YES",
+             "STRIPE_TEST_SECURITY_HOLD_EVENT_ID":"41"}
+        with patch.dict(os.environ,env), patch("demo_stripe_api.signed_event",return_value=signed):
+            # Outside the explicit QA boundary the test event is ignored.
+            with patch("demo_qa_access.qa_relaxed_auth",return_value=False):
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+            with patch("demo_qa_access.qa_relaxed_auth",return_value=True):
+                self.assertTrue(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                with patch.dict(os.environ,{"STRIPE_TEST_SECURITY_HOLD_EVENT_ID":"42"}):
+                    self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+                signed["account"]="acct_foreign123456789"
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["ignored"])
+                signed["account"]=CONNECTED
+                result=self.client.post("/demo/stripe/connect/webhook",data=b"signed")
+                self.assertEqual(result.status_code,200,result.text)
+                self.assertTrue(result.json()["seller_review_required"])
+                self.assertTrue(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json()["duplicate"])
+                with self.sessions.begin() as db:
+                    row=db.get(OrganizerFinanceProfile,self.owner_id)
+                    self.assertIsNone(row.verified_at)
+                    self.assertEqual(db.query(StripeSellerSecurityEvent).count(),1)
+                    # Refreshing provider capabilities must not clear a legal hold.
+                    row.charges_enabled=row.payouts_enabled=True
+                with patch.dict(os.environ,{"STRIPE_TEST_SECURITY_HOLD_ENABLED":"NO"}):
+                    self.assertFalse(self.client.get("/demo/me/events/41/stripe-checkout").json()["available"])
+                    self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,409)
+
     def test_checkout_rejects_client_supplied_payment_fields(self):
         for extra in ({"amount":1},{"currency":"EUR"},{"connected_account":"acct_foreign123456789"},{"return_url":"https://example.invalid"}):
             self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json=extra).status_code,422)

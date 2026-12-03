@@ -54,6 +54,20 @@ def _config_mode() -> str:
         return "disabled"
 
 
+def _qa_security_hold_owner(db):
+    """Only a deliberately selected fixture in the isolated payments QA."""
+    from demo_qa_access import qa_relaxed_auth
+    from demo_roles import EventOwnership
+    raw = os.getenv("STRIPE_TEST_SECURITY_HOLD_EVENT_ID", "")
+    if (_config_mode() != "test" or not qa_relaxed_auth()
+            or os.getenv("STRIPE_TEST_SECURITY_HOLD_ENABLED") != "YES"
+            or not raw.isascii() or not raw.isdecimal() or len(raw) > 10
+            or not 1 <= int(raw) <= 2**31-1):
+        return None
+    ownership = db.get(EventOwnership, int(raw))
+    return ownership.owner_account_id if ownership else None
+
+
 def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     """Readiness with a non-sensitive reason for isolated QA diagnostics."""
     checkout_mode = _config_mode()
@@ -108,6 +122,11 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
         # unreachable or KYC is restricted; never alter legal approval here.
         if not profile.legal_name or not valid_czech_ico(profile.ico or ""):
             return False, "seller_billing_identity_missing"
+        # A recorded QA security hold must not be bypassed by provider-ready
+        # capabilities or by switching off the test event ingestion flag.
+        if db.query(StripeSellerSecurityEvent.stripe_event_id).filter_by(
+                owner_account_id=ownership.owner_account_id).first() and not profile.verified_at:
+            return False, "sandbox_seller_security_hold"
         if not account_ready(profile.stripe_account_id):
             return False, "stripe_provider_not_ready"
         return True, None
@@ -723,12 +742,20 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                           "account.external_account.deleted", "account.application.deauthorized"}:
             # Signed provider security events can revoke, but never grant,
             # local approval. Keep refund and payment reconciliation available.
-            if _config_mode() != "live" or signed["account"] != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT"):
-                return {"received": True, "ignored": True}
+            webhook_mode = _config_mode()
+            if webhook_mode == "live":
+                if signed["account"] != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT"):
+                    return {"received": True, "ignored": True}
+                expected_owner = os.getenv("STRIPE_PILOT_OWNER_ID")
+            else:
+                qa_owner = _qa_security_hold_owner(db)
+                if qa_owner is None:
+                    return {"received": True, "ignored": True}
+                expected_owner = str(qa_owner)
             from demo_finance import OrganizerFinanceProfile
             profile = db.query(OrganizerFinanceProfile).filter(
                 OrganizerFinanceProfile.stripe_account_id == signed["account"]).with_for_update().first()
-            if profile is None or str(profile.owner_account_id) != os.getenv("STRIPE_PILOT_OWNER_ID"):
+            if profile is None or str(profile.owner_account_id) != expected_owner:
                 return {"received": True, "ignored": True}
             if db.get(StripeSellerSecurityEvent, signed["id"]):
                 return {"received": True, "duplicate": True}
@@ -740,7 +767,7 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                        owner_account_id=profile.owner_account_id,event_type=event_type))
             db.commit()
             LOG.error("stripe_pilot_seller_security_hold event_type=%s",event_type)
-            if db.get_bind().dialect.name == "postgresql":
+            if webhook_mode == "live" and db.get_bind().dialect.name == "postgresql":
                 from db.session import SessionLocal
                 from demo_security_alerts import record_in_separate_transaction
                 record_in_separate_transaction(SessionLocal,"stripe_seller_hold",

@@ -37,6 +37,12 @@ REQUIRED_MIGRATIONS = (
     "20261203_zzz_econtract_evidence.sql",
     "20261203_zzzz_buyer_terms_snapshot.sql",
 )
+REQUIRED_CONNECT_EVENTS = frozenset({
+    "checkout.session.completed", "checkout.session.async_payment_succeeded",
+    "charge.refunded", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
+    "account.external_account.created", "account.external_account.updated",
+    "account.external_account.deleted", "account.application.deauthorized",
+})
 REQUIRED_TABLES = frozenset({
     "tt_organizer_finance_profiles", "tt_finance_ledger",
     "tt_finance_document_payloads", "tt_finance_documents",
@@ -172,8 +178,38 @@ def provider_checks(env: dict[str, str]) -> list[dict]:
                   "test_merchant_not_ready_or_unreachable")]
 
 
+def webhook_checks(env: dict[str, str]) -> list[dict]:
+    """Read-only check of the exact isolated Connect destination and subscriptions."""
+    try:
+        origin = urlparse(env.get("STRIPE_TEST_API_ORIGIN", "").strip())
+        if (origin.scheme != "https" or not origin.hostname or origin.username or origin.password
+                or origin.query or origin.fragment or origin.path not in {"", "/"}
+                or origin.port not in {None,443}
+                or origin.hostname in {"tickettreat.eu", "www.tickettreat.eu", "localhost"}):
+            return [check("test_webhook", False, "isolated_test_api_origin_required")]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*",origin.hostname):
+            return [check("test_webhook", False, "isolated_test_api_origin_required")]
+        target = origin.geturl().rstrip("/") + "/demo/stripe/connect/webhook"
+        key = env.get("STRIPE_TEST_SECRET_KEY","").strip()
+        if not key.startswith(("sk_test_","rk_test_")):
+            return [check("test_webhook",False,"test_secret_missing_or_wrong_mode")]
+        import requests
+        response = requests.get("https://api.stripe.com/v1/webhook_endpoints",
+                               params={"limit":100},headers={"Authorization":"Bearer "+key},timeout=10)
+        response.raise_for_status()
+        payload = response.json()
+        rows = [r for r in payload["data"] if r.get("url")==target]
+        valid = (payload.get("has_more") is False and len(rows)==1
+                 and rows[0].get("livemode") is False and rows[0].get("status")=="enabled"
+                 and bool(rows[0].get("application"))
+                 and REQUIRED_CONNECT_EVENTS.issubset(set(rows[0].get("enabled_events") or [])))
+        return [check("test_webhook",bool(valid),"test_connect_webhook_missing_or_incomplete")]
+    except Exception:
+        return [check("test_webhook",False,"test_webhook_audit_failed")]
+
+
 def evaluate(env: dict[str, str], *, check_db: bool = False,
-             check_provider: bool = False) -> dict:
+             check_provider: bool = False, check_webhook: bool = False) -> dict:
     checks = config_checks(env)
     config_ready = all(item["status"] == "pass" for item in checks)
     if check_db and config_ready:
@@ -186,6 +222,11 @@ def evaluate(env: dict[str, str], *, check_db: bool = False,
     else:
         checks.append({"name": "test_merchant", "status": "not_checked",
                        "reason": "config_failed" if not config_ready else "use_check_provider"})
+    if check_webhook and config_ready:
+        checks.extend(webhook_checks(env))
+    else:
+        checks.append({"name":"test_webhook","status":"not_checked",
+                       "reason":"config_failed" if not config_ready else "use_check_webhook"})
     checks.append({"name": "backup_restore_and_end_to_end", "status": "manual_required",
                    "reason": "restore_frontend_kyc_webhook_and_3ds_not_machine_verified"})
     return {"config_ready": config_ready,
@@ -198,7 +239,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-db", action="store_true", help="read-only PostgreSQL catalog audit")
     parser.add_argument("--check-provider", action="store_true", help="read-only test merchant KYC/capability GET")
+    parser.add_argument("--check-webhook", action="store_true", help="read-only test Connect webhook subscription audit")
     args = parser.parse_args()
-    report = evaluate(dict(os.environ), check_db=args.check_db, check_provider=args.check_provider)
+    report = evaluate(dict(os.environ), check_db=args.check_db, check_provider=args.check_provider, check_webhook=args.check_webhook)
     print(json.dumps(report, sort_keys=True, indent=2))
     raise SystemExit(0 if report["automated_checks_passed"] else 2)
