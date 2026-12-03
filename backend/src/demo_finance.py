@@ -1052,7 +1052,13 @@ def install_finance_api(app, get_db):
             raise HTTPException(422, "invalid_finance_dic")
         # Serialization by immutable owner ID; no self-approval of KYC/taxes.
         db.query(type(account)).filter(type(account).id == account.id).with_for_update().first()
-        profile = db.get(OrganizerFinanceProfile, account.id)
+        profile = db.query(OrganizerFinanceProfile).filter(OrganizerFinanceProfile.owner_account_id==account.id).with_for_update().first()
+        if profile is not None:
+            from demo_stripe_payments import StripeCheckoutAttempt
+            if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.owner_account_id==account.id).first():
+                if (profile.legal_name, profile.ico, profile.dic, profile.vat_status) != (legal_name, payload.ico, dic, payload.vat_status):
+                    raise HTTPException(409, "stripe_financial_history_locked")
+                return profile_dict(profile)
         if profile is None:
             profile = OrganizerFinanceProfile(owner_account_id=account.id)
             db.add(profile)
