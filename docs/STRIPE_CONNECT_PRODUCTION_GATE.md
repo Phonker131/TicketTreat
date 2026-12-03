@@ -176,3 +176,13 @@ Official docs: [Direct charges](https://docs.stripe.com/connect/direct-charges),
 [Connect integration recommendations](https://docs.stripe.com/connect/integration-recommendations),
 [Embedded components](https://docs.stripe.com/connect/supported-embedded-components),
 [18 Nov 2026 Express v2 changes](https://docs.stripe.com/changelog/endive/2026-11-18/express-accounts-v2-stripe-owned-pricing-negative-balance-liability).
+
+
+## Model A release verification — 3 December 2026
+
+- Read-only Stripe sandbox Accounts v2 inspection: four merchant accounts, three with full Dashboard and Stripe-owned pricing/losses/requirements. Of these only one has both active card payments and payouts. The fourth is Express with application-owned pricing/losses; it is ineligible under Model A. No Stripe accounts were created or modified.
+- Read-only live merchant list: zero connected accounts with merchant configuration. Production API also has no Stripe-named environment variables exposed in its variable-name inventory. Keep live disabled.
+- A live checkout requires explicit `STRIPE_LIVE_CONTRACT_VERSION` set to the currently published, counsel-approved version. Check integrity of the published language versions; accept only owner-signed `web_mfa_ack` for the same version, never `qa_session_ack` or draft/future publication. Existing paid orders retain original obligations.
+- New and resumed checkouts re-check provider account identity, full Dashboard, open state, matching explicit livemode, active card/payout capabilities and `defaults.responsibilities` (fees, losses, KYC collected by Stripe). Provider failures and malformed responses fail closed.
+- Do not interpret sandbox preview inputs as verified revenue. The collaboration branch adds a pure net/shortfall calculator and exact-proposal confirmation; checkout for collaborative events remains disabled until verified ledger integration, actual electronic agreement signing and isolated end-to-end testing.
+- CI is enabled on the review branch only. Require successful Python, PostgreSQL, frontend build and Chromium checks; rebase/port review changes onto the current production backend/frontend releases, resolve incompatible migrations and preserve free bookings. Do not copy QA relaxation or secrets into production. Verify real test payment/refund/dispute and zero platform application fee, including any Stripe Dashboard pricing rules, before enabling live checkout.
