@@ -318,6 +318,9 @@ def install_demo_accounts(
                 "last_name": guest.last_name, "visits": int(checkins),
             },
             "email_verified": _verified_email(db, account.id),
+            "facebook_linked": db.query(FacebookIdentity.account_id).filter(
+                FacebookIdentity.account_id == account.id
+            ).first() is not None,
             "admin_claim_available": bool(
                 (account.email or "").casefold() in permanent_global_admin_emails()
                 and _verified_email(db, account.id)
@@ -327,7 +330,7 @@ def install_demo_accounts(
         }
 
     from demo_google import install_google_auth
-    from demo_facebook import install_facebook_auth
+    from demo_facebook import FacebookIdentity, install_facebook_auth
     from demo_telegram_oidc import install_telegram_oidc
     from demo_telegram_browser_login import install_browser_telegram_login
     from demo_quick_signup import install_quick_signup
