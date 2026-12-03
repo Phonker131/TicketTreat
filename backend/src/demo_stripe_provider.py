@@ -160,16 +160,24 @@ def account_ready(connected_account: str) -> bool:
         # unindexed v1-style include[] syntax, which Stripe rejects with 400
         # invalid_fields. Without include every merchant appears unready.
         result = _request("GET", "/v2/core/accounts/" + connected_account,
-                          params={"include[0]": "configuration.merchant"})
+                          params={"include[0]": "configuration.merchant", "include[1]": "defaults"})
     except StripeSandboxError:
         return False
     merchant = (result.get("configuration") or {}).get("merchant") or {}
     capabilities = merchant.get("capabilities") or {}
     card = capabilities.get("card_payments") or {}
     payout = ((capabilities.get("stripe_balance") or {}).get("payouts") or {})
-    ready = (result.get("id") == connected_account and
+    defaults = result.get("defaults")
+    responsibilities = defaults.get("responsibilities") if isinstance(defaults, dict) else None
+    # Direct charges and zero fees alone do not eliminate platform loss liability.
+    # Fail closed on missing, unexpected or application-owned responsibility.
+    safe_model = (isinstance(responsibilities, dict) and
+                  responsibilities.get("losses_collector") == "stripe" and
+                  responsibilities.get("fees_collector") == "stripe" and
+                  result.get("dashboard") == "full")
+    ready = (safe_model and result.get("id") == connected_account and
              card.get("status") == "active" and payout.get("status") == "active" and
-             result.get("livemode", mode() == "live") is (mode() == "live"))
+             result.get("livemode") is (mode() == "live"))
     if not ready:
         LOG.warning("stripe_v2_merchant_not_ready card=%s payouts=%s",
                     card.get("status"), payout.get("status"))
