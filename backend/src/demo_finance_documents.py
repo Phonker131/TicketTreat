@@ -213,7 +213,26 @@ def record_transaction_document(db: Session, *, owner: int, kind: str,
         raise ValueError("invalid_transaction_document")
     from demo_qa_access import qa_relaxed_auth
     qa_test = test_mode and qa_relaxed_auth()
-    seller = seller_identity(db, owner, require_verified=not qa_test)
+    from demo_stripe_payments import StripeCheckoutAttempt
+    attempt = db.get(StripeCheckoutAttempt,attempt_id)
+    seller = None
+    if attempt is not None and attempt.owner_account_id != owner:
+        raise ValueError("payment_document_owner_mismatch")
+    if attempt is not None and attempt.seller_snapshot_json:
+        try:
+            snapshot = json.loads(attempt.seller_snapshot_json)
+            if (isinstance(snapshot,dict) and set(snapshot)=={"legal_name","ico","dic","vat_status"}
+                    and isinstance(snapshot["legal_name"],str) and 2<=len(snapshot["legal_name"])<=255
+                    and isinstance(snapshot["ico"],str) and valid_czech_ico(snapshot["ico"])
+                    and (snapshot["dic"] is None or isinstance(snapshot["dic"],str))
+                    and snapshot["vat_status"] in {"unverified","non_payer","payer","exempt"}):
+                seller = snapshot
+        except (ValueError,TypeError):
+            pass
+    elif test_mode:
+        # Legacy test attempts created before this migration only. A live
+        # payment must not silently fall back to today's seller profile.
+        seller = seller_identity(db, owner, require_verified=not qa_test)
     if qa_test and not (seller and seller.get("legal_name") and
                         valid_czech_ico(seller.get("ico") or "")):
         # A sandbox receipt must not invent an issuer, even though local legal

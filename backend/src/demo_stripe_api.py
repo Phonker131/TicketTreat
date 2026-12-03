@@ -7,6 +7,7 @@ The Event row serializes capacity changes with free bookings and check-in.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -572,6 +573,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                 guest_id=guest.id, owner_account_id=owner.owner_account_id,
                 connected_account=profile.stripe_account_id,
                 amount_minor=minor, currency=event.currency,
+                seller_snapshot_json=json.dumps({"legal_name":profile.legal_name,"ico":profile.ico,
+                    "dic":profile.dic,"vat_status":profile.vat_status},sort_keys=True),
                 status="creating", source=payload.source,
                 language=payload.language, created_at=now,
                 expires_at=now + timedelta(minutes=HOLD_MINUTES),
