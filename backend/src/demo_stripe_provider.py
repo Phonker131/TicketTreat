@@ -6,6 +6,8 @@ live checkout requires an additional explicit operational launch switch.
 from __future__ import annotations
 
 import os
+import hmac
+import hashlib
 import re
 import logging
 
@@ -68,7 +70,9 @@ def _request(verb: str, path: str, *, account: str | None = None,
         headers["Idempotency-Key"] = idempotency_key
     try:
         response = requests.request(verb, "https://api.stripe.com" + path,
-                                    headers=headers, params=params, data=data, timeout=12)
+                                    headers=headers, params=params, data=data, timeout=12, allow_redirects=False)
+        if 300 <= response.status_code < 400:
+            raise StripeSandboxError("stripe_redirect_forbidden")
         response.raise_for_status()
         result = response.json()
     except requests.HTTPError as error:
@@ -134,7 +138,9 @@ def create_merchant_account(*, country: str, entity_type: str,
                "Idempotency-Key": f"tt-merchant-cz-owner-{owner_id}-v1"}
     try:
         response = requests.post("https://api.stripe.com/v2/core/accounts",
-                                 json=payload, headers=headers, timeout=15)
+                                 json=payload, headers=headers, timeout=15, allow_redirects=False)
+        if 300 <= response.status_code < 400:
+            raise StripeSandboxError("stripe_redirect_forbidden")
         response.raise_for_status()
         account = response.json()
     except (requests.RequestException, ValueError):
@@ -273,3 +279,40 @@ def signed_event(payload: bytes, signature: str) -> dict:
     setting = "STRIPE_CONNECT_TEST_WEBHOOK_SECRET" if mode() == "test" else "STRIPE_CONNECT_LIVE_WEBHOOK_SECRET"
     return verify_connect_webhook(payload, signature, os.getenv(setting, ""),
                                   livemode=mode() == "live")
+
+
+def payout_destination_ready(connected_account: str) -> bool:
+    """Live pilot: independently compare the sole external bank destination.
+    The approved digest is set out of band after independent review. Missing
+    provider visibility, a new bank/card, or changed default blocks sales.
+    Never log or return the raw fingerprint or any bank details.
+    """
+    expected = os.getenv("STRIPE_PILOT_PAYOUT_SHA256", "")
+    if (not re.fullmatch(r"[a-f0-9]{64}", expected)
+            or not re.fullmatch(r"acct_[A-Za-z0-9]{8,64}", connected_account or "")
+            or connected_account != os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT")):
+        return False
+    try:
+        if mode() != "live":
+            return False
+        result = _request("GET", "/v1/accounts/" + connected_account + "/external_accounts",
+                          params={"limit": 100})
+    except StripeSandboxError:
+        return False
+    data = result.get("data")
+    if result.get("object") != "list" or result.get("has_more") is not False or not isinstance(data, list) or len(data) != 1:
+        return False
+    bank = data[0]
+    if not isinstance(bank, dict):
+        return False
+    bank_id, fingerprint = bank.get("id"), bank.get("fingerprint")
+    if (bank.get("object") != "bank_account"
+            or not isinstance(bank_id, str) or not re.fullmatch(r"ba_[A-Za-z0-9]{8,120}", bank_id)
+            or not isinstance(fingerprint, str) or not re.fullmatch(r"[A-Za-z0-9]{8,128}", fingerprint)
+            or bank.get("account", connected_account) != connected_account
+            or bank.get("country") != "CZ" or bank.get("currency") != "czk"
+            or bank.get("default_for_currency") is not True
+            or bank.get("status") not in {"new", "validated", "verified"}):
+        return False
+    digest = hashlib.sha256(f"{connected_account}|{bank_id}|{fingerprint}|CZ|czk".encode("ascii")).hexdigest()
+    return hmac.compare_digest(digest, expected)
