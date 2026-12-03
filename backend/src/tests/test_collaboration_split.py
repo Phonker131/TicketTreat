@@ -32,6 +32,22 @@ class AllocationTests(unittest.TestCase):
             shares={4:5000,9:5000})
         self.assertEqual(quote["shortfall_minor"], 70)
         self.assertEqual(quote["allocations"], {4:0,9:0})
+        self.assertEqual(quote["beneficiary_funding_minor"], {4:35,9:35})
+        self.assertEqual(quote["beneficiary_operating_loss_minor"], {4:25,9:25})
+        self.assertEqual(quote["platform_funding_minor"], 0)
+
+    def test_model_a_disputes_and_reserve(self):
+        quote = settlement_preview(gross_minor=100, refund_minor=10,
+            dispute_loss_minor=20, fee_minor=5, expense_minor=5,
+            reserve_minor=70, shares={4:6000,9:4000})
+        self.assertEqual(quote["operating_net_minor"],60)
+        self.assertEqual(quote["shortfall_minor"],10)
+        self.assertEqual(quote["beneficiary_funding_minor"],{4:6,9:4})
+        self.assertEqual(quote["beneficiary_operating_loss_minor"],{4:0,9:0})
+        with self.assertRaises(ValueError):
+            settlement_preview(gross_minor=100, refund_minor=80,
+                dispute_loss_minor=21, fee_minor=0, expense_minor=0,
+                reserve_minor=0, shares={4:6000,9:4000})
 
     def test_model_a_rejects_invalid_amounts(self):
         args = dict(gross_minor=100, refund_minor=0, fee_minor=1,
