@@ -16,7 +16,7 @@ const translations={
 
 type Message=keyof typeof translations.en;
 
-export function FacebookSignIn({compact=false,link=false}:{compact?:boolean;link?:boolean}){
+export function FacebookSignIn({compact=false,link=false,linked}:{compact?:boolean;link?:boolean;linked?:boolean}){
   const {language}=useLanguage();const tr=translations[language];
   const [enabled,setEnabled]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -30,7 +30,8 @@ export function FacebookSignIn({compact=false,link=false}:{compact?:boolean;link
     const url=new URL(window.location.href);
     const result=url.searchParams.get("facebook");
     if(result && ["success","failed","provider_failed","cancelled","link_required","email_required","conflict"].includes(result)){
-      setMessage(result as Message);
+      // A redirect query is not proof of a connection; only the authenticated profile is.
+      if(result!=="success")setMessage(result as Message);
       url.searchParams.delete("facebook");
       window.history.replaceState(null,"",url);
     }
@@ -62,11 +63,17 @@ export function FacebookSignIn({compact=false,link=false}:{compact?:boolean;link
       window.location.assign(url.href);
     }catch{setMessage("unavailable");}finally{setBusy(false);}
   }
+  if(link && linked===true)return <div className="form-stack">
+    <h3>Facebook</h3>
+    <p className="form-note" role="status">✓ {language==="cs"?"Facebook je propojen. Můžete se přihlásit ke stejnému účtu TicketTreat.":language==="ru"?"Facebook привязан. Вы можете входить в тот же аккаунт TicketTreat.":language==="uk"?"Facebook підключено. Ви можете входити в той самий акаунт TicketTreat.":"Facebook linked. You can sign in to the same TicketTreat account."}</p>
+  </div>;
   if(compact && !enabled)return null;
   return <div className={compact?`tt-auth-provider${message?" tt-auth-provider--expanded":""}`:"form-stack"}>
     {message && <div className={message==="success"?"form-note":"state-card state-error"} role="alert">{tr[message]}</div>}
     {!compact && !enabled && <p className="form-note">{tr.unavailable}</p>}
     {!compact && enabled && embedded && <p className="form-note">{tr.embedded}</p>}
+    {link && <h3>Facebook</h3>}
+    {link && linked===false && <p className="form-note">{language==="cs"?"Facebook není propojen.":language==="ru"?"Facebook не привязан.":language==="uk"?"Facebook не підключено.":"Facebook not linked."}</p>}
     {link && enabled && !embedded && <>
       <label>{tr.password}<input type="password" autoComplete="current-password" maxLength={128}
         value={password} onChange={e=>setPassword(e.target.value)}/></label>
