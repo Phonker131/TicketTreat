@@ -4,24 +4,24 @@
 
 TicketTreat is an actively deployed, free-pilot event platform at [tickettreat.eu](https://tickettreat.eu). It uses one Next.js web/Mini App frontend, a production-facing FastAPI service, a separately secured legacy Bot API, a Telegram webhook bot and Railway PostgreSQL.
 
-> **Launch status (24 October 2026):** production services are online and the free-event flow is deployed. Code-level CI, encrypted database backups, a successful isolated production-backup restore drill, and Telegram webhook delivery are in place. This **does not** certify a completed public pilot, payment processing, legal/GDPR readiness or live end-user acceptance. TicketTreat does not collect payments itself during the pilot.
+> **Status — 3 December 2026:** TicketTreat is deployed on Railway. Free-event booking is live; Facebook App Review and publication are complete, Facebook login has been enabled and an owner reported a successful real sign-in. Linked-account status fixes #303/#304 were merged; verify deployment success before treating them as live. Stripe card payments/refunds and accounting are being tested in isolated QA, not certified for live charging. Automated CI is not a substitute for real-device acceptance.
 
 ## Collaborating on UI & design
 
-UI contributors can work in `dev/frontend-design`; **that branch now automatically deploys the existing Railway Frontend to the public `https://tickettreat.eu` website**. This is intentional for the pre-launch pilot, not a separate staging environment. TicketTreat API, Backend, Bot and Postgres are not switched to the design branch. The source-code fallback is `backup/production-2026-10-31-pre-collaboration` (a code snapshot, **not** a backup of database records). Sensitive database, authentication, API-gateway and webhook code is marked for owner review in `.github/CODEOWNERS`. See [frontend collaboration and safe rollback](docs/FRONTEND_COLLABORATION_AND_ROLLBACK.md) and [contribution rules](CONTRIBUTING.md). Branch protection must still be enabled in GitHub Settings to **enforce** code-owner approvals.
+UI contributors use `dev/frontend-design` as a working branch. It **does not automatically deploy the live website**. Reviewed frontend PRs target `release/frontend-production`; backend, bot, and backup changes target `release/tickettreat-production`. Railway waits for CI on both production release sources. Never reset a colleague’s branch or edit backup refs. See [frontend collaboration and safe rollback](docs/FRONTEND_COLLABORATION_AND_ROLLBACK.md) and [contribution rules](CONTRIBUTING.md). Verify actual GitHub rules separately; CODEOWNERS alone does not enforce approval.
 
 ## Features in the deployed pilot
 
 | Users | Organizers / operations |
 | --- | --- |
 | Browse Czech events and event details, photos and galleries | Create, edit, publish/cancel events and manage media |
-| Sign up, verify email and sign in through Google or Telegram Mini App | Owner-scoped event administration, admin MFA and staff check-in |
-| Link website and Telegram identities; view and cancel tickets | Capacity controls, protected QR scans, attendee reporting and CSV |
+| Sign up, verify email; Google and Facebook web sign-in, Telegram Mini App identity | Owner-scoped event administration, admin MFA and staff check-in |
+| Link verified website, Facebook, Google and Telegram identities; view and cancel tickets | Capacity controls, protected QR scans, attendee reporting and CSV |
 | Book free tickets, enter waitlists, receive timed offers | Confirmation of externally paid reservations (no platform payments) |
-| View attendance and per-organizer loyalty stamps (0/3/6/12) | Event notifications, reminders, support tickets and CMS updates |
-| Add eligible passes to Apple Wallet; multilingual interface | Consent and privacy request workflows with pending operator details |
+| View attendance and organizer loyalty progress | Event notifications, reminders, support tickets and CMS updates |
+| Czech and English interface; payment history in QA | Consent, privacy requests and administrator email notifications |
 
-Loyalty queue priority for the 3-visit tier is active. Early access, VIP companion and other advanced benefits are **planned**, not activated. For externally paid reservations, any money is transferred directly to the organizer; TicketTreat has **no live card charging or refunds**.
+Organizer loyalty settings and benefits depend on the organizer’s configuration. Paid ticket testing uses isolated Stripe QA; do not infer live charging from test payment success. Apple Wallet rollout is not part of this release.
 
 ## Architecture
 
@@ -35,8 +35,9 @@ Loyalty queue priority for the 3-visit tier is active. Early access, VIP compani
 | Encrypted DB Backups | Twice-daily encrypted archive to a private AMS bucket | `ops/backup/`, `scripts/` |
 | Pilot Health Monitor | 15-minute site/API health probes | Railway Function |
 | Production Incident Alerts | Railway incident notifications to admin Telegram chats | Railway Function |
+| TicketTreat Email Forwarding | Inbound email routing and privacy mailbox forwarding | Railway Function |
 
-**Public API:** `/api/v1/*`, e.g. `GET /api/v1/health/ready`. Previously shipped `/demo/*` routes remain supported to prevent breakage of existing tickets, Mini Apps and clients. Never use `/demo/admin/*` to administer production: it is intentionally blocked. The website uses its same-origin `/api/gateway/api/v1/*` BFF with strict origin checks and HttpOnly cookies. The API service name in Railway may still show its former label until it is renamed in the dashboard.
+**Public API:** `/api/v1/*`, e.g. `GET /api/v1/health/ready`. Previously shipped `/demo/*` routes remain supported to prevent breakage of existing tickets, Mini Apps and clients. Never use `/demo/admin/*` to administer production: it is intentionally blocked. The website uses its same-origin `/api/gateway/api/v1/*` BFF with strict origin checks and HttpOnly cookies.
 
 ### Local development
 
@@ -70,15 +71,19 @@ GitHub Actions additionally runs PostgreSQL integration, Chromium E2E, TypeScrip
 - Daily encrypted archives run at 03:00 and 15:00 UTC. A **real production backup** was successfully decrypted and restored into isolated PostgreSQL 18 on 24 October 2026; the temporary service was deleted.
 - Incident alerts are delivered to admins through Telegram. A test alert `Deployment.failed — Railway service` at **10:18:33 UTC on 24 October 2026** was a deliberate webhook test, **not evidence of a failed application deployment**.
 - The bot switched to a secret-authenticated webhook in production after recurring long-polling 409 conflicts. Test real commands and notifications before opening the pilot.
-- Known follow-ups: isolated ongoing staging environment, external encryption-key escrow and cross-account backup copy, completed privacy/operator data, documented retention, and real-phone end-to-end/attendance trials.
+- Known follow-ups: real-device acceptance, independent backup/key custody verification, isolated Stripe release gates and direct privacy-inbox daily reminders (#302). Legal checklist completion was confirmed by the owner; independent verification of confidential records is not asserted.
 
 See [current pilot release checklist](docs/UNIFIED_RELEASE_GATE.md), [Railway operations](docs/PRODUCTION_OPERATIONS.md), [engineering status](docs/FREE_PILOT_ENGINEERING_STATUS.md), [product roadmap](docs/PRODUCT_ROADMAP_TICKETTREAT.md) and [security audit](docs/SECURITY_AUDIT_2026-10-23.md).
 
 ## Git workflow
 
-- `release/tickettreat-production`: canonical maintained production branch (see branch migration notes after source switch).
-- `main`: historical baseline; it is **not** necessarily the latest Railway deployment.
-- Legacy branch names are historical references only; production and new changes should use TicketTreat-branded branches. Retire old names only after verifying every Railway source and dependent pull request.
+- `release/tickettreat-production`: Backend, TicketTreat API, Bot and Encrypted DB Backups.
+- `release/frontend-production`: live website/Mini App frontend.
+- `dev/frontend-design`: collaboration workspace; no direct production deployment.
+- `feature/facebook-auth-review`: isolated API staging source; keep while Railway uses it.
+- `feature/buyer-payment-history-20261129`: Payments QA API and Web source; keep while Railway uses it.
+- `main`: historical GitHub default branch, not deployed. Start from the appropriate release branch.
+- Preserve all backup, audit, security evidence, open PR and collaborator branches. Remove only verified obsolete merged branches after checking their exact heads and downstream references.
 
 ## License
 
