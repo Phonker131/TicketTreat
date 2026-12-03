@@ -1,0 +1,40 @@
+# Cookie Policy / Zásady cookies
+
+**DRAFT / NÁVRH — 3 December 2026. Not effective.** Consolidated from production source and paid-pilot amendments. Statements inherited from the current notice require operational verification; placeholders and unverified claims block publication. No policy or production behavior is changed by this file.
+
+[Verified legal operator name, IČO, address, privacy contact / Ověřený provozovatel, IČO, sídlo, kontakt pro ochranu údajů]
+## 1. What we use
+Cookies are small pieces of data stored by your browser. TicketTreat also uses browser localStorage and sessionStorage. We use strictly necessary technologies for account access and security without asking for optional tracking consent. Under Czech Electronic Communications Act No. 127/2005 Coll., Section 89(3), the exception applies only to storage/access necessary for transmitting communications or providing services you expressly request.
+## 2. Essential cookies and local storage (always active)
+| Name / category | Purpose | Storage and lifetime |
+|---|---|---|
+| `tt_web_session` | Secure HttpOnly website login session; sent only to TicketTreat's same-origin API gateway. | First-party cookie, at most 7 days; deleted on logout. |
+| `tt_google_flow` | Short-lived state to link a voluntary Google sign-in callback with the original browser. | First-party HttpOnly cookie, at most 10 minutes; cleared after callback. |
+| `tt_facebook_flow` | Short-lived browser proof required to complete a Facebook sign-in or account-linking callback. | First-party HttpOnly cookie, at most 10 minutes; cleared after callback. |
+| `tt_facebook_pending` | Short-lived browser proof for the independent email code used when registering through Facebook. | First-party HttpOnly cookie, at most 10 minutes; cleared on successful verification. |
+| `tickettreat_interface_language` | Remember your chosen language. | Browser localStorage, until you clear site data. |
+| `tickettreat_web_auth` | Non-secret indicator that a website session may be available; no bearer token is stored in it. | Browser localStorage, removed on logout. |
+| PWA/service-worker cache | Load application assets efficiently, including offline-enabled parts of the app. | Browser cache, subject to the service worker and browser controls. |
+| `tt_cookie_choice_v1` | Store optional Google Maps permission, the policy version, choice timestamp and expiry. | Browser localStorage, up to 180 days; renewed when you change your choice. |
+Telegram Mini App software is included to support users who open TicketTreat through Telegram; using Telegram can also involve the provider processing technical data under its own policies. Sign-in with Google or Facebook is initiated only when you select that option. Third-party authentication and transport systems are not optional advertising trackers.
+## 3. Optional embedded Google Maps
+We do not load embedded Google Maps on an event page until you give permission in our settings. If you accept, opening an embedded map can transmit your IP address and technical browser information to Google and can permit Google to set or read its own cookies. The exact Google cookies and retention depend on Google's services and settings; TicketTreat does not control them. Instead, you can follow the external map link, which opens Google's website outside TicketTreat.
+For details, refer to [Google Privacy Policy](https://policies.google.com/privacy). You may refuse the optional map without losing access to tickets, events, registration or support.
+## 4. Analytics and advertising
+We do not currently use Google Analytics, Meta Pixel or other advertising and analytics cookies on TicketTreat. Granting map permission does not permit unrelated marketing or analytics. If such tools are introduced later, we must disclose specific providers, purposes, retention and separate consent controls before any optional tags load. Consent for this version cannot be repurposed for new trackers.
+## 5. Consent, withdrawal and retention
+On your first visit, both accepting and rejecting optional embedded maps are available with equal prominence. Leaving the website or scrolling is not consent. The choice is stored on this device for up to 180 days and expires when we materially change this consent policy. Use the Cookie settings link in the footer or the control above at any time to change your decision. Withdrawal prevents further embedded maps from loading and removes a map iframe already open; it cannot erase information already collected by Google while you had allowed maps.
+Browser storage can be blocked or cleared in your browser settings. If you clear it, the consent choice will be requested again. This notice describes this release, not other unrelated websites.
+## Zásady cookies: česká verze
+**Právní základ:** v souladu s § 89 odst. 3 zákona č. 127/2005 Sb. používáme nezbytné cookies bez předchozího souhlasu, pokud slouží výhradně k přenosu zpráv nebo k fungování služby výslovně požadované uživatelem. Na ostatní ukládání/čtení dat v zařízení je třeba předchozí informovaný souhlas. Pro následné zpracování osobních údajů platí GDPR a informace v [zásadách ochrany osobních údajů](/privacy-policy).
+**Nezbytné cookies:** `tt_web_session` zabezpečuje přihlášení (max. 7 dní; při odhlášení se smaže), `tt_google_flow` umožňuje bezpečně dokončit vámi zvolené přihlášení přes Google, `tt_facebook_flow` přes Facebook a `tt_facebook_pending` potvrzení e-mailu při registraci přes Facebook (poslední tři max. 10 minut). Jde o HttpOnly cookies, takže nejsou přístupné JavaScriptu na stránce.
+**Místní úložiště:** `tickettreat_interface_language` uchovává nastavený jazyk, `tickettreat_web_auth` jen netajný indikátor přihlášení (nikoliv přístupový token), `tt_cookie_choice_v1` volbu a čas souhlasu, který platí nejdéle 180 dní. Aplikace PWA může používat cache pro své soubory; můžete ji vymazat v prohlížeči.
+**Volitelné Mapy Google:** vložená mapa se načítá teprve po souhlasu. Při jejím načtení může Google získat vaši IP adresu a technické údaje a využít vlastní cookies podle [zásad společnosti Google](https://policies.google.com/privacy). Souhlas není povinný pro použití TicketTreat; místo mapy lze použít odkaz, který Google otevře mimo TicketTreat.
+**Analytika a reklama:** nyní nepoužíváme Google Analytics, reklamní pixely ani marketingové cookies. Souhlas s mapou nelze použít k jejich případnému budoucímu zapnutí bez nového odpovídajícího souhlasu.
+**Vaše volba:** nepovinné mapy můžete stejně snadno povolit i odmítnout. Rozhodnutí lze kdykoli změnit kliknutím na „Nastavení cookies“ v zápatí nebo tlačítkem nahoře. Odvolání zastaví další načítání map a odebere již vloženou mapu, ale neodstraní údaje dříve získané společností Google. Nepřijetí souhlasu neomezuje rezervace ani vydání vstupenek. Pokud smažete data webu v prohlížeči, budeme se ptát znovu.
+**Provozovatel:** příslušný správce osobních údajů a kontaktní údaje jsou uvedeny v identifikačním bloku výše a v [informacích o provozovateli](/legal-notice). Dokud nejsou vyplněny, právní informace o provozovateli nejsou dokončené.
+
+## 6. Stripe checkout / Platební rozhraní Stripe
+When you request online payment, Stripe provides the payment interface. Only technologies strictly necessary for the requested service/security within the statutory exception may operate without optional consent. Other technologies require prior appropriate consent. Google Maps consent does not cover Stripe tracking. [Insert verified names, provider, purpose, duration and consent classification based on browser/network tests before publication.]
+
+Při vyžádané online platbě poskytuje platební rozhraní Stripe. Bez volitelného souhlasu lze použít pouze technologie skutečně nezbytné pro vyžádanou službu a zabezpečení v rozsahu zákonné výjimky. Ostatní vyžadují odpovídající předchozí souhlas. Souhlas s Mapami Google nepokrývá sledování Stripe. [Doplnit skutečné názvy, poskytovatele, účely, doby a klasifikaci podle síťových testů před publikací.]
