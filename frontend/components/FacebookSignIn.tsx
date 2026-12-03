@@ -88,15 +88,6 @@ export function FacebookSignIn({compact=false,link=false,linked}:{compact?:boole
       disabled={!enabled||embedded||busy} onClick={()=>void begin()}>
       {compact?<FacebookMark/>:busy?"…":link?tr.link:tr.login}
     </button>}
-    {compact && enabled && !link && <span className="tt-facebook-beta-tag">
-      {language==="cs"?"V testování":language==="ru"?"Тестовый режим":language==="uk"?"Тестовий режим":"In testing"}
-    </span>}
-    {!compact && enabled && !link && <p className="form-note">
-      {language==="cs"?"Přihlášení přes Facebook je stále v testovacím režimu.":
-        language==="ru"?"Вход через Facebook пока работает в тестовом режиме.":
-        language==="uk"?"Вхід через Facebook поки працює в тестовому режимі.":
-        "Facebook sign-in is still in testing."}
-    </p>}
     {!compact && message==="link_required" && <p className="form-note"><Link href="/password-recovery">
       {language==="cs"?"Obnovit heslo":language==="ru"?"Восстановить пароль":"Forgot password"}
     </Link></p>}
