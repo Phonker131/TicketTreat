@@ -21,6 +21,7 @@ One non-collaborative event belonging to the actual verified Amber legal seller.
 Existing STRIPE_CHECKOUT_MODE=live and STRIPE_LIVE_CHECKOUT_APPROVED=YES are needed for live operation including webhooks. Keep test/live secrets and webhook signing secrets separate. New gate defaults closed:
 
 - STRIPE_PILOT_NEW_SALES=YES (only after approvals)
+- STRIPE_PILOT_ONBOARDING=YES (separate authorization for the verified Amber owner to provision its own account; can be used while new sales are NO; turn off after provisioning and pin the resulting connected account). Live provider mode still needs explicit operations approval. Keep the pinned owner/legal identity/account for refunds and reporting after new sales stop.
 - STRIPE_PILOT_EVENT_ID, STRIPE_PILOT_OWNER_ID, STRIPE_PILOT_CONNECTED_ACCOUNT
 - STRIPE_PILOT_SELLER_ICO, STRIPE_PILOT_SELLER_NAME, STRIPE_PILOT_SELLER_ADDRESS, STRIPE_PILOT_CLAIMS_EMAIL
 - STRIPE_PILOT_MAX_TICKET_MINOR=50000, STRIPE_PILOT_MAX_ATTEMPTS=20, STRIPE_PILOT_MAX_TOTAL_MINOR=1000000 (proposed example)
