@@ -47,7 +47,6 @@ export function OrganizerApplyClient(){
         <p>{cs?"Při jiném formátu akce nebo změně okolností můžete podat novou žádost. O přezkum požádejte prostřednictvím podpory.":"For a different event format or changed circumstances, you may submit a new application. Contact support to request a review."}</p>
         <Link href="/support" className="button button-outline">{cs?"Kontaktovat podporu":"Contact support"}</Link>
       </div>}
-      {data.second_review_pending&&<p>{cs?"Probíhá druhé nezávislé posouzení.":"A second independent review is in progress."}</p>}
       {data.role==="participant"&&["none","rejected","needs_info"].includes(data.status)&&(
         <form className="form-stack" onSubmit={e=>{e.preventDefault();void apply();}}>
           {data.status==="needs_info"&&<p>{cs?"Doplňte označené údaje a odešlete žádost znovu.":"Please update the marked information and resubmit."}</p>}

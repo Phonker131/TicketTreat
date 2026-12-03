@@ -755,7 +755,7 @@ export type OrganizerFormatCategory = "community"|"themed"|"music_themed"|"borde
 export type OrganizerReasonCode = "format"|"verification"|"compliance";
 export type OrganizerReviewDecision = {format_category:OrganizerFormatCategory;reason_code:OrganizerReasonCode|null;reason:string;language:"cs"|"en";policy_version?:string};
 export type OrganizerDecisionPayload = OrganizerReviewDecision & {approve:boolean;revision:string};
-export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[];decision?:OrganizerReviewDecision|null;second_review_pending?:boolean;revision?:string|null};
+export type OrganizerApplicationStatus = {status:string;role:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[];decision?:OrganizerReviewDecision|null;revision?:string|null};
 export type PendingOrganizer = {account_id:number;email:string;created_at:string;status?:string;legacy?:boolean;details?:OrganizerApplicationDetails|null;requested_fields?:OrganizerApplicationField[];revision?:string|null;review_proposal?:{reviewer_id:number;decision:OrganizerReviewDecision}|null;can_confirm_review?:boolean};
 export function getOrganizerApplication():Promise<OrganizerApplicationStatus>{
   return request("/demo/auth/organizer-application");
