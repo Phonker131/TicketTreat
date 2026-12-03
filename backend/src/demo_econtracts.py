@@ -151,6 +151,14 @@ def bound_evidence(row, acceptance, approval, cs, en):
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
 
+def operator_matches(identity):
+    """Stop new signing if the actual operator changed since the approved offer."""
+    return bool(identity and all(os.getenv(env, "").strip()
+                and identity.get(field) == os.getenv(env, "").strip()
+                for field, env in (("operator_name", "TT_ECONTRACT_OPERATOR_NAME"),
+                                   ("operator_ico", "TT_ECONTRACT_OPERATOR_ICO"),
+                                   ("operator_address", "TT_ECONTRACT_OPERATOR_ADDRESS"))))
+
 def delivery_enabled():
     from demo_email import configured
     return os.getenv("TT_ECONTRACT_EMAIL_APPROVED") == "YES" and configured()
@@ -161,7 +169,7 @@ def queue_contract_copy(db, row, identity, language):
         raise ValueError("contract_delivery_not_configured")
     key = f"contract-copy:{row.id}"
     queue_email(db, kind="contract_copy", event_key=key,
-                recipient=identity["signer_email"], notice_id=row.id, language=language)
+                recipient=identity["signer_email"], language=language)
     db.flush()
     if not db.query(EmailOutbox.id).filter_by(event_key=key).first():
         raise ValueError("contract_copy_not_queued")
@@ -169,9 +177,12 @@ def queue_contract_copy(db, row, identity, language):
 def render_contract_copy(row, db):
     import base64
     from demo_accounts import WebAccount, _verified_email
-    if not delivery_enabled() or not row.notice_id or row.event_key != f"contract-copy:{row.notice_id}":
+    # notice_id is a foreign key to demo_event_notices, not to the evidence table.
+    # Parse only the server-generated canonical event key; no client-supplied link.
+    match = re.fullmatch(r"contract-copy:([1-9][0-9]{0,9})", row.event_key or "")
+    if not delivery_enabled() or row.kind != "contract_copy" or not match or row.notice_id is not None:
         return None
-    evidence = db.get(ContractEvidence, row.notice_id)
+    evidence = db.get(ContractEvidence, int(match.group(1)))
     if not evidence_valid(evidence):
         return None
     data = json.loads(evidence.evidence_json)
@@ -189,7 +200,7 @@ def render_contract_copy(row, db):
                if cs else "Attached is the agreement and acceptance evidence. Save your copy. "
                "If you lose account access, contact support for identity and authority verification.")
     return {"from": os.environ["EMAIL_FROM"].strip(), "to": [row.recipient],
-            "subject": subject, "text": message + "\\nhttps://tickettreat.eu/support",
+            "subject": subject, "text": message + "\nhttps://tickettreat.eu/support",
             "attachments": [{"filename": f"tickettreat-agreement-{evidence.id}.pdf",
                              "content": base64.b64encode(bytes(evidence.pdf_bytes)).decode("ascii")}]}
 
@@ -208,7 +219,7 @@ def make_pdf(snapshot, cs_body, en_body):
             for label, item in value.items():
                 if label not in {"authority_reference", "operator_offer_reference"}:
                     story.append(_paragraph(label + ": " + item, regular))
-        else:
+        elif key not in {"reviewer_account_id", "request_id", "owner_account_id", "signer_account_id"}:
             story.append(_paragraph(key + ": " + str(value), regular))
         story.append(Spacer(1, 4))
     for title, body in (("České znění / Czech text", cs_body), ("English text / Anglické znění", en_body)):

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from db.base import Base
 from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release, approved_release,
     approved_identity, canonical, digest as evidence_digest, evidence_valid, bound_evidence,
-    delivery_enabled, queue_contract_copy, current_seal_key_id, seal_for, make_pdf)
+    delivery_enabled, queue_contract_copy, current_seal_key_id, seal_for, make_pdf, operator_matches)
 
 PRAGUE = ZoneInfo("Europe/Prague")
 LOG = logging.getLogger("tickettreat.finance")
@@ -1459,7 +1459,7 @@ def install_finance_api(app, get_db):
         profile_q = db.query(OrganizerFinanceProfile).filter_by(owner_account_id=account.id)
         profile = (profile_q.populate_existing().with_for_update() if lock else profile_q).first()
         identity = approved_identity(approval, account, profile, cs, en)
-        return (cs, en, approval, identity) if identity else None
+        return (cs, en, approval, identity) if operator_matches(identity) else None
 
     @app.get("/demo/manage/finance/contract")
     def current_contract(request: Request, language: str = "cs", organization_id: int | None = None,
@@ -1570,6 +1570,8 @@ def install_finance_api(app, get_db):
                             if k not in {"authority_reference","operator_offer_reference"}}
         data.pop("reviewer_account_id", None)
         data.pop("request_id", None)
+        data.pop("owner_account_id", None)
+        data.pop("signer_account_id", None)
         access_audit(db, request, account.id, owner, "contract_source_downloaded")
         return {"source": data, "pdf_sha256": row.pdf_sha256}
 
@@ -1583,15 +1585,17 @@ def install_finance_api(app, get_db):
     @app.post("/demo/manage/finance/contract/review")
     def review_contract_signer(payload: ReviewContractSigner, request: Request,
                                account=Depends(signed_in), db: Session = Depends(get_db)):
-        from demo_accounts import WebAccount
+        from demo_accounts import WebAccount, _verified_email
         require_contract_reviewer(db, account)
+        if not _verified_email(db, account.id):
+            raise HTTPException(403, "contract_reviewer_email_unverified")
         if account.id == payload.owner_account_id:
             raise HTTPException(403, "independent_contract_reviewer_required")
         guard_rate(db, "contract_reviewer_write", str(account.id), 10, 3600)
         record_rate(db, "contract_reviewer_write", str(account.id), 3600)
         sensitive_otp(db, account.id, payload.mfa_code)
         target = db.query(WebAccount).filter_by(id=payload.owner_account_id).populate_existing().with_for_update().first()
-        if not target or not valid_owner(db, target.id):
+        if not target or not valid_owner(db, target.id) or not _verified_email(db, target.id):
             raise HTTPException(409, "contract_signer_not_verified")
         cs, en = contract_for(db, "cs", True), contract_for(db, "en", True)
         if not approved_release(cs, en) or (payload.version, payload.cs_sha256, payload.en_sha256) != (cs.version, cs.sha256, en.sha256):

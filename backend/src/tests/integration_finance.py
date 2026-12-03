@@ -291,6 +291,9 @@ class OrganizerFinanceIntegration(unittest.TestCase):
         env={"TT_ECONTRACT_SIGNING_ENABLED":"YES","TT_ECONTRACT_APPROVED_VERSION":version,
              "TT_ECONTRACT_CS_SHA256":cs_hash,"TT_ECONTRACT_EN_SHA256":en_hash,
              "TT_ECONTRACT_EMAIL_APPROVED":"YES","EMAIL_NOTIFICATIONS_ENABLED":"false",
+             "TT_ECONTRACT_OPERATOR_NAME":identity["operator_name"],
+             "TT_ECONTRACT_OPERATOR_ICO":identity["operator_ico"],
+             "TT_ECONTRACT_OPERATOR_ADDRESS":identity["operator_address"],
              "TT_ECONTRACT_EVIDENCE_KEY_ID":"ci","TT_ECONTRACT_EVIDENCE_KEYS_JSON":'{"ci":"'+"a"*64+'"}',
              "EMAIL_FROM":"test@example.invalid"}
         with patch.dict(os.environ,env), patch("demo_email.configured",return_value=True), \
@@ -320,6 +323,8 @@ class OrganizerFinanceIntegration(unittest.TestCase):
                 self.assertTrue(evidence_valid(row))
                 outbox=db.query(EmailOutbox).filter_by(event_key=f"contract-copy:{evidence_id}").one()
                 self.assertEqual(outbox.recipient,identity["signer_email"].lower())
+                self.assertIsNone(outbox.notice_id)  # real PostgreSQL FK points to event notices
+                self.assertEqual(outbox.kind,"contract_copy")
                 rendered=render_contract_copy(outbox,db)
                 self.assertEqual(rendered["attachments"][0]["filename"],f"tickettreat-agreement-{evidence_id}.pdf")
                 db.get(WebAccount,owner_id).email="changed@example.invalid"
