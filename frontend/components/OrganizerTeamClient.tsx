@@ -10,42 +10,42 @@ import type {OrganizerTeamData} from "@/lib/api";
 import {userFacingError} from "@/lib/user-facing-errors";
 
 const COPY={
-  en:{title:"Organizer team",back:"Organizer dashboard",intro:"Collaborate under one organizer account without sharing passwords. Each team member uses their own TicketTreat account and their own linked Telegram.",
+  en:{title:"Organizer team",back:"Organizer dashboard",intro:"Collaborate under one organizer account without sharing passwords. Each team member uses their own TicketTreat account.",
     inviteTitle:"Invite a team member",inviteHelp:"Enter the email of an existing, verified TicketTreat account. They must accept the invitation from their profile before they can manage events. Maximum 12 members.",
     email:"Team member email",invite:"Send invitation",sending:"Sending…",invited:"Invitation created. Ask the person to open Profile → Organizer team and accept it.",
     myMembers:"People in my organization",noneMembers:"No team members yet.",myTeams:"Organizations that invited me",noneTeams:"No invitations or memberships.",
     pending:"Awaiting acceptance",active:"Active",accept:"Accept invitation",leave:"Leave organization",revoke:"Remove access",cancel:"Cancel invitation",
-    notifications:"Send Telegram event notifications to me",mfa:"Team event access requires two-factor authentication. Each member must enable it for their own account.",
+    notifications:"Send existing event notifications to me",mfa:"Team event access requires two-factor authentication. Each member must enable it for their own account.",
     telegram:"To receive notifications, each person must link their Telegram in their own profile and enable registration/cancellation alerts.",
     expiry:"Invitation expires",confirm:"Remove this person's access to your organization's events and notifications?",confirmLeave:"Leave this organization and lose event management access?",
     updated:"Changes saved.",loading:"Loading team…",error:"Could not complete this request. Verify your login and try again.",
     manage:"Event management",profile:"Connect Telegram",prefs:"Notification preferences"},
-  cs:{title:"Tým pořadatele",back:"Správa akcí",intro:"Spravujte akce společně pod jedním pořadatelem bez sdílení hesel. Každý člen používá vlastní účet TicketTreat a vlastní propojený Telegram.",
+  cs:{title:"Tým pořadatele",back:"Správa akcí",intro:"Spravujte akce společně pod jedním pořadatelem bez sdílení hesel. Každý člen používá vlastní účet TicketTreat.",
     inviteTitle:"Pozvat člena týmu",inviteHelp:"Zadejte e-mail existujícího ověřeného účtu TicketTreat. Pozvaný musí pozvánku přijmout ve svém profilu. Maximálně 12 členů.",
     email:"E-mail člena týmu",invite:"Odeslat pozvánku",sending:"Odesílání…",invited:"Pozvánka byla vytvořena. Požádejte kolegu, aby ji přijal v Profil → Tým pořadatele.",
     myMembers:"Členové mé organizace",noneMembers:"Zatím žádní členové.",myTeams:"Organizace, které mě pozvaly",noneTeams:"Zatím žádné pozvánky ani členství.",
     pending:"Čeká na potvrzení",active:"Aktivní",accept:"Přijmout pozvánku",leave:"Opustit organizaci",revoke:"Odebrat přístup",cancel:"Zrušit pozvánku",
-    notifications:"Posílat mi oznámení o akcích na Telegram",mfa:"Přístup k akcím týmu vyžaduje dvoufaktorové ověření. Každý člen si ho nastavuje na vlastním účtu.",
+    notifications:"Posílat mi stávající oznámení o akcích",mfa:"Přístup k akcím týmu vyžaduje dvoufaktorové ověření. Každý člen si ho nastavuje na vlastním účtu.",
     telegram:"Pro příjem oznámení si každý člen musí propojit svůj Telegram ve svém profilu a povolit upozornění na registrace a odhlášení.",
     expiry:"Pozvánka vyprší",confirm:"Odebrat této osobě přístup k akcím a oznámením vaší organizace?",confirmLeave:"Opustit tuto organizaci a ztratit přístup ke správě akcí?",
     updated:"Změny uloženy.",loading:"Načítání týmu…",error:"Požadavek se nezdařil. Zkontrolujte přihlášení a zkuste to znovu.",
     manage:"Správa akcí",profile:"Propojit Telegram",prefs:"Nastavení upozornění"},
-  ru:{title:"Команда организатора",back:"Кабинет организатора",intro:"Работайте над ивентами одной организации без передачи паролей. У каждого участника свой аккаунт TicketTreat и свой привязанный Telegram.",
+  ru:{title:"Команда организатора",back:"Кабинет организатора",intro:"Работайте над ивентами одной организации без передачи паролей. У каждого участника свой аккаунт TicketTreat.",
     inviteTitle:"Пригласить участника",inviteHelp:"Введите email существующего подтверждённого аккаунта TicketTreat. Человек должен принять приглашение в своём профиле. Максимум 12 участников.",
     email:"Email участника",invite:"Отправить приглашение",sending:"Отправляем…",invited:"Приглашение создано. Попросите коллегу открыть Профиль → Команда организатора и принять его.",
     myMembers:"Участники моей организации",noneMembers:"Пока нет участников.",myTeams:"Организации, пригласившие меня",noneTeams:"Нет приглашений или участия в командах.",
     pending:"Ожидает подтверждения",active:"Активно",accept:"Принять приглашение",leave:"Покинуть организацию",revoke:"Отозвать доступ",cancel:"Отменить приглашение",
-    notifications:"Получать уведомления об ивентах в Telegram",mfa:"Для управления ивентами обязательна двухфакторная аутентификация. Каждый участник настраивает её в своём аккаунте.",
+    notifications:"Получать действующие уведомления об ивентах",mfa:"Для управления ивентами обязательна двухфакторная аутентификация. Каждый участник настраивает её в своём аккаунте.",
     telegram:"Для получения уведомлений каждый участник должен привязать свой Telegram в профиле и включить оповещения о записях и отменах.",
     expiry:"Приглашение действует до",confirm:"Отозвать доступ этого человека к ивентам и уведомлениям вашей организации?",confirmLeave:"Покинуть организацию и лишиться доступа к управлению её ивентами?",
     updated:"Изменения сохранены.",loading:"Загружаем команду…",error:"Не удалось выполнить действие. Проверьте вход и попробуйте снова.",
     manage:"Управление ивентами",profile:"Привязать Telegram",prefs:"Настройки уведомлений"},
-  uk:{title:"Команда організатора",back:"Кабінет організатора",intro:"Керуйте подіями однієї організації без передачі паролів. Кожен учасник має свій акаунт TicketTreat і власний підключений Telegram.",
+  uk:{title:"Команда організатора",back:"Кабінет організатора",intro:"Керуйте подіями однієї організації без передачі паролів. Кожен учасник має свій акаунт TicketTreat.",
     inviteTitle:"Запросити учасника",inviteHelp:"Введіть email існуючого підтвердженого акаунта TicketTreat. Людина повинна прийняти запрошення у своєму профілі. Максимум 12 учасників.",
     email:"Email учасника",invite:"Надіслати запрошення",sending:"Надсилаємо…",invited:"Запрошення створено. Попросіть колегу відкрити Профіль → Команда організатора й прийняти його.",
     myMembers:"Учасники моєї організації",noneMembers:"Поки немає учасників.",myTeams:"Організації, які мене запросили",noneTeams:"Немає запрошень або участі в командах.",
     pending:"Очікує підтвердження",active:"Активно",accept:"Прийняти запрошення",leave:"Залишити організацію",revoke:"Скасувати доступ",cancel:"Скасувати запрошення",
-    notifications:"Отримувати повідомлення про події в Telegram",mfa:"Для керування подіями потрібна двофакторна автентифікація. Кожен учасник налаштовує її у власному акаунті.",
+    notifications:"Отримувати наявні повідомлення про події",mfa:"Для керування подіями потрібна двофакторна автентифікація. Кожен учасник налаштовує її у власному акаунті.",
     telegram:"Для отримання повідомлень кожен учасник має прив'язати свій Telegram у профілі й увімкнути сповіщення про реєстрації та скасування.",
     expiry:"Запрошення діє до",confirm:"Скасувати доступ цієї людини до подій і повідомлень вашої організації?",confirmLeave:"Залишити організацію і втратити доступ до керування її подіями?",
     updated:"Зміни збережені.",loading:"Завантажуємо команду…",error:"Не вдалося виконати дію. Перевірте вхід і спробуйте ще раз.",
@@ -125,8 +125,7 @@ export function OrganizerTeamClient(){
           </li>)}
         </ul>}
         <p className="form-note">{t.mfa} <Link href="/security/mfa">2FA →</Link></p>
-        <p className="form-note">{t.telegram}</p>
-        <div className="tt-ph-links"><Link className="button button-outline" href="/profile">{t.profile}</Link>
+        <div className="tt-ph-links">
           <Link className="button button-outline" href="/admin/notifications">{t.prefs}</Link>
           <Link className="button button-primary" href="/admin">{t.manage}</Link></div>
       </section>
