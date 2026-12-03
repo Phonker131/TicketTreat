@@ -122,8 +122,9 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 self.assertIsNone(current["decision"])
                 self.assertEqual(current["status"],"pending")
                 approved=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
-                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":current["revision"],"language":"en"})
+                    headers=admin,json={"approve":True,"format_category":"borderline","reason":"Independent themed event with accompanying music","revision":current["revision"],"language":"en"})
                 self.assertEqual(approved.status_code,200,approved.text)
+                self.assertEqual(approved.json()["status"],"approved")
                 privileged=client.get("/demo/manage/me",headers=applicant)
                 self.assertEqual(privileged.status_code,403,privileged.text)
                 self.assertEqual(privileged.json()["detail"],"mfa_enrollment_required")

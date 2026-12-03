@@ -36,7 +36,7 @@ from demo_accounts import WebAccount, WebSession, token_hash, safe_csv
 from demo_auth_security import guard_rate, record_rate
 from demo_publication import EventPublication, state as publication_state, set_publication
 from demo_organizer_application_details import (ApplicationDetails, InformationRequest, OrganizerDecision, application_details,
-    queue_application_notice, application_state, revision, decision_snapshot, review_transition, pending_review)
+    queue_application_notice, application_state, revision, decision_snapshot)
 
 class WebAccountRole(Base):
     __tablename__ = "demo_web_account_roles"
@@ -1548,8 +1548,7 @@ def install_account_moderation(app, get_db):
         ).filter(OrganizerApplication.status.in_(["pending","needs_info"])).order_by(
             OrganizerApplication.created_at.asc()).limit(100).all()
         return [{"account_id":a.id,"email":a.email,"created_at":req.created_at,
-                 **application_state(req),"review_proposal":pending_review(req),
-                 "can_confirm_review":bool(pending_review(req) and pending_review(req)["reviewer_id"]!=admin.id)} for req,a in results]
+                 **application_state(req)} for req,a in results]
 
     @app.post("/demo/manage/organizer-applications/{account_id}/request-information")
     def request_application_information(account_id:int,payload:InformationRequest,
@@ -1596,20 +1595,8 @@ def install_account_moderation(app, get_db):
         applicant_locale=(application_details(application) or {}).get("language")
         if applicant_locale and payload.language!=applicant_locale:
             raise HTTPException(422,"decision_language_mismatch")
-        try:
-            needs_second=review_transition(application,payload,admin.id)
-        except ValueError as exc:
-            raise HTTPException(409,str(exc)) from None
         now=datetime.now(timezone.utc)
         snapshot=decision_snapshot(payload)
-        if needs_second:
-            application.pending_review_json=json.dumps({"reviewer_id":admin.id,"decision":snapshot},ensure_ascii=False)
-            application.application_updated_at=now
-            db.add(OrganizerApplicationReview(account_id=account_id,reviewer_id=admin.id,
-                outcome="awaiting_second",decision_json=json.dumps(snapshot,ensure_ascii=False),created_at=now))
-            db.add(AccountAdminAudit(actor_account_id=admin.id,target_account_id=account_id,action="organizer_second_review_requested"))
-            db.commit()
-            return {"status":"awaiting_second","account_id":account_id}
         application.status="approved" if payload.approve else "rejected"
         application.decided_at=now;application.decided_by=admin.id
         application.decision_json=json.dumps(snapshot,ensure_ascii=False)

@@ -41,7 +41,7 @@ class ApplicationDetails(BaseModel):
             raise ValueError("invalid_website")
         return value
 
-POLICY_VERSION = "2026-12-03-v0.1"
+POLICY_VERSION = "2026-12-03-v0.2"
 FormatCategory = Literal["community","themed","music_themed","borderline","excluded","unknown"]
 ReasonCode = Literal["format","verification","compliance"]
 
@@ -71,28 +71,9 @@ def revision(row):
 def decision_data(row):
     return json.loads(row.decision_json) if row is not None and getattr(row,"decision_json",None) else None
 
-def pending_review(row):
-    return json.loads(row.pending_review_json) if row is not None and getattr(row,"pending_review_json",None) else None
-
 def decision_snapshot(payload):
     return {"policy_version":POLICY_VERSION,"format_category":payload.format_category,
             "reason_code":payload.reason_code,"reason":payload.reason,"language":payload.language}
-
-def review_transition(row,payload,admin_id):
-    """Return whether a distinct second reviewer is required; do not alter roles."""
-    first=pending_review(row)
-    if first:
-        if first["reviewer_id"]==admin_id:
-            raise ValueError("independent_reviewer_required")
-        # A distinct reviewer may disagree and issue a reasoned rejection.
-        if not payload.approve:
-            return False
-        if payload.format_category!="borderline":
-            raise ValueError("borderline_review_requires_resolution")
-        if first["decision"]!=decision_snapshot(payload):
-            raise ValueError("borderline_review_changed")
-        return False
-    return bool(payload.approve and payload.format_category=="borderline")
 
 class InformationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -107,7 +88,6 @@ def application_state(row):
             "details":application_details(row),
             "requested_fields":json.loads(row.requested_fields_json) if row is not None and row.requested_fields_json else [],
             "decision":decision_data(row) if row and row.status=="rejected" else None,
-            "second_review_pending":bool(pending_review(row)),
             "revision":revision(row) if row and hasattr(row,"created_at") else None}
 
 def _stamp(value):
