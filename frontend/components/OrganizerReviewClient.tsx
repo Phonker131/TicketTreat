@@ -70,12 +70,13 @@ export function OrganizerReviewClient(){
         <strong>{cs?"Čeká na druhého správce":"Awaiting second admin"}</strong>
         <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{x.review_proposal.decision.reason}</p>
         <button className="button button-primary" disabled={busy||!x.can_confirm_review||!x.revision} onClick={()=>{const proposal=x.review_proposal;if(proposal&&x.revision)void decide(x,{approve:true,revision:x.revision,format_category:proposal.decision.format_category,reason_code:proposal.decision.reason_code,reason:proposal.decision.reason,language:proposal.decision.language});}}>{cs?"Potvrdit druhé posouzení":"Confirm second review"}</button>
+        {x.can_confirm_review&&<button className="button button-outline" disabled={busy||!x.revision} onClick={()=>begin(x,false)}>{cs?"Nesouhlasím – odůvodnit zamítnutí":"Disagree – explain rejection"}</button>}
         {!x.can_confirm_review&&<small>{cs?"Stejný správce nemůže potvrdit vlastní návrh.":"The same admin cannot confirm their own proposal."}</small>}
       </div>:<div className="profile-actions">
         <button className="button button-primary" disabled={busy||x.status==="needs_info"||!x.revision} onClick={()=>begin(x,true)}>{tr("Approve")}</button>
         <button className="button button-outline" disabled={busy||!x.revision} onClick={()=>begin(x,false)}>{tr("Reject")}</button>
       </div>}
-      {editing===x.account_id&&!x.review_proposal&&<form className="form-stack" onSubmit={e=>{e.preventDefault();if(!category||!x.revision)return;void decide(x,{approve,format_category:category,reason_code:approve?null:reasonCode||null,reason:reason.trim(),language:decisionLanguage,revision:x.revision});}}>
+      {editing===x.account_id&&(!x.review_proposal||(!approve&&x.can_confirm_review))&&<form className="form-stack" onSubmit={e=>{e.preventDefault();if(!category||!x.revision)return;void decide(x,{approve,format_category:category,reason_code:approve?null:reasonCode||null,reason:reason.trim(),language:decisionLanguage,revision:x.revision});}}>
         <h4>{approve?(cs?"Schválení":"Approval"):(cs?"Zamítnutí":"Rejection")}</h4>
         <label>{cs?"Formát akce":"Event format"}<select required value={category} onChange={e=>{setCategory(e.target.value as OrganizerFormatCategory|"");setReasonCode("");}}><option value="">{cs?"Vyberte":"Select"}</option>{Object.entries(formatLabels[locale]).filter(([k])=>!approve||!["unknown","excluded"].includes(k)).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
         {!approve&&<label>{cs?"Důvod zamítnutí":"Rejection reason"}<select required value={reasonCode} onChange={e=>setReasonCode(e.target.value as OrganizerReasonCode|"")}><option value="">{cs?"Vyberte":"Select"}</option>{Object.entries(reasonLabels[locale]).filter(([k])=>k!=="format"||category==="excluded").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}
