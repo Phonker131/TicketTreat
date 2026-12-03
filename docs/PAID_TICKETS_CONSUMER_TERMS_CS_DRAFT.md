@@ -6,7 +6,7 @@
 
 - **Provozovatel digitální platformy TicketTreat:** [PRÁVNÍ NÁZEV], IČO [DOPLNIT], sídlo [DOPLNIT], kontakt [DOPLNIT], reklamační kontakt [DOPLNIT].
 - **Pořadatel / prodávající vstupenky:** právnická či podnikající fyzická osoba identifikovaná na stránce konkrétní akce. Je uvedeno její obchodní jméno, IČO, kontakty, případně DIČ a adresa před dokončením nákupu.
-- TicketTreat poskytuje technické prostředí ke zprostředkování nákupu. Pokud není u konkrétní akce výslovně uvedeno jinak, smlouva o účasti na akci vzniká mezi zákazníkem a pořadatelem, nikoli se společností provozující TicketTreat.
+- TicketTreat poskytuje technické prostředí ke zprostředkování nákupu. Smlouva o účasti na placené akci vzniká mezi zákazníkem a jediným identifikovaným hlavním pořadatelem, nikoli s provozovatelem TicketTreat. Jména dalších spolupořadatelů popisují spolupráci, nikoli jiné příjemce platby. Před závaznou objednávkou se zobrazí identifikace a kontakt hlavního pořadatele, jeho postavení podnikatele a rozdělení povinností mezi ním a platformou. TicketTreat poskytuje technickou podporu a tím nejsou dotčena zákonná práva spotřebitele vůči kterékoli odpovědné straně.
 
 **Revizní bod:** právník musí potvrdit, zda skutečná prezentace checkoutu, reklamační proces a role stran odpovídají této kvalifikaci. Pouhé označení „platforma“ samo o sobě právní odpovědnost nevylučuje.
 
@@ -24,7 +24,7 @@ Po úspěšné platbě se vstupenka zobrazí zákazníkovi v jeho účtu. Pro te
 
 Na smlouvy o službách souvisejících s využitím volného času poskytovaných v konkrétním termínu se zpravidla nevztahuje obecné právo spotřebitele odstoupit bez udání důvodu do 14 dnů. **Tato výjimka však neodstraňuje práva při zrušené či vadně poskytnuté službě.** Podmínky jednotlivého pořadatele nesmí omezit kogentní práva spotřebitele.
 
-Žádosti o refundaci primárně posuzuje pořadatel [KONTAKT A PROCES DOPLNIT]. Po schválení se vrácení platby provádí prostřednictvím původní platební služby, pokud je to možné. Částečná refundace neznamená automaticky zrušení všech vstupenek či celé objednávky. Při platebním sporu může být vstupenka dočasně zneplatněna pro ruční přezkum; tím není předjímán výsledek sporu.
+Žádosti o refundaci posuzuje a vyřizuje hlavní pořadatel na kontaktu zobrazeném u objednávky. TicketTreat může žádost technicky předat, ale nerozhoduje o nároku jménem pořadatele a nezaručuje jeho solventnost; zákonná práva spotřebitele zůstávají nedotčena. Po schválení se vrácení platby provádí prostřednictvím původní platební služby, pokud je to možné. Částečná refundace neznamená automaticky zrušení všech vstupenek či celé objednávky. Při platebním sporu může být vstupenka dočasně zneplatněna pro ruční přezkum; tím není předjímán výsledek sporu.
 
 ## 5. Potvrzení a daňové doklady
 
