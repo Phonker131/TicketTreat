@@ -18,6 +18,8 @@ import "./audit-fixes.css";
 import "./redesign-v2.css";
 import "./polish-v3.css";
 import "./tablet-layout.css";
+import "./finance-contrast.css";
+import "./buyer-payments.css";
 
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { MotionProvider } from "@/components/MotionProvider";

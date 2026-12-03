@@ -28,6 +28,7 @@ export type TicketTreatEvent = {
   currency: string | null;
   languages: LanguageCode[];
   payment_required?: boolean;
+  stripe_checkout_required?: boolean;
   payment_status?: string;
   payment_instructions_configured?: boolean;
   image_url: string | null;
@@ -65,6 +66,7 @@ export type DemoTicket = {
   event_id: number;
   guest_id: number;
   qr_token: string;
+  entry_eligible?: boolean;
   ticket_status: string;
   payment_status: string;
   payment_provider: string;
