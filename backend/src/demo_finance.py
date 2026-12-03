@@ -449,6 +449,55 @@ def finance_csv_reference(raw: str | None) -> str:
     return "'" + (raw or "").replace("\r", " ").replace("\n", " ") if raw else ""
 
 
+def persist_stripe_statement(db, *, owner: int, connected_account: str, period: str,
+                             currency: str, evidence: list[dict], complete: bool,
+                             payouts: list[dict], payout_complete: bool):
+    """Common append-only evidence writer for interactive and scheduled reads."""
+    from demo_stripe_reconciliation import payout_totals, statement_totals
+    if currency not in {"CZK","EUR"}:
+        raise HTTPException(422,"invalid_finance_currency")
+    # Serialize evidence insertion for this seller. Idempotent SQLite unit
+    # tests don't exercise this PostgreSQL concurrency guarantee.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                   {"lock_id": 9_100_000_000 + owner})
+    # Existing evidence is immutable; mismatched owner/account/amount is a
+    # security incident, never an opportunity to overwrite the old record.
+    for value in evidence:
+        existing = db.get(StripeBalanceEvidence, value["stripe_txn_id"])
+        fields = ("category", "source_reference", "amount_minor", "fee_minor",
+                  "net_minor", "currency", "occurred_at")
+        if existing:
+            if (existing.owner_account_id != owner or
+                    existing.connected_account != connected_account or
+                    any((getattr(existing, field).replace(tzinfo=timezone.utc)
+                         if field == "occurred_at" and getattr(existing, field).tzinfo is None
+                         else getattr(existing, field)) != value[field] for field in fields)):
+                LOG.error("stripe_statement_evidence_conflict owner=%s", owner)
+                raise HTTPException(409, "stripe_statement_evidence_conflict")
+        else:
+            db.add(StripeBalanceEvidence(owner_account_id=owner,
+                connected_account=connected_account, **value))
+    _, begin, end = month_bounds(period)
+    ledger = db.query(FinanceLedgerEntry).filter(
+        FinanceLedgerEntry.owner_account_id==owner, FinanceLedgerEntry.currency==currency,
+        FinanceLedgerEntry.occurred_at>=begin, FinanceLedgerEntry.occurred_at<end,
+    ).limit(10001).all()
+    if len(ledger) > 10000:
+        raise HTTPException(409, "finance_month_requires_reconciliation")
+    provider = statement_totals(evidence, currency)
+    recorded = totals(ledger)
+    run = StripeReconciliationRun(
+        owner_account_id=owner, connected_account=connected_account,
+        period=period, currency=currency, provider_complete=complete,
+        ledger_sales_minor=recorded["gross_sales_minor"],
+        ledger_refunds_minor=recorded["refunds_minor"], **provider,
+        **(payout_totals(payouts, currency) |
+           {"payout_status_complete": payout_complete}))
+    db.add(run)
+    return run
+
+
 def install_finance_api(app, get_db):
     @app.on_event("startup")
     def seed_demo_qa_organizer_on_startup():
@@ -791,13 +840,16 @@ def install_finance_api(app, get_db):
     def finance_refresh_stripe_statement(payload: StripeStatementRefresh, request: Request,
                                          account=Depends(signed_in), db: Session = Depends(get_db)):
         """MFA-approved seller-scoped Stripe read; never alters money or tax fields."""
-        from demo_stripe_reconciliation import (fetch_balance_statement,
-            fetch_payout_statement, payout_totals, statement_totals)
+        from demo_stripe_reconciliation import fetch_balance_statement, fetch_payout_statement
         from demo_stripe_sandbox import StripeSandboxError
         owner = authorized_owner(db, account, None)
         profile = db.get(OrganizerFinanceProfile, owner)
         if not profile or not profile.verified_at or not profile.stripe_account_id:
             raise HTTPException(409, "stripe_seller_not_verified")
+        from demo_stripe_provider import mode
+        from demo_stripe_pilot import merchant_access_allowed
+        if mode()=="live" and not merchant_access_allowed(owner,profile.ico,profile.legal_name,profile.stripe_account_id):
+            raise HTTPException(403,"pilot_finance_not_allowed")
         period, begin, end = month_bounds(payload.month)
         guard_rate(db, "finance_stripe_statement", str(owner), 3, 3600)
         record_rate(db, "finance_stripe_statement", str(owner), 3600)
@@ -807,41 +859,9 @@ def install_finance_api(app, get_db):
             payouts, payout_complete = fetch_payout_statement(profile.stripe_account_id, begin, end)
         except StripeSandboxError:
             raise HTTPException(503, "stripe_statement_unavailable") from None
-        # Serialize evidence insertion for this seller. Idempotent SQLite unit
-        # tests don't exercise this PostgreSQL concurrency guarantee.
-        if db.get_bind().dialect.name == "postgresql":
-            db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"),
-                       {"lock_id": 9_100_000_000 + owner})
-        # Existing evidence is immutable; mismatched owner/account/amount is a
-        # security incident, never an opportunity to overwrite the old record.
-        for value in evidence:
-            existing = db.get(StripeBalanceEvidence, value["stripe_txn_id"])
-            fields = ("category", "source_reference", "amount_minor", "fee_minor",
-                      "net_minor", "currency", "occurred_at")
-            if existing:
-                if (existing.owner_account_id != owner or
-                        existing.connected_account != profile.stripe_account_id or
-                        any((getattr(existing, field).replace(tzinfo=timezone.utc)
-                             if field == "occurred_at" and getattr(existing, field).tzinfo is None
-                             else getattr(existing, field)) != value[field] for field in fields)):
-                    LOG.error("stripe_statement_evidence_conflict owner=%s", owner)
-                    raise HTTPException(409, "stripe_statement_evidence_conflict")
-            else:
-                db.add(StripeBalanceEvidence(owner_account_id=owner,
-                    connected_account=profile.stripe_account_id, **value))
-        ledger = rows(db, owner, period, payload.currency)
-        if len(ledger) > 10000:
-            raise HTTPException(409, "finance_month_requires_reconciliation")
-        provider = statement_totals(evidence, payload.currency)
-        recorded = totals(ledger)
-        run = StripeReconciliationRun(
-            owner_account_id=owner, connected_account=profile.stripe_account_id,
-            period=period, currency=payload.currency, provider_complete=complete,
-            ledger_sales_minor=recorded["gross_sales_minor"],
-            ledger_refunds_minor=recorded["refunds_minor"], **provider,
-            **(payout_totals(payouts, payload.currency) |
-               {"payout_status_complete": payout_complete}))
-        db.add(run)
+        run = persist_stripe_statement(db, owner=owner, connected_account=profile.stripe_account_id,
+            period=period,currency=payload.currency,evidence=evidence,complete=complete,
+            payouts=payouts,payout_complete=payout_complete)
         access_audit(db, request, account.id, owner, "stripe_statement_import")
         return stripe_statement_dict(run)
 
