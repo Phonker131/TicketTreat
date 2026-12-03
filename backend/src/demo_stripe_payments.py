@@ -94,3 +94,12 @@ def flag_cancelled_paid_ticket(db, ticket) -> None:
     if row is not None and row.status == "paid":
         row.status = "needs_review"
         row.review_reason = "ticket_cancelled_refund_review"
+
+
+class StripeSellerSecurityEvent(Base):
+    """Deduplicated provider security signals; no raw banking information."""
+    __tablename__ = "tt_stripe_seller_security_events"
+    stripe_event_id = Column(String(200), primary_key=True)
+    owner_account_id = Column(Integer, ForeignKey("demo_web_accounts.id"), nullable=False)
+    event_type = Column(String(90), nullable=False)
+    processed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
