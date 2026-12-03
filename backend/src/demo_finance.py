@@ -1047,7 +1047,7 @@ def install_finance_api(app, get_db):
                             account=Depends(signed_in), db: Session=Depends(get_db)):
         """Explicit human review of pinned billing identity, not contract approval."""
         from demo_stripe_pilot import merchant_access_allowed
-        from demo_stripe_provider import account_ready, mode
+        from demo_stripe_provider import account_ready, payout_destination_ready, mode
         from demo_stripe_sandbox import StripeSandboxError
         if role_for(db, account)!="global_admin" or account.id==payload.owner_account_id:
             raise HTTPException(403,"independent_pilot_admin_required")
@@ -1072,7 +1072,7 @@ def install_finance_api(app, get_db):
                 or profile.stripe_account_id!=os.getenv("STRIPE_PILOT_CONNECTED_ACCOUNT")):
             raise HTTPException(409,"pilot_seller_identity_mismatch")
         sensitive_otp(db,account.id,payload.mfa_code)
-        if not account_ready(profile.stripe_account_id):
+        if not account_ready(profile.stripe_account_id) or not payout_destination_ready(profile.stripe_account_id):
             raise HTTPException(409,"stripe_seller_not_verified")
         profile.verified_at=datetime.now(timezone.utc)
         profile.charges_enabled=True
