@@ -52,14 +52,16 @@ def digest(value):
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
-def active_release(cs, en):
-    return bool(os.getenv("TT_ECONTRACT_SIGNING_ENABLED") == "YES"
-                and cs and en and cs.version == en.version
+def approved_release(cs, en):
+    return bool(cs and en and cs.version == en.version
                 and cs.version == os.getenv("TT_ECONTRACT_APPROVED_VERSION")
                 and cs.sha256 == os.getenv("TT_ECONTRACT_CS_SHA256")
                 and en.sha256 == os.getenv("TT_ECONTRACT_EN_SHA256")
                 and digest(cs.body) == cs.sha256 and digest(en.body) == en.sha256
                 and len(cs.body.encode("utf-8")) <= 150000 and len(en.body.encode("utf-8")) <= 150000)
+
+def active_release(cs, en):
+    return os.getenv("TT_ECONTRACT_SIGNING_ENABLED") == "YES" and approved_release(cs, en)
 
 def approved_identity(approval, account, profile, cs, en):
     if not approval or approval.revoked_at or not profile or not account or not cs or not en:

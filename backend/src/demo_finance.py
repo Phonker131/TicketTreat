@@ -25,7 +25,7 @@ from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, Date, Date
 from sqlalchemy.orm import Session
 
 from db.base import Base
-from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release,
+from demo_econtracts import (ContractSigningApproval, ContractEvidence, DECLARATION, active_release, approved_release,
     approved_identity, canonical, digest as evidence_digest, evidence_valid, bound_evidence,
     delivery_enabled, queue_contract_copy, current_seal_key_id, seal_for, make_pdf)
 
@@ -342,9 +342,34 @@ class AcceptContract(BaseModel):
     model_config = ConfigDict(extra="forbid")
     contract_id: int = Field(gt=0)
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
-    confirm_authority: bool
+    confirm_authority: Literal[True]
     confirm_terms: Literal[True]
     approval_id: int = Field(gt=0)
+    mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class ReviewContractSigner(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner_account_id: int = Field(gt=0)
+    expected_ico: str = Field(pattern=r"^[0-9]{8}$")
+    expected_signer_name: str = Field(min_length=2, max_length=200)
+    version: str = Field(min_length=1, max_length=40)
+    cs_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    en_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    seller_address: str = Field(min_length=3, max_length=500)
+    authority_reference: str = Field(min_length=3, max_length=500)
+    operator_offer_reference: str = Field(min_length=3, max_length=500)
+    material_terms_cs: str = Field(min_length=3, max_length=4000)
+    material_terms_en: str = Field(min_length=3, max_length=4000)
+    confirm_review: Literal[True]
+    mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+class RevokeContractSigner(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner_account_id: int = Field(gt=0)
+    version: str = Field(min_length=1, max_length=40)
+    confirm_revocation: Literal[True]
     mfa_code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
 
 
@@ -1547,3 +1572,72 @@ def install_finance_api(app, get_db):
         data.pop("request_id", None)
         access_audit(db, request, account.id, owner, "contract_source_downloaded")
         return {"source": data, "pdf_sha256": row.pdf_sha256}
+
+    def require_contract_reviewer(db, account):
+        pinned = {part.strip() for part in os.getenv("TT_ECONTRACT_REVIEWER_IDS", "").split(",")}
+        if (qa_relaxed_auth() or os.getenv("TT_ECONTRACT_REVIEW_ENABLED") != "YES"
+                or str(account.id) not in pinned or role_for(db, account) != "global_admin"
+                or not valid_owner(db, account.id)):
+            raise HTTPException(403, "independent_contract_reviewer_required")
+
+    @app.post("/demo/manage/finance/contract/review")
+    def review_contract_signer(payload: ReviewContractSigner, request: Request,
+                               account=Depends(signed_in), db: Session = Depends(get_db)):
+        from demo_accounts import WebAccount
+        require_contract_reviewer(db, account)
+        if account.id == payload.owner_account_id:
+            raise HTTPException(403, "independent_contract_reviewer_required")
+        guard_rate(db, "contract_reviewer_write", str(account.id), 10, 3600)
+        record_rate(db, "contract_reviewer_write", str(account.id), 3600)
+        sensitive_otp(db, account.id, payload.mfa_code)
+        target = db.query(WebAccount).filter_by(id=payload.owner_account_id).populate_existing().with_for_update().first()
+        if not target or not valid_owner(db, target.id):
+            raise HTTPException(409, "contract_signer_not_verified")
+        cs, en = contract_for(db, "cs", True), contract_for(db, "en", True)
+        if not approved_release(cs, en) or (payload.version, payload.cs_sha256, payload.en_sha256) != (cs.version, cs.sha256, en.sha256):
+            raise HTTPException(409, "contract_version_not_current")
+        profile = db.query(OrganizerFinanceProfile).filter_by(owner_account_id=target.id).populate_existing().with_for_update().first()
+        operator_name = os.getenv("TT_ECONTRACT_OPERATOR_NAME", "").strip()
+        operator_ico = os.getenv("TT_ECONTRACT_OPERATOR_ICO", "").strip()
+        operator_address = os.getenv("TT_ECONTRACT_OPERATOR_ADDRESS", "").strip()
+        if (not profile or not profile.legal_name or not valid_czech_ico(profile.ico or "")
+                or profile.ico != payload.expected_ico or not valid_czech_ico(operator_ico)
+                or operator_ico == profile.ico or not operator_name or not operator_address
+                or target.first_name + " " + target.last_name != payload.expected_signer_name or not target.email):
+            raise HTTPException(409, "contract_identity_mismatch")
+        if db.query(ContractSigningApproval).filter_by(owner_account_id=target.id, version=cs.version).first():
+            raise HTTPException(409, "contract_approval_already_exists")
+        identity = {"seller_name":profile.legal_name, "seller_ico":profile.ico,
+                    "seller_address":payload.seller_address.strip(), "signer_name":payload.expected_signer_name,
+                    "signer_email":target.email, "authority_reference":payload.authority_reference.strip(),
+                    "operator_name":operator_name, "operator_ico":operator_ico, "operator_address":operator_address,
+                    "operator_offer_reference":payload.operator_offer_reference.strip(),
+                    "material_terms_cs":payload.material_terms_cs.strip(),
+                    "material_terms_en":payload.material_terms_en.strip()}
+        approval = ContractSigningApproval(owner_account_id=target.id, signer_account_id=target.id,
+                    reviewer_account_id=account.id, version=cs.version, cs_sha256=cs.sha256, en_sha256=en.sha256,
+                    identity_json=canonical(identity), reviewed_at=datetime.now(timezone.utc))
+        if not approved_identity(approval, target, profile, cs, en):
+            raise HTTPException(409, "contract_identity_mismatch")
+        db.add(approval)
+        db.flush()
+        access_audit(db, request, account.id, target.id, "contract_signer_reviewed")
+        return {"approval_id":approval.id, "version":cs.version, "status":"reviewed"}
+
+    @app.post("/demo/manage/finance/contract/review/{approval_id}/revoke")
+    def revoke_contract_signer(approval_id: int, payload: RevokeContractSigner, request: Request,
+                               account=Depends(signed_in), db: Session=Depends(get_db)):
+        require_contract_reviewer(db, account)
+        if account.id == payload.owner_account_id:
+            raise HTTPException(403, "independent_contract_reviewer_required")
+        guard_rate(db, "contract_reviewer_write", str(account.id), 10, 3600)
+        record_rate(db, "contract_reviewer_write", str(account.id), 3600)
+        sensitive_otp(db, account.id, payload.mfa_code)
+        approval = db.query(ContractSigningApproval).filter_by(id=approval_id, owner_account_id=payload.owner_account_id,
+                                                              version=payload.version).with_for_update().first()
+        if not approval:
+            raise HTTPException(404, "contract_approval_not_found")
+        if approval.revoked_at is None:
+            approval.revoked_at=datetime.now(timezone.utc)
+        access_audit(db, request, account.id, payload.owner_account_id, "contract_signer_revoked")
+        return {"status":"revoked"}

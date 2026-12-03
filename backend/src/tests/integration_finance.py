@@ -256,8 +256,6 @@ class OrganizerFinanceIntegration(unittest.TestCase):
 
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
     def test_verified_bilingual_acceptance_pdf_and_outbox(self):
@@ -275,7 +273,8 @@ if __name__ == "__main__":
                         "authority_reference":"CI only","operator_name":"CI Operator","operator_ico":"12345679",
                         "operator_address":"CI address","operator_offer_reference":"CI only",
                         "material_terms_cs":"Pouze testovací podmínky","material_terms_en":"Test terms only"}
-            db.add(VerifiedEmail(account_id=owner_id,verified_at=datetime.now(timezone.utc))) if not db.get(VerifiedEmail,owner_id) else None
+            if not db.get(VerifiedEmail,owner_id):
+                db.add(VerifiedEmail(account_id=owner_id,verified_at=datetime.now(timezone.utc)))
             db.add(OrganizerFinanceProfile(owner_account_id=owner_id,legal_name="CI Seller",ico="00177041"))
             version="ci-evidence-"+secrets.token_hex(8)
             cs=OrganizerContractVersion(version=version,language="cs",body="Český test",
@@ -326,3 +325,7 @@ if __name__ == "__main__":
                 db.get(WebAccount,owner_id).email="changed@example.invalid"
                 self.assertIsNone(render_contract_copy(outbox,db))
                 db.rollback()
+
+
+if __name__ == "__main__":
+    unittest.main()
