@@ -174,7 +174,7 @@ class FinancePostMigrationIntegrity(unittest.TestCase):
             db.commit()
         for change in (
             "amount_minor=1", "currency='EUR'", "connected_account='acct_replacement'",
-            "seller_snapshot_json='{}'", "expires_at=expires_at+interval '1 hour'",
+            "seller_snapshot_json='{}'", "buyer_terms_snapshot_json='{}'", "expires_at=expires_at+interval '1 hour'",
         ):
             with self.subTest(change=change), SessionLocal() as db, self.assertRaises(DBAPIError):
                 db.execute(text("UPDATE tt_stripe_checkout_attempts SET "+change+" WHERE attempt_id=:key"),{"key":key})
@@ -191,3 +191,58 @@ class FinancePostMigrationIntegrity(unittest.TestCase):
             db.commit()
         with SessionLocal() as db:
             self.assertEqual(db.get(StripeCheckoutAttempt,key).status,"open")
+
+
+    def test_econtract_evidence_and_approval_after_sql_migrations(self):
+        """Actual PostgreSQL triggers and email notice FK, not just ORM create_all."""
+        from demo_econtracts import ContractEvidence, ContractSigningApproval, canonical, digest
+        from demo_email import EmailOutbox
+        now = datetime.now(timezone.utc)
+        with SessionLocal() as db:
+            owner, _, _, _ = account_with_session(db, "organizer")
+            reviewer, _, _, _ = account_with_session(db, "organizer")
+            version = "ci-archive-" + secrets.token_hex(8)
+            cs = OrganizerContractVersion(version=version, language="cs", body="CI test",
+                sha256=digest("CI test"), status="published", published_at=now)
+            db.add(cs)
+            db.flush()
+            approval = ContractSigningApproval(owner_account_id=owner.id, signer_account_id=owner.id,
+                reviewer_account_id=reviewer.id, version=version, cs_sha256=cs.sha256,
+                en_sha256=digest("EN test"), identity_json=canonical({"synthetic": True}), reviewed_at=now)
+            acceptance = OrganizerContractAcceptance(owner_account_id=owner.id, signer_account_id=owner.id,
+                contract_id=cs.id, contract_sha256=cs.sha256, accepted_at=now)
+            db.add_all([approval, acceptance])
+            db.flush()
+            body = canonical({"synthetic": True})
+            pdf = b"%PDF-ci"
+            evidence = ContractEvidence(acceptance_id=acceptance.id, owner_account_id=owner.id,
+                approval_id=approval.id, version=version, evidence_json=body, evidence_sha256=digest(body),
+                pdf_bytes=pdf, pdf_sha256=digest(pdf), seal_key_id="ci", seal_hmac="a"*64)
+            db.add(evidence)
+            db.flush()
+            evidence_id, approval_id = evidence.id, approval.id
+            db.add(EmailOutbox(kind="contract_copy", event_key=f"contract-copy:{evidence_id}",
+                recipient="test@example.invalid", language="cs", notice_id=None, state="pending",
+                next_attempt_at=now))
+            db.commit()
+        for table, pk, statements in (
+            ("tt_contract_evidence", evidence_id, ("UPDATE tt_contract_evidence SET pdf_sha256='0' WHERE id=:pk",
+                "DELETE FROM tt_contract_evidence WHERE id=:pk")),
+            ("tt_contract_signing_approvals", approval_id, ("UPDATE tt_contract_signing_approvals SET identity_json='{}' WHERE id=:pk",
+                "DELETE FROM tt_contract_signing_approvals WHERE id=:pk")),
+        ):
+            for sql in statements:
+                with self.subTest(table=table, sql=sql), SessionLocal() as db, self.assertRaises(DBAPIError):
+                    db.execute(text(sql), {"pk": pk})
+                    db.commit()
+        with SessionLocal() as db:
+            db.execute(text("UPDATE tt_contract_signing_approvals SET revoked_at=now() WHERE id=:pk"), {"pk": approval_id})
+            db.commit()
+        with SessionLocal() as db, self.assertRaises(DBAPIError):
+            db.execute(text("UPDATE tt_contract_signing_approvals SET revoked_at=NULL WHERE id=:pk"), {"pk": approval_id})
+            db.commit()
+        with SessionLocal() as db:
+            self.assertEqual(db.get(ContractEvidence, evidence_id).pdf_sha256, digest(pdf))
+            self.assertIsNotNone(db.get(ContractSigningApproval, approval_id).revoked_at)
+            queued = db.query(EmailOutbox).filter_by(event_key=f"contract-copy:{evidence_id}").one()
+            self.assertIsNone(queued.notice_id)
