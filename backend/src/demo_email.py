@@ -88,7 +88,7 @@ def queue_email(
     """
     if not configured() or not recipient:
         return
-    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy", "event_collab_invite", "organizer_application_notice"}:
+    if kind not in {"welcome", "ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer", "broadcast_notice", "support_reply", "organizer_chat", "checkin_staff", "admin_organizer", "admin_support_new", "admin_support_reply", "admin_privacy", "event_collab_invite", "organizer_application_notice", "contract_copy", "buyer_contract_copy"}:
         raise ValueError("unknown_email_kind")
     if kind in {"ticket", "ticket_removed", "checkin", "reminder", "event_notice", "waitlist_offer"}:
         # Only mail registered website accounts during the public demo.
@@ -408,6 +408,12 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
     attachments = []
     details_plain = ""
 
+    if row.kind == "buyer_contract_copy":
+        from demo_buyer_terms import render_copy
+        return render_copy(row,db)
+    if row.kind == "contract_copy":
+        from demo_econtracts import render_contract_copy
+        return render_contract_copy(row, db)
     if row.kind == "welcome":
         account = db.query(WebAccount).filter(WebAccount.guest_id == row.guest_id).first()
         if account is None:
@@ -614,7 +620,8 @@ def render_email(row: EmailOutbox, db: Session) -> dict | None:
         ])
         if row.kind == "ticket":
             # No QR for cancelled tickets or reissued tickets (stale messages).
-            if ticket.ticket_status != "active":
+            from demo_ticket_payment import entry_eligible
+            if not entry_eligible(ticket, event):
                 return None
             # Event key includes the original QR token, so don't send an obsolete QR.
             if not row.event_key.endswith(hashlib.sha256(ticket.qr_token.encode()).hexdigest()[:20]):

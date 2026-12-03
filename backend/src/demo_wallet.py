@@ -81,6 +81,9 @@ def _signing_material():
 def build_pass(ticket, event) -> bytes:
     if ticket.ticket_status != "active" or event is None or event.is_cancelled:
         raise HTTPException(409, "ticket_not_active")
+    from demo_ticket_payment import entry_eligible
+    if not entry_eligible(ticket, event):
+        raise HTTPException(409, "ticket_payment_not_verified")
     cert, wwdr, key = _signing_material()
     pass_type = os.environ["APPLE_WALLET_PASS_TYPE_ID"].strip()
     team = os.environ["APPLE_WALLET_TEAM_ID"].strip()

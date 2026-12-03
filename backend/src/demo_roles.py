@@ -586,6 +586,7 @@ def install_demo_roles(app, get_db, main):
         conflict="draft_has_activity_cannot_delete" if is_unused_draft else "event_has_history_cannot_delete"
 
         from demo_paid_reservations import PaidReservation
+        from demo_stripe_payments import StripeCheckoutAttempt
         from demo_waitlist_offers import WaitlistOffer
         from demo_legacy import LegacyTicketClaim
         from demo_email import EventNotice, EmailOutbox
@@ -598,7 +599,7 @@ def install_demo_roles(app, get_db, main):
         protected=(
             main.Registration, main.DemoTicket, main.DemoWaitlist,
             main.RegistrationPayment, LegacyTicketClaim, PaidReservation,
-            WaitlistOffer, TelegramNotificationOutbox,
+            StripeCheckoutAttempt, WaitlistOffer, TelegramNotificationOutbox,
             TelegramReminderBatch, BroadcastCampaign, EventChatThread,
         )
         for model in protected:
@@ -890,7 +891,7 @@ def install_demo_roles(app, get_db, main):
         account:WebAccount=Depends(managing),db:Session=Depends(get_db),
     ):
         ensure_owner(db,event_id,account)
-        event=db.query(main.Event).filter(main.Event.id==event_id).first()
+        event=db.query(main.Event).filter(main.Event.id==event_id).with_for_update().first()
         if event is None:
             raise HTTPException(status_code=404,detail="event_not_found")
         if event.is_cancelled:
@@ -910,8 +911,13 @@ def install_demo_roles(app, get_db, main):
             main.DemoTicket.ticket_status=="active",
         ).all():
             ticket.ticket_status="cancelled"
-            ticket.payment_status=("not_required" if ticket.payment_provider in {"free","legacy_free"}
-                                   else "cancelled_demo")
+            if ticket.payment_provider == "stripe_connect":
+                from demo_stripe_payments import flag_cancelled_paid_ticket
+                flag_cancelled_paid_ticket(db, ticket)
+            else:
+                ticket.payment_status=("not_required" if ticket.payment_provider in {"free","legacy_free"}
+                                       else "not_collected" if ticket.payment_provider=="registration_only"
+                                       else "cancelled_demo")
             ticket.cancelled_at=event.cancelled_at
         audit(db,event_id,account.id,"cancel",reason)
         db.commit()
@@ -1124,12 +1130,15 @@ def install_demo_roles(app, get_db, main):
             "not_required", "not_collected", "refunded"
         }
         ticket.ticket_status="cancelled"
-        if not external_payment:
+        if provider=="stripe_connect":
+            from demo_stripe_payments import flag_cancelled_paid_ticket
+            flag_cancelled_paid_ticket(db, ticket)
+        elif not external_payment:
             ticket.payment_status=(
-                "not_required" if provider in {"free","legacy_free"}
-                else "not_collected" if provider=="registration_only"
-                else "cancelled_demo"
-            )
+                    "not_required" if provider in {"free","legacy_free"}
+                    else "not_collected" if provider=="registration_only"
+                    else "cancelled_demo"
+                )
         ticket.cancelled_at=datetime.now(timezone.utc)
         db.flush()
         promoted=main.promote_demo_waitlist(db,event_id)
@@ -1242,6 +1251,9 @@ def install_demo_roles(app, get_db, main):
         event=db.get(main.Event,ticket.event_id)
         if event is None or event.is_cancelled:
             raise HTTPException(status_code=409,detail="event_cancelled")
+        from demo_ticket_payment import entry_eligible
+        if not entry_eligible(ticket, event, db):
+            raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
         if ticket.checked_in_at is not None:
             return {"status":"already_checked_in",
                     "ticket":redact_organizer_ticket(main.demo_ticket_to_dict(ticket,db))}
@@ -1279,13 +1291,16 @@ def install_demo_roles(app, get_db, main):
     def assign_owner(event_id:int,payload:AssignOwner,account:WebAccount=Depends(managing),db:Session=Depends(get_db)):
         if role_for(db,account)!="global_admin":
             raise HTTPException(status_code=403,detail="global_admin_only")
-        event=db.query(main.Event).filter(main.Event.id==event_id).first()
+        event=db.query(main.Event).filter(main.Event.id==event_id).with_for_update().first()
         owner=db.query(WebAccount).filter(WebAccount.id==payload.owner_account_id).first()
         if event is None or owner is None:
             raise HTTPException(status_code=404,detail="event_or_organizer_not_found")
         if role_for(db,owner)!="organizer":
             raise HTTPException(status_code=422,detail="target_must_be_organizer")
         record=db.query(EventOwnership).filter(EventOwnership.event_id==event_id).first()
+        from demo_stripe_payments import StripeCheckoutAttempt
+        if (record is None or record.owner_account_id != owner.id) and db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.event_id==event_id).first():
+            raise HTTPException(409,"stripe_financial_history_locked")
         if record is None:
             record=EventOwnership(event_id=event_id,owner_account_id=owner.id)
             db.add(record)
