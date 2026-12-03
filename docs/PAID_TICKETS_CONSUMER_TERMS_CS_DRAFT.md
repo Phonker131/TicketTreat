@@ -26,6 +26,8 @@ Na smlouvy o službách souvisejících s využitím volného času poskytovaný
 
 Žádosti o refundaci posuzuje a vyřizuje hlavní pořadatel na kontaktu zobrazeném u objednávky. TicketTreat může žádost technicky předat, ale nerozhoduje o nároku jménem pořadatele a nezaručuje jeho solventnost; zákonná práva spotřebitele zůstávají nedotčena. Po schválení se vrácení platby provádí prostřednictvím původní platební služby, pokud je to možné. Částečná refundace neznamená automaticky zrušení všech vstupenek či celé objednávky. Při platebním sporu může být vstupenka dočasně zneplatněna pro ruční přezkum; tím není předjímán výsledek sporu.
 
+Vnitřní rozdělení nákladů, výnosů a rezerv mezi pořadateli nemění práva kupujícího. Hlavní pořadatel nesmí odkládat oprávněnou refundaci kvůli nedostatku prostředků nebo sporu se spolupořadatelem. TicketTreat nefinancuje závazky pořadatele; odpovídá za vlastní povinnosti v rozsahu platného práva.
+
 ## 5. Potvrzení a daňové doklady
 
 TicketTreat může zpřístupnit potvrzení o ověřené transakci a potvrzení o vrácené částce; tato technická potvrzení **nejsou automaticky daňovými doklady**. Zákonný daňový doklad, pokud je v daném případě vyžadován, vydává pořadatel nebo osoba oprávněná jeho jménem, po ověření všech zákonem požadovaných údajů. Požadavky se zasílají [KONTAKT PRO DOKLADY].
