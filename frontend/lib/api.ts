@@ -682,8 +682,8 @@ export type StripeCheckoutStatus = {
   unavailable_reason?:string|null;
   seller?:{legal_name:string;ico:string;address:string;claims_email:string};
 };
-export function getStripeCheckoutStatus(eventId:number):Promise<StripeCheckoutStatus>{
-  return request(`/demo/me/events/${eventId}/stripe-checkout`);
+export function getStripeCheckoutStatus(eventId:number,invite?:string|null):Promise<StripeCheckoutStatus>{
+  return request(`/demo/me/events/${eventId}/stripe-checkout`,{headers:inviteHeader(invite)});
 }
 export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null):
   Promise<{status:string;client_secret:string;connected_account:string;publishable_key:string;expires_at:string}>{
