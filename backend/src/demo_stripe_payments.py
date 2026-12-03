@@ -79,3 +79,18 @@ def public_status(row: StripeCheckoutAttempt | None) -> dict:
             "expires_at": aware(row.expires_at).isoformat(),
             # Never return a session URL in GET: it is a payment bearer link.
             "ticket_id": None}
+
+
+def flag_cancelled_paid_ticket(db, ticket) -> None:
+    """Cancellation ends admission, never asserts a refund without Stripe evidence."""
+    attempt_id = getattr(ticket, "stripe_attempt_id", None)
+    if not attempt_id:
+        return
+    row = db.query(StripeCheckoutAttempt).filter(
+        StripeCheckoutAttempt.attempt_id == attempt_id,
+        StripeCheckoutAttempt.event_id == ticket.event_id,
+        StripeCheckoutAttempt.guest_id == ticket.guest_id,
+    ).with_for_update().first()
+    if row is not None and row.status == "paid":
+        row.status = "needs_review"
+        row.review_reason = "ticket_cancelled_refund_review"
