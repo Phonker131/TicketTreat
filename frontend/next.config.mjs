@@ -39,6 +39,10 @@ const nextConfig = {
         {key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()"},
         {key: "X-DNS-Prefetch-Control", value: "off"},
       ]},
+      // Wallet requests are confined to the checkout route and trusted Stripe frame.
+      {source: "/checkout/:path*", headers: [
+        {key: "Permissions-Policy", value: 'camera=(self), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")'},
+      ]},
       ...["/profile", "/admin/:path*", "/tickets/:path*", "/checkout/:path*", "/loyalty",
         "/security/:path*", "/support", "/privacy", "/organizer/:path*"].map(source => ({
         source,
