@@ -203,6 +203,8 @@ def create_session(expected: ExpectedCheckout, *, title: str,
                    web_origin: str, expires_at: int) -> dict:
     _check_expected(expected)
     key = publishable_key()
+    if mode() == "live" and web_origin not in {"https://tickettreat.eu", "https://tickettreat.eu/"}:
+        raise StripeSandboxError("invalid_live_public_origin")
     form = checkout_form(expected, title, web_origin, expires_at=expires_at, embedded=True)
     result = _request("POST", "/v1/checkout/sessions", account=expected.connected_account,
                       data=form, idempotency_key="tt-checkout-v1-" + expected.attempt_id)
