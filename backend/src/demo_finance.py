@@ -880,6 +880,31 @@ def install_finance_api(app, get_db):
         access_audit(db, request, account.id, owner, "profile_viewed")
         return result
 
+    @app.get("/demo/manage/finance/stripe-wallet-readiness")
+    def stripe_wallet_readiness(request: Request, account=Depends(signed_in), db: Session=Depends(get_db)):
+        from demo_stripe_wallets import wallet_domain_status
+        from demo_stripe_provider import mode
+        from demo_stripe_pilot import merchant_access_allowed
+        from demo_stripe_sandbox import StripeSandboxError
+        owner = authorized_owner(db, account, None)
+        profile = db.get(OrganizerFinanceProfile, owner)
+        if not profile or not profile.stripe_account_id:
+            raise HTTPException(409,"stripe_seller_not_verified")
+        guard_rate(db,"finance_wallet_readiness",str(owner),6,3600)
+        record_rate(db,"finance_wallet_readiness",str(owner),3600)
+        try:
+            current=mode()
+            if current=="live" and not merchant_access_allowed(owner,profile.ico,profile.legal_name,profile.stripe_account_id):
+                raise HTTPException(403,"pilot_finance_not_allowed")
+            # Operator reviews the canonical live domain; sandbox domain comes
+            # from trusted deployment configuration, never a request parameter.
+            domain="tickettreat.eu" if current=="live" else os.getenv("STRIPE_TEST_WALLET_DOMAIN","")
+            result=wallet_domain_status(profile.stripe_account_id,domain)
+        except StripeSandboxError:
+            raise HTTPException(503,"stripe_wallet_status_unavailable") from None
+        access_audit(db,request,account.id,owner,"stripe_wallet_readiness")
+        return {"mode":current,"domain":domain,**result}
+
     @app.get("/demo/manage/finance/stripe-review")
     def stripe_review_queue(request: Request, organization_id: int | None = None,
                             account=Depends(signed_in), db: Session = Depends(get_db)):
