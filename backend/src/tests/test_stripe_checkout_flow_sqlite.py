@@ -46,7 +46,7 @@ from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, ac
 from demo_stripe_sandbox import StripeSandboxError
 # The actual app initializes PostgreSQL tables at import time. This offline
 # test only uses the model classes; suppress that one global DDL call.
-with patch("sqlalchemy.schema.MetaData.create_all"):
+with patch.dict(os.environ, {"APP_ENV": "test"}), patch("sqlalchemy.schema.MetaData.create_all"):
     import main
 
 CONNECTED = "acct_sellerTest0123456789"
