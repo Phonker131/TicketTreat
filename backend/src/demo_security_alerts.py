@@ -7,13 +7,15 @@ from db.base import Base
 
 LOG = logging.getLogger("tickettreat.security_alerts")
 WINDOW = timedelta(minutes=10)
-KINDS = {"admin_denials", "banned_actor", "delivery_check", "finance_denials", "stripe_seller_hold"}
+KINDS = {"admin_denials", "banned_actor", "delivery_check", "finance_denials", "stripe_seller_hold", "stripe_reconcile_review", "stripe_reconcile_error"}
 LABELS = {
     "admin_denials": "Access denied on different administrative operations",
     "banned_actor": "A verified blocked account attempted a protected action",
     "delivery_check": "TEST · Security alert delivery check",
     "finance_denials": "Sensitive finance access denied or invalid finance MFA code",
     "stripe_seller_hold": "Stripe seller security hold: new sales blocked; review payout destination",
+    "stripe_reconcile_review": "Stripe reconciliation needs review: incomplete evidence, differences or failed payout",
+    "stripe_reconcile_error": "Stripe reconciliation unavailable: accounting evidence refresh failed",
 }
 ROLE_DENIALS = {"organizer_role_required", "global_admin_only", "event_not_owned",
                 "cannot_ban_global_admin", "cannot_change_global_admin", "protected_global_admin"}
@@ -43,9 +45,10 @@ def record_denial(db, kind, actor_id, operation, request_id):
     row = db.scalars(select(SecurityAlertWindow).where(
         SecurityAlertWindow.kind == kind, SecurityAlertWindow.actor_id == actor_id
     ).order_by(SecurityAlertWindow.started_at.desc()).limit(1)).first()
-    if row and row.alerted_at and row.alerted_at > now - WINDOW:
+    window = timedelta(hours=6) if kind in {"stripe_reconcile_review", "stripe_reconcile_error"} else WINDOW
+    if row and row.alerted_at and row.alerted_at > now - window:
         return row
-    if row is None or row.alerted_at is not None or row.started_at <= now - WINDOW:
+    if row is None or row.alerted_at is not None or row.started_at <= now - window:
         row = SecurityAlertWindow(actor_id=actor_id, kind=kind, first_operation=operation,
                                   started_at=now)
         db.add(row)
