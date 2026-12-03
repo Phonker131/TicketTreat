@@ -30,11 +30,11 @@ export function OrganizerApplyClient(){
     <Link href="/profile" className="back-link">{tr("Profile")}</Link>
     <h1>{tr("Become an organizer")}</h1>
     <p className="form-note">{txt.intro}</p>
-    <section className="panel form-stack" aria-labelledby="organizer-scope">
-      <h2 id="organizer-scope">{cs?"Zaměření platformy":"Event formats we support"}</h2>
-      <p>{cs?"TicketTreat se zaměřuje na menší komunitní, společenské, tematické a zážitkové akce. Hudebně tematické večery, taneční akce a doprovodná hudba jsou možné.":"TicketTreat focuses on smaller community, social, themed and experience-based events. Music-themed evenings, dance events and accompanying music may be eligible."}</p>
-      <p>{cs?"V současné fázi nepodporujeme koncerty, koncertně zaměřené festivaly a DJ show, turné, křty alb a singlů zaměřené na interpreta ani afterparty spojené s interpretem nebo koncertem.":"At this stage we do not support concerts, concert-led festivals and DJ shows, tours, artist-focused album or single launches, or artist- or concert-related afterparties."}</p>
-      <small>{cs?"Rozhoduje skutečný účel akce, nikoli osobnost pořadatele nebo návštěvníků. Schválení nezaručuje dostupnost online plateb.":"We assess the actual event format, not personal characteristics of organizers or attendees. Approval does not enable online payments by itself."}</small>
+    <section aria-labelledby="organizer-scope">
+      <h2 id="organizer-scope">{cs?"Zaměření platformy":"Our focus"}</h2>
+      <p className="form-note">{cs?"TicketTreat je platforma zaměřená především na menší společenské, komunitní, tematické a zážitkové akce.":"TicketTreat is a platform focused primarily on smaller social, community, themed and experience-based events."}</p>
+      <p className="form-note">{cs?"Každou žádost posuzujeme individuálně s ohledem na charakter plánovaných akcí, aktuální zaměření a možnosti platformy.":"We review each application individually, taking into account the nature of the planned events, our current focus and the capabilities of the platform."}</p>
+      <Link href={cs?"/organizer/rules#cs":"/organizer/rules#en"} className="back-link">{cs?"Pravidla pro pořadatele":"Organizer guidelines"}</Link>
     </section>
     {error==="msg:login"?<section className="panel form-stack"><p>{txt.login}</p><Link href="/login" className="button button-primary">{language==="cs"?"Přihlásit se":language==="ru"?"Войти":language==="uk"?"Увійти":"Log in"}</Link></section>:
      error&&<div className="state-card state-error" role="alert">{error}</div>}
