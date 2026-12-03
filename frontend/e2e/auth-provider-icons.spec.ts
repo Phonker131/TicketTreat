@@ -88,6 +88,8 @@ for(const language of ["en","cs"] as const){
     await tab.click();
     const panel=page.locator("#profile-panel-connections");
     await expect(panel.getByText(linkedText,{exact:false})).toBeVisible();
+    await expect(panel).not.toContainText(/Telegram|TicketTreatBot/i);
+    await expect(panel.getByRole("heading",{name:/Telegram/i})).toHaveCount(0);
     await expect(panel.getByRole("button",{name:linkButton,exact:true})).toHaveCount(0);
     await page.reload();
     await tab.click();
