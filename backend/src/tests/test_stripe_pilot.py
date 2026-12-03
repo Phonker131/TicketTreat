@@ -1,7 +1,7 @@
 """Offline regression cases for the first live pilot policy; no Stripe calls."""
 from datetime import datetime, timezone
 import unittest
-from demo_stripe_pilot import config, scope, budget
+from demo_stripe_pilot import config, scope, budget, onboarding_allowed, merchant_access_allowed
 
 ENV = {
     "STRIPE_PILOT_NEW_SALES": "YES",
@@ -43,6 +43,21 @@ class PilotTests(unittest.TestCase):
                          {"now":datetime(2030,1,2,tzinfo=timezone.utc)}):
             self.assertFalse(scope(p, **(MATCH | override)))
         self.assertFalse(scope(None, **MATCH))
+
+    def test_onboarding_is_scoped_independently_of_sales(self):
+        env = ENV | {"STRIPE_PILOT_NEW_SALES":"NO", "STRIPE_PILOT_ONBOARDING":"YES",
+                     "STRIPE_PILOT_CONNECTED_ACCOUNT":""}
+        self.assertTrue(onboarding_allowed(7, ENV["STRIPE_PILOT_SELLER_ICO"], ENV["STRIPE_PILOT_SELLER_NAME"], env))
+        self.assertFalse(onboarding_allowed(8, ENV["STRIPE_PILOT_SELLER_ICO"], ENV["STRIPE_PILOT_SELLER_NAME"], env))
+        self.assertFalse(onboarding_allowed(7, "12345678", ENV["STRIPE_PILOT_SELLER_NAME"], env))
+        self.assertIsNone(config(env))
+        self.assertTrue(merchant_access_allowed(7, ENV["STRIPE_PILOT_SELLER_ICO"],
+            ENV["STRIPE_PILOT_SELLER_NAME"], ENV["STRIPE_PILOT_CONNECTED_ACCOUNT"], env))
+        pinned = ENV | {"STRIPE_PILOT_NEW_SALES":"NO", "STRIPE_PILOT_ONBOARDING":"NO"}
+        self.assertTrue(merchant_access_allowed(7, ENV["STRIPE_PILOT_SELLER_ICO"],
+            ENV["STRIPE_PILOT_SELLER_NAME"], ENV["STRIPE_PILOT_CONNECTED_ACCOUNT"], pinned))
+        self.assertFalse(merchant_access_allowed(7, ENV["STRIPE_PILOT_SELLER_ICO"],
+            ENV["STRIPE_PILOT_SELLER_NAME"], "acct_other0123456789", pinned))
 
     def test_lifetime_limits(self):
         p = config(ENV)
