@@ -299,6 +299,12 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.assertEqual(self.client.get("/demo/me/payments").json()["payments"],[])
         self.assertEqual(self.client.get(download_path).status_code,404)
         self.app.dependency_overrides.clear()
+        # A later security hold must not suppress a legitimate refund receipt.
+        with self.sessions.begin() as db:
+            profile=db.get(OrganizerFinanceProfile,self.owner_id)
+            profile.verified_at=None
+            profile.verified_payout_sha256=None
+            profile.legal_name="Changed profile (simulated corruption)"
         charge = {"id":"ch_ci", "object":"charge", "livemode":False,
                   "currency":"czk", "payment_intent":PI,
                   "amount":12990,"amount_refunded":12990}
@@ -316,6 +322,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"refunded")
             self.assertEqual([r.kind for r in db.query(FinanceDocument).order_by(FinanceDocument.id)],
                              ["payment_confirmation","refund_confirmation"])
+            self.assertTrue(all("Concert Seller s.r.o." in p.snapshot_json for p in db.query(FinanceDocumentPayload).all()))
         after_refund = self.client.get("/demo/me/payments")
         self.assertEqual(after_refund.status_code,200,after_refund.text)
         purchase = after_refund.json()["payments"][0]
