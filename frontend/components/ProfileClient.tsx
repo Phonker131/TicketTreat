@@ -8,7 +8,6 @@ import Link from "next/link";
 import {takeBooking} from "@/lib/booking-return";
 import {GoogleSignIn} from "@/components/GoogleSignIn";
 import {FacebookSignIn} from "@/components/FacebookSignIn";
-import {TelegramSignIn} from "@/components/TelegramSignIn";
 import {getTelegramWebApp} from "@/lib/telegram";
 import { FormEvent, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
@@ -750,7 +749,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         <select value={contact} onChange={e=>setContact(e.target.value as ContactPreference)}>
           <option value="email">Email</option>
           <option value="phone">{tr.phone}</option>
-          {(profile?.guest.telegram_id||contact==="telegram")&&<option value="telegram">Telegram</option>}
+          {contact==="telegram"&&<option value="telegram">{language==="cs"?"Dřívější kontaktní metoda":language==="en"?"Previous contact method":language==="ru"?"Прежний способ связи":"Попередній спосіб зв’язку"}</option>}
           <option value="instagram">Instagram</option>
         </select>
       </label>
@@ -762,7 +761,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
       <AppHeader />
       <main className="page auth-container">
         <Link href="/" className="back-link">{tr.back}</Link>
-        {incomingBrowserLogin && <section className="panel form-stack" aria-label="Approve browser login">
+        {incomingBrowserLogin && telegramProfile && <section className="panel form-stack" aria-label="Approve browser login">
           <h2>{language==="cs"?"Potvrzení přihlášení k webu":language==="en"?"Approve website sign-in":language==="ru"?"Подтвердить вход на сайт":"Підтвердити вхід на сайт"}</h2>
           <p className="form-note">{language==="cs"?"Potvrď pouze přihlášení, které jsi sám/sama zahájil(a) na tickettreat.eu. Cizí žádosti zamítni.":language==="en"?"Only approve if you personally started this sign-in on tickettreat.eu. Never approve an unexpected request.":language==="ru"?"Подтверждай, только если сам начал вход на tickettreat.eu. Чужие запросы не подтверждай.":"Підтверджуй лише власний запит входу на tickettreat.eu."}</p>
           {!browserLoginApproved && <label>
@@ -777,7 +776,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               {linkBusy?"…":language==="cs"?"Potvrdit přihlášení":language==="en"?"Approve sign-in":language==="ru"?"Подтвердить вход":"Підтвердити вхід"}
             </button>}
         </section>}
-        {incomingLink && <section className="panel form-stack" aria-label="Telegram account linking">
+        {incomingLink && telegramProfile && <section className="panel form-stack" aria-label="Account linking">
           <h2>{ui.confirmTelegram}</h2>
           {linkConfirmed ? <p role="status">{ui.linkConfirmed}</p> : <>
             <p className="form-note">{ui.linkExplain}</p>
@@ -861,7 +860,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
             </form>
             </div>
             <div id="profile-panel-connections" role="tabpanel" aria-labelledby="profile-tab-connections" hidden={activeTab !== "connections"}>
-              {profile.email_verified && (profile.guest.telegram_id||telegramProfile||incomingLink) && <section className="panel form-stack">
+              {profile.email_verified && !profile.guest.telegram_id && telegramProfile && <section className="panel form-stack">
                 <h3>{ui.telegramTitle}</h3>
                 {profile.guest.telegram_id ? <p className="form-note">✓ {ui.telegramLinked}</p> : <>
                   <p className="form-note">{ui.telegramNotLinked}</p>
@@ -873,7 +872,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                   </button>
                   {linkRequest && <div className="form-stack">
                     <p className="form-note">{ui.linkWaiting}</p>
-                    <a className="button button-outline" href={linkRequest.bot_link} target="_blank" rel="noopener noreferrer">@TicketTreatBot</a>
+                    <a className="button button-outline" href={linkRequest.bot_link} target="_blank" rel="noopener noreferrer">{language==="cs"?"Potvrdit propojení":"Confirm connection"}</a>
                   </div>}
                 </>}
               </section>}
@@ -903,13 +902,13 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                   <button type="submit" className="button button-primary" disabled={busy}>{ui.confirmEmail}</button>
                 </form>
               </div>}
-              {!profile.account.email && <section className="panel form-stack" aria-label="Optional email for Telegram account">
+              {!profile.account.email && <section className="panel form-stack" aria-label="Add account email">
                 <h3>{language==="cs"?"Přidat e-mail (volitelné)":"Add an email (optional)"}</h3>
-                <p className="form-note">{language==="cs"?"Vstupenky už patří tvému účtu Telegram. E-mail je volitelný pro přihlašování, obnovu účtu a upozornění.":"Your Telegram tickets already belong to this account. Email is optional for email sign-in, recovery and notifications."}</p>
+                <p className="form-note">{language==="cs"?"Vstupenky už patří k tomuto účtu. E-mail slouží k přihlášení, obnově účtu a upozorněním.":"Your tickets already belong to this account. Email can be used for sign-in, recovery and notifications."}</p>
                 <label>{tr.email}<input type="email" required maxLength={255} autoComplete="email"
                   value={newTelegramEmail} onChange={e=>{setNewTelegramEmail(e.target.value);setEmailAttachSent(false);}}/></label>
                 <button type="button" className="button button-outline" disabled={busy||mailReady===false||!newTelegramEmail.includes("@")}
-                  onClick={async()=>{const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await requestTelegramEmailAttach(token,newTelegramEmail.trim());setEmailAttachSent(true);setNotice("ui:verificationSent");}catch(err){setError(err instanceof Error&&err.message==="email_already_registered_link_accounts"?(language==="cs"?"E-mail již patří jinému účtu. Přihlas se k němu a propoj jej s Telegramem.":"This email belongs to another account. Sign in there and use the existing Telegram link."):readableError(err));}finally{setBusy(false);}}}>
+                  onClick={async()=>{const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await requestTelegramEmailAttach(token,newTelegramEmail.trim());setEmailAttachSent(true);setNotice("ui:verificationSent");}catch(err){setError(err instanceof Error&&err.message==="email_already_registered_link_accounts"?(language==="cs"?"E-mail již patří jinému účtu. Přihlas se k němu nebo kontaktuj podporu.":"This email belongs to another account. Sign in there or contact support."):readableError(err));}finally{setBusy(false);}}}>
                   {ui.sendCode}
                 </button>
                 {emailAttachSent && <form className="form-stack" onSubmit={async(e)=>{e.preventDefault();const token=getWebToken();if(!token)return;setBusy(true);setError("");try{await confirmTelegramEmailAttach(token,newTelegramEmail.trim(),newTelegramEmailCode);loadProfile(await getWebProfile(token));setNewTelegramEmailCode("");setEmailAttachSent(false);setNotice("ui:emailVerifiedNotice");}catch(err){setError(readableError(err));}finally{setBusy(false);}}}>
@@ -923,7 +922,6 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               <div className="panel form-stack">
               <GoogleSignIn link />
               <FacebookSignIn link linked={profile.facebook_linked} />
-              {!profile.guest.telegram_id && (telegramProfile||incomingLink) && <TelegramSignIn link />}
               <p className="form-note">{ui.googlePasswordHint}</p>
               </div>
             </div>
@@ -978,8 +976,8 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               <small className="tt-telegram-separate-note">{ui.telegramSeparate}</small>
             </section>}
             <p className="form-note">{telegramProfile
-              ? language==="cs"?"V Telegramu už účet TicketTreat máš. Níže se přihlas jen tehdy, pokud chceš propojit existující e-mailový či Google účet."
-              :language==="en"?"Your TicketTreat account already exists in Telegram. Sign in below only to connect an existing email or Google account."
+              ? language==="cs"?"Účet TicketTreat už máš. Níže se přihlas jen pro propojení jiného stávajícího účtu."
+              :language==="en"?"Your TicketTreat account already exists. Sign in below only to connect another existing account."
               :language==="ru"?"Ты уже вошёл в TicketTreat через Telegram. Ниже можно войти в существующий email/Google-аккаунт для связи, новую регистрацию создавать не нужно."
               :"Твій обліковий запис TicketTreat уже існує в Telegram. Нижче можна увійти в наявний email/Google-акаунт для зв'язування."
               :tr.need}</p>
@@ -1006,7 +1004,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               </span></div>
               {telegramProfile && !telegramProfile.accounts_linked && mode==="login" && <label className="form-note">
                 <input type="checkbox" checked={connectOnLogin} onChange={e=>setConnectOnLogin(e.target.checked)}/>
-                {" "}{language==="cs"?"Po přihlášení propojit tento ověřený Telegram s mým stávajícím TicketTreat účtem.":language==="en"?"After signing in, connect this verified Telegram to my existing TicketTreat account.":language==="ru"?"После входа связать этот подтверждённый Telegram с моим существующим аккаунтом TicketTreat.":"Після входу з'єднати цей підтверджений Telegram із моїм акаунтом TicketTreat."}
+                {" "}{language==="cs"?"Po přihlášení propojit tento ověřený účet s mým stávajícím TicketTreat účtem.":language==="en"?"After signing in, connect this verified account to my existing TicketTreat account.":language==="ru"?"После входа связать этот подтверждённый Telegram с моим существующим аккаунтом TicketTreat.":"Після входу з'єднати цей підтверджений Telegram із моїм акаунтом TicketTreat."}
               </label>}
               {mode==="signup" && (
                 <fieldset className="event-language-fieldset">
