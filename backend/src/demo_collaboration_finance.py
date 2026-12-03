@@ -90,6 +90,7 @@ class ModelASettlementPreviewInput(BaseModel):
     fee_minor: int = Field(strict=True, ge=0, le=100_000_000)
     expense_minor: int = Field(strict=True, ge=0, le=100_000_000)
     reserve_minor: int = Field(strict=True, ge=0, le=100_000_000)
+    dispute_loss_minor: int = Field(default=0, strict=True, ge=0, le=100_000_000)
 
 
 
