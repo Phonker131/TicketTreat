@@ -6,12 +6,13 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from sqlalchemy import BigInteger, create_engine
+from sqlalchemy import BigInteger, Column, Integer, MetaData, Table, create_engine
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
 from db.base import Base
 from demo_accounts import WebAccount
+from demo_stripe_payments import StripeCheckoutAttempt
 from demo_finance import (FinanceDocument, FinanceDocumentPayload,
                           OrganizerFinanceProfile)
 from demo_finance_documents import (record_transaction_document,
@@ -31,6 +32,12 @@ class FinancialPdfTests(unittest.TestCase):
             WebAccount.__table__, OrganizerFinanceProfile.__table__,
             FinanceDocument.__table__, FinanceDocumentPayload.__table__,
         ])
+        # Empty checkout table for legacy sandbox PDF tests. Separate metadata
+        # avoids importing/starting the application merely to resolve FKs.
+        fixture_meta = MetaData()
+        for name in ("events","demo_guests","demo_web_accounts"):
+            Table(name,fixture_meta,Column("id",Integer,primary_key=True))
+        StripeCheckoutAttempt.__table__.to_metadata(fixture_meta).create(self.engine)
         self.sessions = sessionmaker(bind=self.engine)
         with self.sessions.begin() as db:
             db.add(WebAccount(id=17, first_name="Seller", last_name="PDF",
