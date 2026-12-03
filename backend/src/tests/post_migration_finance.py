@@ -6,7 +6,7 @@ triggers. The ordinary integration suite intentionally precedes migrations.
 import os
 import secrets
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -156,3 +156,38 @@ class FinancePostMigrationIntegrity(unittest.TestCase):
             db.commit()
 
 
+
+    def test_stripe_order_identity_is_immutable_but_payment_state_can_progress(self):
+        from db.models import Event
+        from demo_stripe_payments import StripeCheckoutAttempt
+        now=datetime.now(timezone.utc)
+        with SessionLocal() as db:
+            owner,_,_,_=account_with_session(db,"organizer")
+            _,guest,_,_=account_with_session(db)
+            event=Event(title="CI immutable Stripe order",starts_at=now+timedelta(days=2))
+            db.add(event);db.flush()
+            key=secrets.token_hex(16)
+            db.add(StripeCheckoutAttempt(attempt_id=key,event_id=event.id,guest_id=guest.id,
+                owner_account_id=owner.id,connected_account="acct_"+secrets.token_hex(12),
+                amount_minor=10000,currency="CZK",status="creating",created_at=now,
+                expires_at=now+timedelta(minutes=35),seller_snapshot_json='{"ico":"00177041"}'))
+            db.commit()
+        for change in (
+            "amount_minor=1", "currency='EUR'", "connected_account='acct_replacement'",
+            "seller_snapshot_json='{}'", "expires_at=expires_at+interval '1 hour'",
+        ):
+            with self.subTest(change=change), SessionLocal() as db, self.assertRaises(DBAPIError):
+                db.execute(text("UPDATE tt_stripe_checkout_attempts SET "+change+" WHERE attempt_id=:key"),{"key":key})
+                db.commit()
+        with SessionLocal() as db:
+            db.execute(text("UPDATE tt_stripe_checkout_attempts SET status='open',session_id=:sid WHERE attempt_id=:key"),
+                       {"key":key,"sid":"cs_test_"+secrets.token_hex(16)})
+            db.commit()
+        with SessionLocal() as db, self.assertRaises(DBAPIError):
+            db.execute(text("UPDATE tt_stripe_checkout_attempts SET session_id='cs_test_substituted' WHERE attempt_id=:key"),{"key":key})
+            db.commit()
+        with SessionLocal() as db, self.assertRaises(DBAPIError):
+            db.execute(text("DELETE FROM tt_stripe_checkout_attempts WHERE attempt_id=:key"),{"key":key})
+            db.commit()
+        with SessionLocal() as db:
+            self.assertEqual(db.get(StripeCheckoutAttempt,key).status,"open")
