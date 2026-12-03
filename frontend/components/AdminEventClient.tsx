@@ -43,10 +43,10 @@ function asLocal(value: string|null): string {
 }
 class LocalValidationError extends Error {}
 const STAFF_COPY:Record<LanguageCode,{queued:string;unavailable:string;already:string;resend:string;instructions:string}>={
-  en:{queued:"Scanner instructions queued through: ",unavailable:"Access is active, but email/Telegram delivery is not available. Share the scanner link directly.",already:"This account already has access. Use Send instructions to notify them again.",resend:"Send instructions",instructions:"Staff sign in with their own TicketTreat account, then open Profile → Check-in access → Scanner. No organizer privileges are needed."},
-  cs:{queued:"Pokyny ke skeneru jsou ve frontě přes: ",unavailable:"Přístup je aktivní, ale e-mail ani Telegram nejsou dostupné. Předejte odkaz na skener přímo.",already:"Tento účet již má přístup. Použijte Znovu poslat pokyny.",resend:"Znovu poslat pokyny",instructions:"Personál se přihlásí vlastním účtem TicketTreat a otevře Profil → Přístup ke skeneru → Skener. Nepotřebuje práva pořadatele."},
-  ru:{queued:"Инструкция к сканеру поставлена в очередь: ",unavailable:"Доступ активен, но email и Telegram сейчас недоступны. Передай ссылку на сканер напрямую.",already:"У аккаунта уже есть доступ. Нажми «Отправить инструкцию», чтобы уведомить повторно.",resend:"Отправить инструкцию",instructions:"Сотрудник входит в свой TicketTreat-аккаунт и открывает Профиль → Доступ к сканеру → Сканер. Права организатора не требуются."},
-  uk:{queued:"Інструкцію до сканера поставлено в чергу через: ",unavailable:"Доступ активний, але email і Telegram зараз недоступні. Передайте посилання на сканер напряму.",already:"Акаунт уже має доступ. Натисніть «Надіслати інструкцію», щоб повторити.",resend:"Надіслати інструкцію",instructions:"Працівник входить у свій TicketTreat-акаунт і відкриває Профіль → Доступ до сканера → Сканер. Права організатора не потрібні."},
+  en:{queued:"Scanner instructions queued through: ",unavailable:"Access is active, but notification delivery is not available. Share the scanner link directly.",already:"This account already has access. Use Send instructions to notify them again.",resend:"Send instructions",instructions:"Staff sign in with their own TicketTreat account, then open Profile → Check-in access → Scanner. No organizer privileges are needed."},
+  cs:{queued:"Pokyny ke skeneru jsou ve frontě přes: ",unavailable:"Přístup je aktivní, ale doručování oznámení není dostupné. Předejte odkaz na skener přímo.",already:"Tento účet již má přístup. Použijte Znovu poslat pokyny.",resend:"Znovu poslat pokyny",instructions:"Personál se přihlásí vlastním účtem TicketTreat a otevře Profil → Přístup ke skeneru → Skener. Nepotřebuje práva pořadatele."},
+  ru:{queued:"Инструкция к сканеру поставлена в очередь: ",unavailable:"Доступ активен, но доставка уведомлений сейчас недоступна. Передай ссылку на сканер напрямую.",already:"У аккаунта уже есть доступ. Нажми «Отправить инструкцию», чтобы уведомить повторно.",resend:"Отправить инструкцию",instructions:"Сотрудник входит в свой TicketTreat-аккаунт и открывает Профиль → Доступ к сканеру → Сканер. Права организатора не требуются."},
+  uk:{queued:"Інструкцію до сканера поставлено в чергу через: ",unavailable:"Доступ активний, але доставка повідомлень зараз недоступна. Передайте посилання на сканер напряму.",already:"Акаунт уже має доступ. Натисніть «Надіслати інструкцію», щоб повторити.",resend:"Надіслати інструкцію",instructions:"Працівник входить у свій TicketTreat-акаунт і відкриває Профіль → Доступ до сканера → Сканер. Права організатора не потрібні."},
 };
 function formattedError(e:unknown,language:LanguageCode):string {
   return e instanceof LocalValidationError ? e.message : userFacingError(e,language);
@@ -423,7 +423,7 @@ export function AdminEventClient(){
     setBusy(true);setError("");
     try{const result=await grantPilotStaff(token,eventId,staffEmail.trim());setStaffEmail("");await reload();
       setNotice(result.status==="already_granted"?staffCopy.already:
-        result.queued_channels?.length?staffCopy.queued+result.queued_channels.join(", "):staffCopy.unavailable);}
+        result.queued_channels?.length?staffCopy.queued+result.queued_channels.map(channel=>channel.toLowerCase()==="telegram"?(language==="cs"?"dřívější kanál":"previous channel"):channel).join(", "):staffCopy.unavailable);}
     catch(e){setError(formattedError(e,language));}
     finally{setBusy(false);}
   }
@@ -432,7 +432,7 @@ export function AdminEventClient(){
     setBusy(true);setError("");setNotice("");
     try{
       const result=await notifyPilotStaff(token,eventId,id);
-      setNotice(result.queued_channels.length?staffCopy.queued+result.queued_channels.join(", "):staffCopy.unavailable);
+      setNotice(result.queued_channels.length?staffCopy.queued+result.queued_channels.map(channel=>channel.toLowerCase()==="telegram"?(language==="cs"?"dřívější kanál":"previous channel"):channel).join(", "):staffCopy.unavailable);
     }catch(e){setError(formattedError(e,language));}
     finally{setBusy(false);}
   }
@@ -866,7 +866,7 @@ export function AdminEventClient(){
               <span>{tr("В очереди:")} {emailStatus.message_states.pending||0}, {tr("Ошибок:")} {emailStatus.message_states.failed||0}</span>
             </div>
             <div className="stat-card">
-              <strong>Telegram</strong>
+              <strong>{language==="cs"?"Dřívější kanál":"Previous channel"}</strong>
               <span>{tr("Зарегистрированных получателей:")} {emailStatus.telegram_recipients??0}</span>
               <span>{tr("Отправлено:")} {emailStatus.telegram_message_states?.sent||0}, {tr("В очереди:")} {emailStatus.telegram_message_states?.pending||0}, {tr("Ошибок:")} {emailStatus.telegram_message_states?.failed||0}</span>
               <span>{emailStatus.telegram_enabled?tr("Канал подключён. Напоминания отправляются по расписанию."):tr("Канал сейчас не настроен.")}</span>
