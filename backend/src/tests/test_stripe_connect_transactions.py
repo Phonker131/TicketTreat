@@ -39,7 +39,9 @@ class StripeConnectTransactions(unittest.TestCase):
                     mode()
 
     def test_provider_account_must_be_verified_and_capable(self):
-        ready = {"id": ACCOUNT, "livemode": False, "configuration": {"merchant":
+        ready = {"id": ACCOUNT, "livemode": False, "dashboard": "full", "closed": False,
+                 "defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe", "requirements_collector": "stripe"}},
+                 "configuration": {"merchant":
             {"capabilities": {"card_payments": {"status": "active"},
                               "stripe_balance": {"payouts": {"status": "active"}}}}}}
         with patch.dict(os.environ, {"STRIPE_CHECKOUT_MODE": "test",
@@ -47,8 +49,15 @@ class StripeConnectTransactions(unittest.TestCase):
              patch("demo_stripe_provider._request", return_value=ready) as get:
             self.assertTrue(account_ready(ACCOUNT))
             get.assert_called_once_with("GET", "/v2/core/accounts/" + ACCOUNT,
-                                        params={"include[0]": "configuration.merchant"})
+                                        params={"include[0]": "configuration.merchant", "include[1]": "defaults"})
             for bad in (ready | {"id": "acct_wrong"}, ready | {"livemode": True},
+                        ready | {"defaults": {}}, ready | {"defaults": None},
+                        ready | {"dashboard": "express"}, ready | {"livemode": None},
+                        ready | {"closed": True}, ready | {"closed": None},
+                        ready | {"configuration": []}, ready | {"defaults": {"responsibilities": []}},
+                        ready | {"defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe", "requirements_collector": "application"}}},
+                        ready | {"defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "application"}}},
+                        ready | {"defaults": {"responsibilities": {"fees_collector": "application", "losses_collector": "stripe"}}},
                         {"id": ACCOUNT, "configuration": {}},
                         {"id": ACCOUNT, "configuration": {"merchant": {"capabilities":
                             {"card_payments": {"status": "pending"}}}}}):

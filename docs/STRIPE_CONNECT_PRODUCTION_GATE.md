@@ -16,15 +16,7 @@ review and isolated PostgreSQL staging/migration verification.
 - Organizer legal/tax details and a published, accepted seller contract are
   launch prerequisites. Server verifies provider account charge/payout state;
   a stored Stripe ID alone is never considered sufficient.
-- Organizers now select either **simple Express** (manage payments in TicketTreat)
-  or **Full Stripe Dashboard** (independent Stripe access is also available) when
-  requesting a new account. Both use Accounts v2 merchant configuration,
-  Stripe-managed processing fees and negative balance liability, direct charges,
-  and zero TicketTreat application fee. The Stripe API release dated 18 Nov 2026
-  documents Express with Stripe-managed fees and negative balance liability on
-  the current general API; verify actual account eligibility with Stripe before
-  activation. The choice is irreversible for a given account. Stripe still
-  requires identity verification, bank details and sometimes its own user login.
+- Model A (3 December 2026): only Full Stripe Dashboard merchants, with Stripe-managed fees and losses verified from current Accounts v2 `defaults.responsibilities`. Express and application-owned or unconfirmed risk are blocked. The organizer completes Stripe KYC; no platform custody or automatic inter-organizer transfers. For collaborations one lead seller receives direct charges and partners settle externally; paid collaborative checkout remains gated until integration and acceptance.
 
 ## Implemented in this branch
 
@@ -116,8 +108,10 @@ server-side; only `pk_*` and one-time Account Session secrets reach the browser.
 
 ## Mandatory checks before live payments
 
-- [x] Implement seller-owned choice of Express/Full, Stripe-billed fees, Stripe
-      negative balance liability and direct seller-owned charges in code;
+- [ ] Verify on the real test connected account that Stripe returns `dashboard=full`, `defaults.responsibilities.fees_collector=stripe`, `losses_collector=stripe`, active capabilities, correct account ID and explicit livemode. Test rejection of unknown and application-owned risk. Review actual platform Stripe agreement; the setting is not a waiver of all platform duties.
+- [ ] Reconcile the Model A contract version, seller disclosure at checkout, separate partner contract and immutable allocation/settlement evidence. No payout/transfer job or platform escrow. New terms require real sign-offs; never publish a draft or bypass the gate in production.
+
+- [x] Implement Full Dashboard, Stripe-billed fees, Stripe negative-balance liability and direct seller-owned charges in code;
       verify this pricing/liability model and seller country availability in
       Stripe before any live accounts are created.
 - [x] Implement authenticated **self-onboarding** foundation (CZ) and embedded
@@ -182,3 +176,13 @@ Official docs: [Direct charges](https://docs.stripe.com/connect/direct-charges),
 [Connect integration recommendations](https://docs.stripe.com/connect/integration-recommendations),
 [Embedded components](https://docs.stripe.com/connect/supported-embedded-components),
 [18 Nov 2026 Express v2 changes](https://docs.stripe.com/changelog/endive/2026-11-18/express-accounts-v2-stripe-owned-pricing-negative-balance-liability).
+
+
+## Model A release verification — 3 December 2026
+
+- Read-only Stripe sandbox Accounts v2 inspection: four merchant accounts, three with full Dashboard and Stripe-owned pricing/losses/requirements. Of these only one has both active card payments and payouts. The fourth is Express with application-owned pricing/losses; it is ineligible under Model A. No Stripe accounts were created or modified.
+- Read-only live merchant list: zero connected accounts with merchant configuration. Production API also has no Stripe-named environment variables exposed in its variable-name inventory. Keep live disabled.
+- A live checkout requires explicit `STRIPE_LIVE_CONTRACT_VERSION` set to the currently published, counsel-approved version. Check integrity of the published language versions; accept only owner-signed `web_mfa_ack` for the same version, never `qa_session_ack` or draft/future publication. Existing paid orders retain original obligations.
+- New and resumed checkouts re-check provider account identity, full Dashboard, open state, matching explicit livemode, active card/payout capabilities and `defaults.responsibilities` (fees, losses, KYC collected by Stripe). Provider failures and malformed responses fail closed.
+- Do not interpret sandbox preview inputs as verified revenue. The collaboration branch adds a pure net/shortfall calculator and exact-proposal confirmation; checkout for collaborative events remains disabled until verified ledger integration, actual electronic agreement signing and isolated end-to-end testing.
+- CI is enabled on the review branch only. Require successful Python, PostgreSQL, frontend build and Chromium checks; rebase/port review changes onto the current production backend/frontend releases, resolve incompatible migrations and preserve free bookings. Do not copy QA relaxation or secrets into production. Verify real test payment/refund/dispute and zero platform application fee, including any Stripe Dashboard pricing rules, before enabling live checkout.

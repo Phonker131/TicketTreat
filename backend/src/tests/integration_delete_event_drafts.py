@@ -272,10 +272,9 @@ class DeleteUnusedDraftE2E(unittest.TestCase):
         self.assertEqual(copied.status_code,201,copied.text)
         self.assertEqual(Decimal(str(copied.json()["price"])),Decimal("250"))
 
-    def test_priced_registration_issues_qr_without_payment_or_approval(self):
+    def test_priced_registration_cannot_issue_qr_without_verified_payment(self):
         from integration_legacy import signed
         from demo_paid_reservations import PaidReservation
-        from demo_telegram import DemoTelegramIdentity
         headers={"Authorization":"Bearer "+self.owner_token}
         event_id=self._create_draft()
         update=self.client.patch(f"/demo/manage/events/{event_id}",headers=headers,
@@ -284,53 +283,21 @@ class DeleteUnusedDraftE2E(unittest.TestCase):
         publish=self.client.put(f"/demo/manage/events/{event_id}/publication",
                                 headers=headers,json={"status":"published"})
         self.assertEqual(publish.status_code,200,publish.text)
-        login_a=signed(secrets.randbelow(10**12)+10**10)
-        login_b=signed(secrets.randbelow(10**12)+10**10)
-        for identity in (login_a,login_b):
+        for _ in range(2):
+            identity=signed(secrets.randbelow(10**12)+10**10)
             reply=self.client.post("/demo/telegram/auth",json={"init_data":identity})
             self.assertEqual(reply.status_code,200,reply.text)
-        auth={"X-Telegram-Init-Data":login_a}
-        booked=self.client.post(f"/demo/me/events/{event_id}/checkout",
-                                json={"language":"en"},headers=auth)
-        self.assertEqual(booked.status_code,200,booked.text)
-        self.assertEqual(booked.json()["status"],"registered")
-        self.assertFalse(booked.json()["demo_payment"])
-        self.assertFalse(booked.json()["real_money_charged"])
-        ticket=booked.json()["ticket"]
-        self.assertEqual(ticket["payment_provider"],"registration_only")
-        self.assertEqual(ticket["payment_status"],"not_collected")
-        self.assertEqual(ticket["payment_amount"],"0")
-        again=self.client.post(f"/demo/me/events/{event_id}/checkout",
-                               json={"language":"en"},headers=auth)
-        self.assertEqual(again.status_code,200,again.text)
-        self.assertEqual(again.json()["status"],"already_registered")
-        self.assertEqual(again.json()["ticket"]["id"],ticket["id"])
-        full=self.client.post(f"/demo/me/events/{event_id}/checkout",
-                              json={"language":"en"},
-                              headers={"X-Telegram-Init-Data":login_b})
-        self.assertEqual(full.status_code,409,full.text)
-        wait=self.client.post(f"/demo/me/events/{event_id}/waitlist",
-                              headers={"X-Telegram-Init-Data":login_b})
-        self.assertEqual(wait.status_code,200,wait.text)
-        self.assertEqual(wait.json()["status"],"waiting")
-        cancelled=self.client.delete(f"/demo/me/tickets/{ticket['id']}",headers=auth)
-        self.assertEqual(cancelled.status_code,200,cancelled.text)
-        self.assertEqual(cancelled.json()["ticket"]["payment_status"],"not_collected")
-        self.assertIsNotNone(cancelled.json()["promoted_ticket_id"])
-        promoted=self.client.get("/demo/me/tickets",headers={
-            "X-Telegram-Init-Data":login_b})
-        self.assertEqual(promoted.status_code,200,promoted.text)
-        self.assertEqual(len(promoted.json()),1)
-        self.assertEqual(promoted.json()[0]["payment_provider"],"registration_only")
-        self.assertEqual(promoted.json()[0]["payment_status"],"not_collected")
+            booked=self.client.post(f"/demo/me/events/{event_id}/checkout",
+                                    json={"language":"en"},headers={"X-Telegram-Init-Data":identity})
+            self.assertEqual(booked.status_code,409,booked.text)
+            self.assertEqual(booked.json()["detail"],"stripe_checkout_required")
         with SessionLocal() as db:
             self.assertEqual(db.query(PaidReservation).filter(
                 PaidReservation.event_id==event_id).count(),0)
             self.assertEqual(db.query(main.RegistrationPayment).filter(
                 main.RegistrationPayment.event_id==event_id).count(),0)
             self.assertEqual(db.query(main.DemoTicket).filter(
-                main.DemoTicket.event_id==event_id,
-                main.DemoTicket.ticket_status=="active").count(),1)
+                main.DemoTicket.event_id==event_id).count(),0)
 
     def test_no_new_direct_paid_reservations_can_be_submitted(self):
         event_id=self._create_draft()

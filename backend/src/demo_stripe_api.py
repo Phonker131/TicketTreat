@@ -50,10 +50,11 @@ def _config_mode() -> str:
 
 def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     """Readiness with a non-sensitive reason for isolated QA diagnostics."""
-    if _config_mode() == "disabled":
+    checkout_mode = _config_mode()
+    if checkout_mode == "disabled":
         return False, "stripe_mode_disabled"
     from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
-                              OrganizerContractVersion, valid_czech_ico)
+                              OrganizerContractVersion, valid_czech_ico, contract_digest)
     from demo_qa_access import qa_relaxed_auth
     from demo_roles import EventOwnership
     ownership = db.get(EventOwnership, event_id)
@@ -62,7 +63,7 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
     profile = db.get(OrganizerFinanceProfile, ownership.owner_account_id)
     if profile is None or not profile.stripe_account_id:
         return False, "seller_stripe_not_connected"
-    if qa_relaxed_auth():
+    if checkout_mode == "test" and qa_relaxed_auth():
         # In the isolated sandbox, Stripe's current v2 merchant capabilities
         # are authoritative. A stale local snapshot must not force the tester
         # to repeat a completed Stripe verification or impersonate the seller
@@ -73,23 +74,42 @@ def _checkout_readiness(db: Session, event_id: int) -> tuple[bool, str | None]:
         if not account_ready(profile.stripe_account_id):
             return False, "stripe_provider_not_ready"
         return True, None
+    if not profile.legal_name or not valid_czech_ico(profile.ico or ""):
+        return False, "seller_billing_identity_missing"
     if not (profile.charges_enabled and profile.payouts_enabled):
         return False, "local_capability_snapshot_not_ready"
     if not profile.verified_at:
         return False, "local_billing_review_pending"
-    current_contract = db.query(OrganizerContractVersion).filter(
+    # Explicit release-pinned version in live mode; never accept an older or
+    # QA-only agreement. Bilingual rows share the same approved version.
+    required_version = os.getenv("STRIPE_LIVE_CONTRACT_VERSION", "").strip()
+    if checkout_mode == "live" and not required_version:
+        return False, "organizer_agreement_unpublished"
+    published = db.query(OrganizerContractVersion).filter(
         OrganizerContractVersion.status == "published",
         OrganizerContractVersion.published_at.is_not(None),
-    ).order_by(OrganizerContractVersion.published_at.desc(),
-               OrganizerContractVersion.id.desc()).first()
-    if current_contract is None:
+        OrganizerContractVersion.published_at <= utcnow(),
+    )
+    latest = published.order_by(OrganizerContractVersion.published_at.desc(),
+                                OrganizerContractVersion.id.desc()).first()
+    if latest is None or (checkout_mode == "live" and latest.version != required_version):
         return False, "organizer_agreement_unpublished"
-    accepted = db.query(OrganizerContractAcceptance.id).filter(
-        OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
-        OrganizerContractAcceptance.contract_id == current_contract.id,
-        OrganizerContractAcceptance.contract_sha256 == current_contract.sha256,
-    ).first() is not None
-    return accepted, None if accepted else "organizer_agreement_not_accepted"
+    versions = published.filter(OrganizerContractVersion.version == latest.version).all()
+    for current in versions:
+        if contract_digest(current.body) != current.sha256:
+            return False, "organizer_agreement_integrity_failed"
+    for current in versions:
+        acceptance = db.query(OrganizerContractAcceptance).filter(
+            OrganizerContractAcceptance.owner_account_id == ownership.owner_account_id,
+            OrganizerContractAcceptance.signer_account_id == ownership.owner_account_id,
+            OrganizerContractAcceptance.contract_id == current.id,
+            OrganizerContractAcceptance.contract_sha256 == current.sha256,
+            OrganizerContractAcceptance.signature_method == "web_mfa_ack",
+            OrganizerContractAcceptance.accepted_at >= current.published_at,
+        ).first()
+        if acceptance is not None:
+            return True, None
+    return False, "organizer_agreement_not_accepted"
 
 
 def _checkout_available(db: Session, event_id: int) -> bool:
@@ -481,6 +501,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         elif row.status == "open" and row.session_id:
             if aware(row.expires_at) > utcnow():
                 try:
+                    if not account_ready(row.connected_account):
+                        raise StripeSandboxError("connected_account_not_ready")
                     session = retrieve_session(_expected(row))
                     reused = embedded_session(session, row.connected_account)
                 except StripeSandboxError:

@@ -12,7 +12,7 @@ Datum přípravy: 25. listopadu 2026. Nutná kontrola českým advokátem a úč
 
 ## 2. Předmět spolupráce
 
-Provozovatel poskytuje technickou platformu TicketTreat pro zveřejnění akcí, rezervaci vstupenek, správu účastníků, notifikace a finanční přehledy. Pořadatel je vůči návštěvníkům samostatným prodávajícím vstupenek a odpovídá za konání akce, správnost nabídky, cenu, daně, pravidla účasti, zrušení a případné vrácení ceny. Smlouva nezakládá automatické oprávnění provozovatele nakládat s prostředky pořadatele.
+Provozovatel poskytuje technickou platformu TicketTreat pro zveřejnění akcí, rezervaci vstupenek, správu účastníků, notifikace a finanční přehledy. Pořadatel je vůči návštěvníkům samostatným prodávajícím vstupenek a odpovídá za konání akce, správnost nabídky, cenu, daně, pravidla účasti, zrušení a případné vrácení ceny. Smlouva nezakládá oprávnění provozovatele nakládat s prostředky pořadatele, ručit za ně, financovat akci nebo garantovat závazky pořadatele či jeho partnerů. U společné akce je jediným prodávajícím hlavní pořadatel; samostatnou smlouvu o rozdělení výnosů a nákladů uzavírají pořadatelé mezi sebou.
 
 ## 3. Platby a ceny
 
@@ -32,7 +32,7 @@ Strany určí role správce a zpracovatele podle jednotlivých účelů, právn�
 
 ## 7. Zrušení akcí, reklamace a odpovědnost
 
-Pořadatel stanoví podmínky účasti, informuje o zrušení či změně akce, vyřizuje reklamace a zákonné nároky spotřebitelů. Případná výjimka z práva na odstoupení u služeb volného času v určitém termínu se posoudí dle českého spotřebitelského práva. Rozsah odpovědnosti platformy, její dostupnosti a servisních lhůt doplní advokát.
+Pořadatel stanoví podmínky účasti, informuje o zrušení či změně akce, vyřizuje reklamace a zákonné nároky spotřebitelů. Případná výjimka z práva na odstoupení u služeb volného času v určitém termínu se posoudí dle českého spotřebitelského práva. Pořadatel odpovídá za vlastní porušení povinností a v zákonném rozsahu nahradí prokazatelnou újmu a přiměřené náklady, které tím provozovateli způsobil; nikoli újmu způsobenou provozovatelem. Provozovatel nezaručuje výnos, uskutečnění akce, nepřetržitý provoz třetích služeb ani plnění mezi organizátory. Navržené omezení náhrady ušlého zisku a nepřímých obchodních ztrát při běžné nedbalosti podléhá právní revizi. Nelze vyloučit odpovědnost za úmysl, hrubou nedbalost, újmu na přirozených právech člověka, práva slabší strany ani kogentní povinnosti (§ 2898 občanského zákoníku). Pro placené akce se použije schválená příloha o platbách s ověřeným modelem Direct Charges a pravidly spolupráce modelu A.
 
 ## 8. Elektronické uzavření
 
