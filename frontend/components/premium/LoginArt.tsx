@@ -7,10 +7,10 @@ import {getEvents} from "@/lib/api";
 import type {LanguageCode,TicketTreatEvent} from "@/lib/types";
 
 const COPY={
- en:{line:"One account for every ticket",sub:"Email, Google or Telegram. Your QR tickets and rewards stay in one place.",preview:"Your profile after sign-in",role:"Participant",visits:"4 check-ins",tickets:"My tickets",next:"Your next event"},
- cs:{line:"Jeden účet pro všechny vstupenky",sub:"E-mail, Google nebo Telegram. QR vstupenky i odměny máte na jednom místě.",preview:"Takhle vypadá váš profil",role:"Účastník",visits:"4 návštěvy",tickets:"Moje vstupenky",next:"Vaše další akce"},
- ru:{line:"Один аккаунт для всех билетов",sub:"Email, Google или Telegram. QR-билеты и награды в одном месте.",preview:"Так выглядит ваш профиль",role:"Участник",visits:"4 визита",tickets:"Мои билеты",next:"Ваш следующий ивент"},
- uk:{line:"Один акаунт для всіх квитків",sub:"Email, Google або Telegram. QR-квитки й нагороди в одному місці.",preview:"Так виглядає ваш профіль",role:"Учасник",visits:"4 візити",tickets:"Мої квитки",next:"Ваша наступна подія"},
+ en:{line:"One account for every ticket",sub:"Sign in to keep your QR tickets and rewards in one place.",preview:"Your profile after sign-in",role:"Participant",visits:"4 check-ins",tickets:"My tickets",next:"Your next event"},
+ cs:{line:"Jeden účet pro všechny vstupenky",sub:"Přihlaste se a mějte QR vstupenky i odměny na jednom místě.",preview:"Takhle vypadá váš profil",role:"Účastník",visits:"4 návštěvy",tickets:"Moje vstupenky",next:"Vaše další akce"},
+ ru:{line:"Один аккаунт для всех билетов",sub:"Войдите, чтобы хранить QR-билеты и награды в одном месте.",preview:"Так выглядит ваш профиль",role:"Участник",visits:"4 визита",tickets:"Мои билеты",next:"Ваш следующий ивент"},
+ uk:{line:"Один акаунт для всіх квитків",sub:"Увійдіть, щоб зберігати QR-квитки й нагороди в одному місці.",preview:"Так виглядає ваш профіль",role:"Учасник",visits:"4 візити",tickets:"Мої квитки",next:"Ваша наступна подія"},
 } as const;
 const SAMPLE_VISITS=4;
 
