@@ -133,9 +133,10 @@ class StripeSandboxUnitTests(unittest.TestCase):
         with self.assertRaises(StripeSandboxError):
             validate_paid_session(event(), wrong_metadata, plan())
 
+    @patch.dict("os.environ", {"STRIPE_PILOT_EVENT_ID": "41"})
     def test_admission_never_accepts_unverified_registration_only_qr(self):
         free = SimpleNamespace(price="0", is_cancelled=False)
-        paid = SimpleNamespace(price="169.90", is_cancelled=False)
+        paid = SimpleNamespace(id=41, price="169.90", is_cancelled=False)
         ticket = SimpleNamespace(ticket_status="active", payment_status="not_collected",
                                  payment_provider="registration_only")
         self.assertFalse(entry_eligible(ticket, paid))
