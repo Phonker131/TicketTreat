@@ -65,3 +65,37 @@ test("Facebook joins Google as a second public icon when enabled",async({page})=
   expect(rowBox).not.toBeNull();
   expect(Math.abs((positions[0].left+positions[1].right)/2-(rowBox!.x+rowBox!.width/2))).toBeLessThan(3);
 });
+
+
+for(const language of ["en","cs"] as const){
+  test(`Facebook connection status comes from the authenticated profile (${language})`,async({page})=>{
+    const linkedText=language==="en"?"Facebook linked. You can sign in to the same TicketTreat account.":"Facebook je propojen. Můžete se přihlásit ke stejnému účtu TicketTreat.";
+    const linkButton=language==="en"?"Link Facebook":"Propojit Facebook";
+    let linked=true;
+    await page.route("**/api/gateway/demo/auth/me",route=>route.fulfill({
+      contentType:"application/json",
+      body:JSON.stringify({
+        account:{id:123,email:"facebook-profile@example.test",first_name:"Test",last_name:"Profile",phone:null,instagram:null,contact_preference:"email",country_code:null,city:null,created_at:"2026-11-01T00:00:00Z",role:"participant"},
+        guest:{id:123,access_token:"",telegram_id:12345,username:null,email:"facebook-profile@example.test",first_name:"Test",last_name:"Profile",visits:0},
+        email_verified:true,facebook_linked:linked,
+      })
+    }));
+    await page.route("**/api/gateway/demo/auth/facebook/status",route=>route.fulfill({
+      contentType:"application/json",body:JSON.stringify({enabled:true})
+    }));
+    await page.goto(`/profile?lang=${language}`);
+    const tab=page.locator("#profile-tab-connections");
+    await tab.click();
+    const panel=page.locator("#profile-panel-connections");
+    await expect(panel.getByText(linkedText,{exact:false})).toBeVisible();
+    await expect(panel.getByRole("button",{name:linkButton,exact:true})).toHaveCount(0);
+    await page.reload();
+    await tab.click();
+    await expect(panel.getByText(linkedText,{exact:false})).toBeVisible();
+    linked=false;
+    await page.goto(`/profile?lang=${language}&facebook=success`);
+    await tab.click();
+    await expect(panel.getByText(linkedText,{exact:false})).toHaveCount(0);
+    await expect(panel.getByRole("button",{name:linkButton,exact:true})).toBeVisible();
+  });
+}
