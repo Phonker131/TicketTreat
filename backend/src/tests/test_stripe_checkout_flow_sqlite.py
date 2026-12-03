@@ -299,6 +299,45 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             f"/demo/me/payments/{attempt}/documents/{refund_doc}").status_code,404)
         self.app.dependency_overrides.clear()
 
+    def test_cancellation_and_late_completion_do_not_invent_refund(self):
+        from demo_stripe_payments import flag_cancelled_paid_ticket
+        self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
+        with self.sessions() as db:
+            attempt=db.query(StripeCheckoutAttempt).one().attempt_id
+        for event_id in ("evt_paid_first","evt_paid_replay"):
+            if event_id=="evt_paid_replay":
+                with self.sessions.begin() as db:
+                    ticket=db.query(main.DemoTicket).one()
+                    ticket.ticket_status="cancelled"
+                    flag_cancelled_paid_ticket(db,ticket)
+                    self.assertEqual(ticket.payment_status,"paid")
+            signed=self.signed("checkout.session.completed",event_id,
+                               {"id":SESSION,"client_reference_id":attempt})
+            with patch("demo_stripe_api.signed_event",return_value=signed), \
+                 patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)), \
+                 patch("demo_email.queue_email"), patch("demo_email.queue_event_reminder"):
+                self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"needs_review")
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),1)
+        charge={"id":"ch_cancel_ci","object":"charge","livemode":False,
+                "currency":"czk","payment_intent":PI,"amount":12990,"amount_refunded":12990}
+        refund=self.signed("charge.refunded","evt_cancel_refund",{"id":"ch_cancel_ci","payment_intent":PI})
+        with patch("demo_stripe_api.signed_event",return_value=refund), \
+             patch("demo_stripe_api.retrieve_charge",return_value=charge):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        late=self.signed("checkout.session.async_payment_succeeded","evt_after_refund",
+                         {"id":SESSION,"client_reference_id":attempt})
+        with patch("demo_stripe_api.signed_event",return_value=late), \
+             patch("demo_stripe_api.retrieve_session",return_value=self.paid_session(attempt)):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StripeCheckoutAttempt).one().status,"refunded")
+            self.assertEqual(db.query(main.DemoTicket).one().payment_status,"refunded")
+            self.assertEqual(db.query(main.DemoTicket).one().ticket_status,"cancelled")
+            self.assertEqual(db.query(FinanceLedgerEntry).count(),2)
+
     def test_verified_dispute_freezes_ticket_without_false_refund(self):
         self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json={}).status_code,201)
         with self.sessions() as db:
