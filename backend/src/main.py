@@ -1694,7 +1694,7 @@ def update_event(
     event = (
         db.query(Event)
         .filter(Event.id == event_id)
-        .first()
+        .with_for_update().first()
     )
 
     if event is None:
@@ -1763,6 +1763,11 @@ def update_event(
             if isinstance(currency, Currency)
             else str(currency)
         )
+
+    if db.query(StripeCheckoutAttempt.attempt_id).filter(StripeCheckoutAttempt.event_id==event_id).first():
+        if ("price" in update_data and price_decimal(update_data["price"]) != price_decimal(event.price)
+                or "currency" in update_data and update_data["currency"] != event.currency):
+            return {"error": "stripe_financial_history_locked"}
 
     if "title" in update_data:
         update_data["title"] = (
@@ -2393,11 +2398,15 @@ def unsubscribe_from_event(
             raise HTTPException(409, "telegram_identity_incomplete")
         if ticket.ticket_status == "active":
             ticket.ticket_status = "cancelled"
-            ticket.payment_status = (
-                "not_required" if ticket.payment_provider in {"free", "legacy_free"}
-                else "not_collected" if ticket.payment_provider == "registration_only"
-                else "cancelled_demo"
-            )
+            if ticket.payment_provider == "stripe_connect":
+                from demo_stripe_payments import flag_cancelled_paid_ticket
+                flag_cancelled_paid_ticket(db, ticket)
+            else:
+                ticket.payment_status = (
+                    "not_required" if ticket.payment_provider in {"free", "legacy_free"}
+                    else "not_collected" if ticket.payment_provider == "registration_only"
+                    else "cancelled_demo"
+                )
             ticket.cancelled_at = utc_now()
             db.flush()
             queue_organizer_activity(db, event_id=event_id, action="cancelled",
@@ -3414,11 +3423,15 @@ def cancel_demo_ticket(
     ticket.ticket_status = "cancelled"
     # Cancellation of a free QR entry is not a payment or a refund.
     # Never report simulated transactions as real money refunded.
-    ticket.payment_status = (
-        "not_required" if ticket.payment_provider in {"free","legacy_free"}
-        else "not_collected" if ticket.payment_provider == "registration_only"
-        else "cancelled_demo"
-    )
+    if ticket.payment_provider == "stripe_connect":
+        from demo_stripe_payments import flag_cancelled_paid_ticket
+        flag_cancelled_paid_ticket(db, ticket)
+    else:
+        ticket.payment_status = (
+            "not_required" if ticket.payment_provider in {"free","legacy_free"}
+            else "not_collected" if ticket.payment_provider == "registration_only"
+            else "cancelled_demo"
+        )
     ticket.cancelled_at = utc_now()
 
     db.flush()
