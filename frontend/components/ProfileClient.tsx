@@ -836,6 +836,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
             {error && <div className="state-card state-error" role="alert">{error.startsWith("ui:")?displayMessage(error):userFacingError(error,language)}</div>}
             {notice && <div className="success-banner" role="status">{displayMessage(notice)}</div>}
             <div id="profile-panel-overview" role="tabpanel" aria-labelledby="profile-tab-overview" hidden={activeTab !== "overview"}>
+              <Link href="/payments" className="button button-outline">{language==="cs"?"Platby a vrácení peněz":language==="ru"?"Платежи и возвраты":language==="uk"?"Платежі та повернення":"Payments & refunds"}</Link>
               {activeTab === "overview" && <ProfileHome profile={profile} language={language}/>}
               <div className="tt-ph-links">
                 <Link href="/tickets" className="button button-outline">{tr.tickets}</Link>
