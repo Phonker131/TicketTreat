@@ -413,12 +413,31 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/demo/me/events/{event_id}/stripe-checkout")
-    def status(event_id: int, guest=Depends(guest_for), db: Session = Depends(get_db)):
+    def status(event_id: int, response: Response,
+               x_event_invite: str | None = Header(default=None),
+               guest=Depends(guest_for), db: Session = Depends(get_db)):
+        response.headers["Cache-Control"] = "private, no-store"
+        if _config_mode() == "live":
+            from demo_auth_security import guard_rate, record_rate
+            guard_rate(db,"stripe_status",str(guest.id),30,60)
+            record_rate(db,"stripe_status",str(guest.id),60)
         row = (db.query(StripeCheckoutAttempt).filter(
             StripeCheckoutAttempt.event_id == event_id,
             StripeCheckoutAttempt.guest_id == guest.id,
         ).order_by(StripeCheckoutAttempt.created_at.desc()).first())
         data = public_status(row)
+        from demo_publication import require_published
+        from demo_event_access import require_invite
+        try:
+            require_published(db,event_id)
+            require_invite(db,event_id,x_event_invite)
+        except HTTPException:
+            if row is None:
+                raise
+            # Existing buyer can still see their own order, but cannot query
+            # private seller details or reopen an inaccessible event.
+            data["available"] = False
+            return data
         available, reason = _checkout_readiness(db, event_id)
         data["available"] = available
         if available and _config_mode() == "live":
@@ -475,6 +494,10 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         response.headers["Pragma"] = "no-cache"
         if _config_mode() == "disabled":
             raise HTTPException(409, "stripe_checkout_disabled")
+        if _config_mode() == "live":
+            from demo_auth_security import guard_rate, record_rate
+            guard_rate(db,"stripe_checkout",str(guest.id),6,300)
+            record_rate(db,"stripe_checkout",str(guest.id),300)
         event = db.query(main.Event).filter(main.Event.id == event_id).with_for_update().first()
         if event is None:
             raise HTTPException(404, "event_not_found")
@@ -560,6 +583,8 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                     if not account_ready(row.connected_account):
                         raise StripeSandboxError("connected_account_not_ready")
                     session = retrieve_session(_expected(row))
+                    if session.get("id") != row.session_id:
+                        raise StripeSandboxError("checkout_session_mismatch")
                     reused = embedded_session(session, row.connected_account)
                 except StripeSandboxError:
                     raise HTTPException(503, "stripe_checkout_not_available") from None
@@ -639,6 +664,12 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
                        owner_account_id=profile.owner_account_id,event_type=event_type))
             db.commit()
             LOG.error("stripe_pilot_seller_security_hold event_type=%s",event_type)
+            if db.get_bind().dialect.name == "postgresql":
+                from db.session import SessionLocal
+                from demo_security_alerts import record_in_separate_transaction
+                record_in_separate_transaction(SessionLocal,"stripe_seller_hold",
+                    profile.owner_account_id,"Stripe security hold",
+                    getattr(request.state,"incident_request_id",None) or secrets.token_hex(16))
             return {"received": True, "seller_review_required": True}
         if event_type == "charge.refunded":
             return _process_refund(db, main, signed)
@@ -662,7 +693,11 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
             raise HTTPException(400, "unknown_checkout_attempt")
         if db.get(StripeWebhookReceipt, signed["id"]):
             return {"received": True, "duplicate": True}
-        if row.session_id and row.session_id != session_id:
+        if not row.session_id:
+            # Never let a provider event attach a different session to an
+            # unbound local attempt. Stripe retries after creation commits.
+            raise HTTPException(409, "checkout_session_not_bound")
+        if row.session_id != session_id:
             raise HTTPException(400, "checkout_session_mismatch")
         expected = _expected(row, session_id)
         try:
@@ -676,7 +711,11 @@ def install_stripe_api(app, get_db, main, guest_for) -> None:
         db.refresh(row)
         if db.get(StripeWebhookReceipt, signed["id"]):
             return {"received": True, "duplicate": True}
-        if row.session_id and row.session_id != session_id:
+        if not row.session_id:
+            # Never let a provider event attach a different session to an
+            # unbound local attempt. Stripe retries after creation commits.
+            raise HTTPException(409, "checkout_session_not_bound")
+        if row.session_id != session_id:
             raise HTTPException(400, "checkout_session_mismatch")
         row.session_id = session_id
         row.payment_intent_id = session["payment_intent"]
