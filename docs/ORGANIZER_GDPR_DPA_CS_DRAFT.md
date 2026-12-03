@@ -1,0 +1,17 @@
+# Příloha — ochrana osobních údajů / čl. 28 GDPR (NÁVRH)
+Neúčinná do ověření skutečných rolí, systémů, subdodavatelů, smluvních stran a schválení. Nedoplňovat osobní údaje do veřejného GitHubu.
+
+## Rozdělení rolí (ověřit podle skutečnosti)
+Provozovatel samostatný správce pro účet platformy, bezpečnost, vlastní podporu, zákonné povinnosti a vlastní marketing; pořadatel samostatný správce pro smlouvu o vstupu, účast, reklamace, zákonné doklady a vlastní marketing. Pro správu seznamů účastníků a check-in na doložené pokyny pořadatele může být platforma zpracovatelem. Stripe role určit dle aktuálních podmínek a účelu, nikoliv automaticky jako zpracovatel. Společně určené účely vyžadují zvláštní ujednání čl. 26 a zpřístupnění jeho podstaty. Každý správce odpovídá za vlastní právní tituly, informování, práva osob a uchování.
+## Předmět, trvání a rozsah zpracování na pokyn
+Správce [pořadatel], zpracovatel [provozovatel]. Trvání: po dobu služby a schválené doby pro vrácení/smazání; účel: evidence rezervací, vstupenek, účastníků, check-in a technická komunikace. Osoby: kupující, účastníci, oprávněné osoby pořadatele. Údaje: nezbytné jméno, kontakt, ID účtu/objednávky, stav vstupenky a účasti; transakční reference jen dle potřeby. Žádné ukládání karetních údajů ani zvláštních kategorií bez nového posouzení a výslovného pokynu. Rozsah a retenční tabulku potvrdit.
+## Závazky zpracovatele
+1. Pouze doložené pokyny správce včetně předání do třetích zemí, kromě závazné právní povinnosti; předem informovat, není-li zakázáno. Neprodleně upozornit na nezákonný pokyn.
+2. Přístup jen oprávněným mlčenlivým osobám; opatření čl. 32: least privilege, oddělení organizací, MFA pro finance, TLS, omezení exportů, logy bez tajemství, ověřená záloha/obnova a kontrola zranitelností; skutečný stav doložit.
+3. Další zpracovatelé jen s předchozím obecným nebo konkrétním písemným povolením. Při obecném povolení oznámit zamýšlené změny předem, dát přiměřenou možnost námitek, smluvně přenést stejné povinnosti; zpracovatel odpovídá správci za plnění dalšího zpracovatele. Seznam [subjekt, služba, země, přístup, právní mechanismus, smlouva], ověřit Railway, Resend a další podle účelu.
+4. Pomoci při žádostech dle kapitoly III; předat žádost bez zbytečného odkladu, neodpovídat místo správce bez pověření. Pomoc dle čl. 32–36, včetně incidentů, DPIA a konzultace; incident oznámit bez zbytečného odkladu, průběžně doplnit rozsah, dopady a nápravná opatření, zajistit důkazy. Správce posuzuje oznámení úřadu do 72 hodin, pokud čl. 33 vyžaduje.
+5. Na volbu správce po skončení služeb vrátit nebo smazat údaje a kopie, pokud zákon nevyžaduje uložení; oddělit vlastní zákonnou evidenci a zdokumentovat lhůty záloh. Zpřístupnit informace pro prokázání souladu a umožnit audit včetně inspekce, přiměřeně chránit ostatní subjekty.
+6. Přenosy mimo EHP pouze při splnění kapitoly V GDPR; ověřit lokality, vzdálený přístup, rozhodnutí o odpovídající ochraně nebo SCC a posouzení potřebných opatření.
+## Přílohy k vyplnění před účinností
+A: účely, kategorie, pokyny, retence a výmaz; B: technická opatření a doložený stav; C: schválení subdodavatelé a přenosy; D: kontakty pro incidenty a práva osob; E: případné rozdělení společných správců. Samostatně ověřit záznamy čl. 30, právní základy, informační povinnosti čl. 13/14 a marketing/cookies. 
+Právní základ: https://eur-lex.europa.eu/eli/reg/2016/679 (čl. 26, 28, 30, 32–36, kap. V).

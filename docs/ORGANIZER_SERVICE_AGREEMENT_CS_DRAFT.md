@@ -44,10 +44,13 @@ Po právním schválení může být návrh zpřístupněn ověřenému pořadat
 
 ## 9. Trvání a ukončení
 
-[DOPLNIT: účinnost, výpovědní lhůty, dokončení stávajících akcí, vypořádání plateb a sporů, export/archivace dokladů po ukončení, podpora].
+Navržená smlouva na dobu neurčitou, účinná po prokazatelném přijetí schváleného znění. Pořadatel může vypovědět s 30denní lhůtou (zákonné právo na kratší ukončení zůstává). Při omezení nebo pozastavení provozovatel poskytne konkrétní důvody na trvalém nosiči před účinností nebo při ní; při úplném ukončení ze strany platformy nejméně 30 dnů předem, není-li dána zákonná výjimka dle čl. 4 P2B. Umožnit objasnění skutečností a přezkum. Ukončení neomezuje stávající vstupenky, refundace, spory a zákonnou evidenci. Pořadatel obdrží zabezpečený export vlastních dat a dokladů dle schválené retenční přílohy.
 
 ## 10. Závěrečná ustanovení
 
-[DOPLNIT: rozhodné právo, soud, jazyková verze, přílohy, verze, kontakty, změny podmínek].
+České právo, příslušnost dle zákona. Česká a obsahově shodná anglická verze dostupné před přijetím. Změny podmínek oznámit na trvalém nosiči nejméně 15 dnů předem nebo déle, vyžadují-li přizpůsobení; zákonné výjimky a právo ukončit smlouvu dle čl. 3 nařízení 2019/1150 zůstávají. Žádná zpětná změna mimo zákonnou výjimku. Nová provize vyžaduje výslovné přijetí. Přílohy: platby, ORGANIZER_GDPR_DPA_CS_DRAFT.md, provozní informace P2B, schválený pilot. Verze, účinnost, kontakty a oprávnění stran doplnit neveřejně.
+ 
+## 11. Transparentnost platformy (P2B)
+Před účinností připojit pravdivý popis hlavních parametrů řazení a relativní důležitosti včetně vlivu případné platby, odlišného zacházení s vlastními či propojenými nabídkami, přístupu k datům během a po ukončení, sdílení s třetími stranami a možnosti odmítnutí, dalších distribučních kanálů, vlastnictví/licencí obsahu, doplňkových služeb a případných omezení nabídky jinde. Popsat postup stížností a přezkumu; posoudit výjimku malého podniku pro čl. 11–12 a případné mediátory. Základ: https://eur-lex.europa.eu/eli/reg/2019/1150/oj .
 
 **Tento text nesmí být vložen jako aktivní publikovaná smlouva, dokud nebude doplněn o skutečnou identitu stran a schválen českým právníkem.**
