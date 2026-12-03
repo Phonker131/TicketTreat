@@ -23,7 +23,7 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
                                      "STRIPE_SANDBOX_ENABLED": "true",
                                      "STRIPE_TEST_SECRET_KEY": "rk_test_" + "a" * 30}), \
              patch("demo_stripe_provider.requests.request") as send:
-            send.return_value = SimpleNamespace(raise_for_status=lambda: None,
+            send.return_value = SimpleNamespace(status_code=200, raise_for_status=lambda: None,
                                                 json=lambda: {"id": ACCOUNT})
             self.assertEqual(_request("GET", "/v2/core/accounts/" + ACCOUNT,
                                       params={"include[0]": "configuration.merchant"})["id"], ACCOUNT)
@@ -71,7 +71,7 @@ class StripeEmbeddedConnectTests(unittest.TestCase):
                                      "STRIPE_SANDBOX_ENABLED": "true",
                                      "STRIPE_TEST_SECRET_KEY": "sk_test_" + "a" * 30}), \
              patch("demo_stripe_provider.requests.post") as submit:
-            submit.return_value = SimpleNamespace(raise_for_status=lambda: None,
+            submit.return_value = SimpleNamespace(status_code=200, raise_for_status=lambda: None,
                                                    json=lambda: {"id": ACCOUNT})
             result = create_merchant_account(country="CZ", entity_type="individual",
                 email="organizer@example.test", name="Organizer", owner_id=OWNER,
