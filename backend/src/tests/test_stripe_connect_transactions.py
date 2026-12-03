@@ -39,8 +39,8 @@ class StripeConnectTransactions(unittest.TestCase):
                     mode()
 
     def test_provider_account_must_be_verified_and_capable(self):
-        ready = {"id": ACCOUNT, "livemode": False, "dashboard": "full",
-                 "defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe"}},
+        ready = {"id": ACCOUNT, "livemode": False, "dashboard": "full", "closed": False,
+                 "defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe", "requirements_collector": "stripe"}},
                  "configuration": {"merchant":
             {"capabilities": {"card_payments": {"status": "active"},
                               "stripe_balance": {"payouts": {"status": "active"}}}}}}
@@ -53,6 +53,9 @@ class StripeConnectTransactions(unittest.TestCase):
             for bad in (ready | {"id": "acct_wrong"}, ready | {"livemode": True},
                         ready | {"defaults": {}}, ready | {"defaults": None},
                         ready | {"dashboard": "express"}, ready | {"livemode": None},
+                        ready | {"closed": True}, ready | {"closed": None},
+                        ready | {"configuration": []}, ready | {"defaults": {"responsibilities": []}},
+                        ready | {"defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe", "requirements_collector": "application"}}},
                         ready | {"defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "application"}}},
                         ready | {"defaults": {"responsibilities": {"fees_collector": "application", "losses_collector": "stripe"}}},
                         {"id": ACCOUNT, "configuration": {}},
