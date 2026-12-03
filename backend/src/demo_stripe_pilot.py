@@ -107,3 +107,20 @@ def merchant_access_allowed(owner_id: int, ico: str, legal_name: str,
                 and (account == e.get("STRIPE_PILOT_CONNECTED_ACCOUNT")
                      or (not e.get("STRIPE_PILOT_CONNECTED_ACCOUNT")
                          and onboarding_allowed(owner_id, ico, legal_name, e))))
+
+
+def requires_stripe(event_id: int, db=None) -> bool:
+    """A selected pilot event stays Stripe-only even when new sales are paused."""
+    if type(event_id) is not int or event_id <= 0:
+        return False
+    if str(event_id) == os.getenv("STRIPE_PILOT_EVENT_ID", ""):
+        return True
+    # In the isolated QA environment every priced event uses the payment path.
+    from demo_qa_access import qa_relaxed_auth
+    if qa_relaxed_auth():
+        return True
+    if db is not None:
+        from demo_stripe_payments import StripeCheckoutAttempt
+        return db.query(StripeCheckoutAttempt.attempt_id).filter(
+            StripeCheckoutAttempt.event_id == event_id).first() is not None
+    return False
