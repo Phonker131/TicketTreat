@@ -109,9 +109,9 @@ export function CollaborationSplitClient({params}:{params:Promise<{eventId:strin
         <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> {w.consent}</label>
         <div className="admin-event-actions">
           <button type="button" className="button button-primary" disabled={busy||!consent}
-            onClick={()=>void act(t=>decideCollaborationSplit(t,eventId,true),w.signed)}>{w.approve}</button>
+            onClick={()=>void act(t=>decideCollaborationSplit(t,eventId,true,current.id),w.signed)}>{w.approve}</button>
           <button type="button" className="button button-outline" disabled={busy}
-            onClick={()=>void act(t=>decideCollaborationSplit(t,eventId,false),w.signed)}>{w.reject}</button>
+            onClick={()=>void act(t=>decideCollaborationSplit(t,eventId,false,current.id),w.signed)}>{w.reject}</button>
         </div>
       </section>}
       {current?.status==="approved"&&current.membership_current&&<section className="panel form-stack" style={{marginTop:20}}>
