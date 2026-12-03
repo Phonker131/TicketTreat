@@ -16,15 +16,7 @@ review and isolated PostgreSQL staging/migration verification.
 - Organizer legal/tax details and a published, accepted seller contract are
   launch prerequisites. Server verifies provider account charge/payout state;
   a stored Stripe ID alone is never considered sufficient.
-- Organizers now select either **simple Express** (manage payments in TicketTreat)
-  or **Full Stripe Dashboard** (independent Stripe access is also available) when
-  requesting a new account. Both use Accounts v2 merchant configuration,
-  Stripe-managed processing fees and negative balance liability, direct charges,
-  and zero TicketTreat application fee. The Stripe API release dated 18 Nov 2026
-  documents Express with Stripe-managed fees and negative balance liability on
-  the current general API; verify actual account eligibility with Stripe before
-  activation. The choice is irreversible for a given account. Stripe still
-  requires identity verification, bank details and sometimes its own user login.
+- Model A (3 December 2026): only Full Stripe Dashboard merchants, with Stripe-managed fees and losses verified from current Accounts v2 `defaults.responsibilities`. Express and application-owned or unconfirmed risk are blocked. The organizer completes Stripe KYC; no platform custody or automatic inter-organizer transfers. For collaborations one lead seller receives direct charges and partners settle externally; paid collaborative checkout remains gated until integration and acceptance.
 
 ## Implemented in this branch
 
@@ -116,8 +108,10 @@ server-side; only `pk_*` and one-time Account Session secrets reach the browser.
 
 ## Mandatory checks before live payments
 
-- [x] Implement seller-owned choice of Express/Full, Stripe-billed fees, Stripe
-      negative balance liability and direct seller-owned charges in code;
+- [ ] Verify on the real test connected account that Stripe returns `dashboard=full`, `defaults.responsibilities.fees_collector=stripe`, `losses_collector=stripe`, active capabilities, correct account ID and explicit livemode. Test rejection of unknown and application-owned risk. Review actual platform Stripe agreement; the setting is not a waiver of all platform duties.
+- [ ] Reconcile the Model A contract version, seller disclosure at checkout, separate partner contract and immutable allocation/settlement evidence. No payout/transfer job or platform escrow. New terms require real sign-offs; never publish a draft or bypass the gate in production.
+
+- [x] Implement Full Dashboard, Stripe-billed fees, Stripe negative-balance liability and direct seller-owned charges in code;
       verify this pricing/liability model and seller country availability in
       Stripe before any live accounts are created.
 - [x] Implement authenticated **self-onboarding** foundation (CZ) and embedded
