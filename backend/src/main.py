@@ -997,8 +997,9 @@ def event_to_dict(
             if db is not None
             else []
         ),
-        # Event price remains visible, but booking has no payment stage.
-        "payment_required": False,
+        # Explicit pilot routing; external bookings remain unchanged.
+        "stripe_checkout_required": bool(price_decimal(event.price)>0 and __import__("demo_stripe_pilot").requires_stripe(event.id, db)),
+        "payment_required": bool(price_decimal(event.price)>0 and __import__("demo_stripe_pilot").requires_stripe(event.id, db)),
         "payment_instructions_configured": False,
         "image_url": public_event_image_url(event),
         "starts_at": event.starts_at,
@@ -2016,8 +2017,11 @@ def register_to_event(
     if booking_cutoff_reached(db, event):
         return {"error": "event_registration_closed"}
 
-    # The ticket/registration flow never creates a payment hold in this pilot.
-    # Event pricing is informational; settlement happens outside TicketTreat.
+    # Legacy bot cannot create a registration on a selected paid pilot event.
+    from demo_stripe_pilot import requires_stripe
+    if price_decimal(event.price)>0 and requires_stripe(event_id, db):
+        raise HTTPException(409, "stripe_checkout_required")
+    # Other events retain their existing external booking flow.
     user = (
         db.query(User)
         .filter(
@@ -2661,7 +2665,7 @@ def demo_ticket_to_dict(
     )
 
     from demo_ticket_payment import entry_eligible
-    eligible = entry_eligible(ticket, event)
+    eligible = entry_eligible(ticket, event, db)
     return {
         "id": ticket.id,
         "code": ticket_code(ticket),
@@ -3088,9 +3092,10 @@ def demo_checkout(
         from demo_event_collaborations import has_active_collaboration
         if has_active_collaboration(db, event_id):
             raise HTTPException(status_code=409, detail="collaboration_payments_not_enabled")
-        # Paid entries must never be issued through the free/demo registration
-        # endpoint. Stripe webhook reconciliation is the sole payment authority.
-        raise HTTPException(status_code=409, detail="stripe_checkout_required")
+        # The selected pilot cannot use registration-only checkout.
+        from demo_stripe_pilot import requires_stripe
+        if requires_stripe(event_id, db):
+            raise HTTPException(status_code=409, detail="stripe_checkout_required")
     # Preserve explicit campaign attribution inside a signed Telegram Mini App.
     # With no tracked link, record Telegram itself as the signup channel.
     # Source tags are user-supplied labels, not authenticated ad-click evidence.
@@ -3545,7 +3550,7 @@ def demo_admin_check_in(
     if event is None or getattr(event,"is_cancelled",False):
         raise HTTPException(status_code=409, detail="event_cancelled")
     from demo_ticket_payment import entry_eligible
-    if not entry_eligible(ticket, event):
+    if not entry_eligible(ticket, event, db):
         raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
 
     if ticket.checked_in_at is not None:
