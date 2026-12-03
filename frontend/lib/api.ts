@@ -681,14 +681,15 @@ export type StripeCheckoutStatus = {
   available:boolean;
   unavailable_reason?:string|null;
   seller?:{legal_name:string;ico:string;address:string;claims_email:string};
+  purchase_offer?:{quote_sha256:string;release:{version:string;terms:{cs:{body:string;sha256:string};en:{body:string;sha256:string}};test_only:boolean};event:{event_id:number;title:string;location:string;starts_at:string};seller:{legal_name:string;ico:string;address:string;claims_email:string};amount_minor:number;currency:string};
 };
 export function getStripeCheckoutStatus(eventId:number,invite?:string|null):Promise<StripeCheckoutStatus>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`,{headers:inviteHeader(invite)});
 }
-export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null):
+export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null,termsQuote?:string):
   Promise<{status:string;client_secret:string;connected_account:string;publishable_key:string;expires_at:string}>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`,{
-    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source,...(termsQuote?{terms_quote_sha256:termsQuote,confirm_purchase_terms:true}:{})}),
   });
 }
 export function createStripeOrganizerSession():Promise<{client_secret:string;publishable_key:string}>{
@@ -1273,7 +1274,8 @@ export type FinanceProfile={
 };
 export type FinanceContract={
   status:"pending_legal_review"|"published";accepted:boolean;
-  contract:null|{id:number;version:string;language:string;body:string;sha256:string};
+  history?:{id:number;version:string;pdf_sha256:string}[];
+  contract:null|{id:number;version:string;language:string;body:string;sha256:string;approval_id:number;identity:Record<string,string>;material_terms:string;declaration:string};
 };
 export function getFinanceUnlockStatus():Promise<{unlocked:boolean;expires_at:string|null;unlock_minutes:number}>{
   return request("/demo/manage/finance/status");
@@ -1357,6 +1359,7 @@ export type BuyerPaymentRefund = {
   document:BuyerPaymentDocument|null;
 };
 export type BuyerPayment = {
+  purchase_terms_available?:boolean;
   id:string;
   event_id:number;
   event_title:string;
@@ -1390,10 +1393,18 @@ export function getFinanceContract(language:"cs"|"en",organizationId?:number):
   if(organizationId!==undefined)params.set("organization_id",String(organizationId));
   return request(`/demo/manage/finance/contract?${params}`);
 }
-export function acceptFinanceContract(contractId:number,digest:string,mfaCode:string):
+export function acceptFinanceContract(contractId:number,digest:string,mfaCode:string,approvalId:number):
   Promise<{status:string;contract_id:number;signature_method?:string}>{
   return request("/demo/manage/finance/contract/accept",{method:"POST",body:JSON.stringify({
-    contract_id:contractId,digest,confirm_authority:true,mfa_code:mfaCode})});
+    contract_id:contractId,digest,confirm_authority:true,confirm_terms:true,approval_id:approvalId,mfa_code:mfaCode})});
+}
+export function getContractSource(id:number):Promise<{source:Record<string,unknown>;pdf_sha256:string}>{
+  if(!Number.isSafeInteger(id)||id<=0)throw new Error("invalid_document_id");
+  return request(`/demo/manage/finance/contract/archive/${id}/source`);
+}
+export function downloadContractEvidence(id:number):Promise<Blob>{
+  if(!Number.isSafeInteger(id)||id<=0)throw new Error("invalid_document_id");
+  return privatePdf(`/demo/manage/finance/contract/archive/${id}`);
 }
 export function getFinanceProfile():Promise<FinanceProfile>{
   return request("/demo/manage/finance/profile");
@@ -1422,3 +1433,5 @@ export function exportFinanceExpenses(month:string,currency:"CZK"|"EUR",mfaCode:
   return request("/demo/manage/finance/expenses/export",{
     method:"POST",body:JSON.stringify({month,currency,mfa_code:mfaCode})});
 }
+
+export function getBuyerPurchaseTerms(attemptId:string):Promise<{text:string}>{return request(`/demo/me/payments/${encodeURIComponent(attemptId)}/purchase-terms`);}
