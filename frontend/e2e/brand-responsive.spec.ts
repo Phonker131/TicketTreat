@@ -213,9 +213,10 @@ test("priced events never show TicketTreat fake payment or automatic paid ticket
   await expect(page.getByText(/directly with the organizer|напрямую организатору|přímo pořadateli|безпосередньо організатору/i).first()).toBeVisible();
   await expect(page.locator('a[href*="/checkout/9372"]')).toBeVisible();
   await page.goto("/checkout/9372");
-  await expect(page.getByRole("heading",{name:/Organizer-direct payment|Payment directly to the organizer|Оплата напрямую организатору|Platba přímo pořadateli|Оплата безпосередньо організатору/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Pay securely with Stripe|Безопасная оплата через Stripe|Bezpečná platba přes Stripe|Безпечна оплата через Stripe/})).toBeVisible();
   await expect(page.locator(".payment-methods")).toHaveCount(0);
   await expect(page.locator(".fake-card-fields")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/Pay here securely|Оплатить здесь|Zaplatit zde bezpečně|Оплатити тут/})).toHaveCount(0);
 });
 
 test("support center is linked publicly, does not permit anonymous complaints and works on mobile",async({page})=>{
