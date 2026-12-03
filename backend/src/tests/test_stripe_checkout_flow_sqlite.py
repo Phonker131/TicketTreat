@@ -42,7 +42,7 @@ from demo_finance import (OrganizerFinanceProfile, OrganizerContractAcceptance,
                           OrganizerContractVersion, FinanceLedgerEntry,
                           FinanceDocument, FinanceDocumentPayload, contract_digest)
 from demo_stripe_api import install_stripe_api
-from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, active_hold_count
+from demo_stripe_payments import StripeCheckoutAttempt, StripeWebhookReceipt, StripeSellerSecurityEvent, active_hold_count
 from demo_stripe_sandbox import StripeSandboxError
 # The actual app initializes PostgreSQL tables at import time. This offline
 # test only uses the model classes; suppress that one global DDL call.
@@ -67,7 +67,7 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
             OrganizerFinanceProfile.__table__, OrganizerContractVersion.__table__,
             OrganizerContractAcceptance.__table__, FinanceLedgerEntry.__table__,
             FinanceDocument.__table__, FinanceDocumentPayload.__table__,
-            StripeCheckoutAttempt.__table__, StripeWebhookReceipt.__table__,
+            StripeCheckoutAttempt.__table__, StripeWebhookReceipt.__table__, StripeSellerSecurityEvent.__table__,
         ])
         self.sessions = sessionmaker(bind=self.engine)
         self.guest_id = 2
@@ -127,6 +127,37 @@ class StripeCheckoutFlowSQLite(unittest.TestCase):
         self.switches.stop()
         self.client.close()
         self.engine.dispose()
+
+    def test_signed_bank_change_revokes_approval_without_duplicate_revocation(self):
+        with self.sessions.begin() as db:
+            db.get(OrganizerFinanceProfile,self.owner_id).verified_payout_sha256="a"*64
+        event={"id":"evt_bank_change_123","type":"account.external_account.updated",
+               "account":CONNECTED,"livemode":True,"data":{"object":{}}}
+        with patch.dict(os.environ,{"STRIPE_PILOT_CONNECTED_ACCOUNT":CONNECTED,
+                                    "STRIPE_PILOT_OWNER_ID":str(self.owner_id)}), \
+             patch("demo_stripe_api.mode",return_value="live"), \
+             patch("demo_stripe_api.signed_event",return_value=event):
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").status_code,200)
+            with self.sessions.begin() as db:
+                row=db.get(OrganizerFinanceProfile,self.owner_id)
+                self.assertIsNone(row.verified_at)
+                self.assertIsNone(row.verified_payout_sha256)
+                self.assertFalse(row.charges_enabled)
+                self.assertFalse(row.payouts_enabled)
+                self.assertEqual(db.query(StripeSellerSecurityEvent).count(),1)
+                row.verified_at=datetime.now(timezone.utc)
+                row.verified_payout_sha256="b"*64
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("duplicate"),True)
+            with self.sessions() as db:
+                self.assertEqual(db.get(OrganizerFinanceProfile,self.owner_id).verified_payout_sha256,"b"*64)
+            event["id"]="evt_other_bank_change"
+            event["account"]="acct_foreign123456789"
+            self.assertEqual(self.client.post("/demo/stripe/connect/webhook",data=b"signed").json().get("ignored"),True)
+
+    def test_checkout_rejects_client_supplied_payment_fields(self):
+        for extra in ({"amount":1},{"currency":"EUR"},{"connected_account":"acct_foreign123456789"},{"return_url":"https://example.invalid"}):
+            self.assertEqual(self.client.post("/demo/me/events/41/stripe-checkout",json=extra).status_code,422)
+        self.assertEqual(self.client.post("/demo/stripe/connect/webhook",content=b"x"*(128*1024+1)).status_code,413)
 
     def test_checkout_rejects_tampered_contract_and_qa_acceptance(self):
         with self.sessions.begin() as db:
