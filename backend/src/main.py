@@ -3609,6 +3609,8 @@ def demo_email_status(
 install_demo_roles(app, get_db, __import__("sys").modules[__name__])
 install_organizer_teams_api(app, get_db)
 install_finance_api(app, get_db)
+from demo_stripe_reconciliation_worker import install_reconciliation_worker
+install_reconciliation_worker(app, SessionLocal)
 install_organizer_public_profiles(app, get_db, __import__("sys").modules[__name__])
 install_event_collaborations_api(app, get_db, __import__("sys").modules[__name__])
 
