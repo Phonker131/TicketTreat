@@ -17,7 +17,7 @@ export default function TermsPage(){
       <p className="eyebrow">TICKETTREAT / LEGAL</p>
       <h1 className="tt-legal-title">Terms of Service</h1>
       <p className="tt-legal-intro">Rules for using TicketTreat to discover events, register, receive tickets and manage your account.</p>
-      <p className="tt-legal-updated">Last updated: 23 October 2026</p>
+      <p className="tt-legal-updated">Last updated: 2 December 2026</p>
       <article className="tt-legal-content">
         <LegalOperatorIdentity/>
         <p className="tt-legal-language-note">English version below. <a href="#obchodni-podminky-cz">České obchodní podmínky</a></p>
@@ -29,7 +29,7 @@ export default function TermsPage(){
         <section>
           <h2>2. Accounts and access</h2>
           <p>You agree to provide accurate account information and maintain the security of your sign-in credentials. You must use accounts you own or are authorized to access and must not attempt to access another participant's bookings.</p>
-          <p>You may sign in with email and password, Google or Telegram where those options are available. Connecting an external identity to an existing TicketTreat account may require separate confirmation of account ownership.</p>
+          <p>You may sign in with email and password, Google, Telegram or Facebook where those options are available. Connecting an external identity to an existing TicketTreat account may require separate confirmation of account ownership.</p>
         </section>
         <section>
           <h2>3. Event registration and tickets</h2>
@@ -52,7 +52,7 @@ export default function TermsPage(){
         </section>
         <section>
           <h2>7. Personal information</h2>
-          <p>Read the <Link href="/privacy-policy">Privacy Policy</Link> for information about account data, Google and Telegram sign-in, ticket records, service providers and your data protection rights.</p>
+          <p>Read the <Link href="/privacy-policy">Privacy Policy</Link> for information about account data, Google, Telegram and Facebook sign-in where available, ticket records, service providers and your data protection rights.</p>
         </section>
         <section>
           <h2>8. Complaints and alternative dispute resolution</h2>
@@ -65,7 +65,7 @@ export default function TermsPage(){
         <section id="obchodni-podminky-cz" lang="cs" className="tt-legal-czech">
           <h2>Obchodní podmínky: české znění</h2>
           <p><strong>1. Provozovatel a účel:</strong> TicketTreat je značka služby pro vyhledávání akcí, registraci účastníků a vystavování elektronických vstupenek. Samotná značka není právnickou osobou. Skutečný provozovatel a správce dat musí být uveden v identifikačním bloku této stránky. Není-li identifikace zveřejněna, není služba připravena k veřejnému komerčnímu provozu.</p>
-          <p><strong>2. Účty:</strong> při registraci uveďte pravdivé údaje a chraňte své přihlašovací prostředky. Přihlášení přes Google a Telegram je dobrovolné; propojení stávajícího účtu může vyžadovat dodatečné ověření. Není dovoleno zneužívat cizí účet nebo získávat cizí vstupenky.</p>
+          <p><strong>2. Účty:</strong> při registraci uveďte pravdivé údaje a chraňte své přihlašovací prostředky. Přihlášení přes Google, Telegram nebo Facebook je dobrovolné, pokud je příslušná možnost dostupná; propojení stávajícího účtu může vyžadovat dodatečné ověření. Není dovoleno zneužívat cizí účet nebo získávat cizí vstupenky.</p>
           <p><strong>3. Pořadatel a smluvní strana:</strong> u každé akce musí být jasně uveden pořadatel, místo a termín, pravidla účasti a dostupný kontakt. V úvodním provozu v ČR TicketTreat umožňuje registraci na bezplatné akce a zobrazení akcí, u nichž účastník platí přímo pořadateli či jinému výslovně určenému prodávajícímu. TicketTreat sám od účastníků platby za vstupenky nepřijímá ani je pořadatelům nepřeposílá. Před případným uzavřením smlouvy musí být zřejmá totožnost skutečné smluvní strany, její postavení podnikatele a rozdělení odpovědností.</p>
           <p><strong>4. Cena a platba mimo TicketTreat:</strong> bezplatná registrace je označena jako bezplatná. U placené akce musí skutečný pořadatel či prodávající před vznikem závazku jasně sdělit celkovou cenu včetně daní a povinných poplatků, způsob přímé platby, kontakty, podmínky účasti, storna a reklamace. Platba probíhá mimo platební systém TicketTreat. Registrace nebo zobrazení QR kódu samo o sobě nepotvrzuje, že pořadatel přijal platbu. Případné budoucí zavedení plateb přes TicketTreat bude vyžadovat úpravu těchto podmínek a nákupního procesu.</p>
           <p><strong>5. Vstupenky a potvrzení úhrady:</strong> vstupenka a QR kód platí pouze pro příslušnou akci podle zveřejněných podmínek. U placených akcí doklad nebo QR kód z TicketTreat nenahrazuje potvrzení přijetí platby pořadatelem. Chraňte své osobní odkazy a QR kódy. Padělané a neplatné vstupenky nelze použít. Zákonná práva spotřebitele tím nejsou omezena.</p>
