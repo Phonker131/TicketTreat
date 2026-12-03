@@ -152,9 +152,13 @@ def account_ready(connected_account: str) -> bool:
     Accounts v2 merchant capability status is authoritative for direct charges.
     Unknown shapes and unavailable Stripe connections always fail closed.
     """
-    if not isinstance(connected_account, str) or not connected_account.startswith("acct_"):
+    if (not isinstance(connected_account, str) or
+            not re.fullmatch(r"acct_[A-Za-z0-9]{8,64}", connected_account)):
         return False
     try:
+        expected_mode = mode()
+        if expected_mode not in {"test", "live"}:
+            return False
         # Accounts v2 omits configuration unless explicitly requested. Arrays
         # in v2 GET query params use numeric indexes (include[0]), not the
         # unindexed v1-style include[] syntax, which Stripe rejects with 400
@@ -163,21 +167,26 @@ def account_ready(connected_account: str) -> bool:
                           params={"include[0]": "configuration.merchant", "include[1]": "defaults"})
     except StripeSandboxError:
         return False
-    merchant = (result.get("configuration") or {}).get("merchant") or {}
-    capabilities = merchant.get("capabilities") or {}
-    card = capabilities.get("card_payments") or {}
-    payout = ((capabilities.get("stripe_balance") or {}).get("payouts") or {})
-    defaults = result.get("defaults")
-    responsibilities = defaults.get("responsibilities") if isinstance(defaults, dict) else None
+    def mapping(value):
+        return value if isinstance(value, dict) else {}
+
+    result = mapping(result)
+    merchant = mapping(mapping(result.get("configuration")).get("merchant"))
+    capabilities = mapping(merchant.get("capabilities"))
+    card = mapping(capabilities.get("card_payments"))
+    payout = mapping(mapping(capabilities.get("stripe_balance")).get("payouts"))
+    responsibilities = mapping(mapping(result.get("defaults")).get("responsibilities"))
     # Direct charges and zero fees alone do not eliminate platform loss liability.
     # Fail closed on missing, unexpected or application-owned responsibility.
     safe_model = (isinstance(responsibilities, dict) and
                   responsibilities.get("losses_collector") == "stripe" and
                   responsibilities.get("fees_collector") == "stripe" and
-                  result.get("dashboard") == "full")
+                  responsibilities.get("requirements_collector") == "stripe" and
+                  result.get("dashboard") == "full" and
+                  result.get("closed") is False)
     ready = (safe_model and result.get("id") == connected_account and
              card.get("status") == "active" and payout.get("status") == "active" and
-             result.get("livemode") is (mode() == "live"))
+             result.get("livemode") is (expected_mode == "live"))
     if not ready:
         LOG.warning("stripe_v2_merchant_not_ready card=%s payouts=%s",
                     card.get("status"), payout.get("status"))
