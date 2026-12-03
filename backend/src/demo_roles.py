@@ -1242,6 +1242,9 @@ def install_demo_roles(app, get_db, main):
         event=db.get(main.Event,ticket.event_id)
         if event is None or event.is_cancelled:
             raise HTTPException(status_code=409,detail="event_cancelled")
+        from demo_ticket_payment import entry_eligible
+        if not entry_eligible(ticket, event):
+            raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
         if ticket.checked_in_at is not None:
             return {"status":"already_checked_in",
                     "ticket":redact_organizer_ticket(main.demo_ticket_to_dict(ticket,db))}
