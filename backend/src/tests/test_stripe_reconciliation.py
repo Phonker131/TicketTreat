@@ -16,7 +16,7 @@ END = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 
 def stripe_row(n=1, *, category="charge", amount=12900, fee=365, live=False):
-    return {"id": "txn_test_%08d" % n, "reporting_category": category,
+    return {"id": "txn_test_%08d" % n, "object":"balance_transaction", "reporting_category": category,
             "amount": amount, "fee": fee, "net": amount-fee,
             "currency": "czk", "created": int(START.timestamp())+60,
             "source": "ch_test_1234567", "livemode": live}
@@ -43,8 +43,11 @@ class StripeReconciliationTests(TestCase):
     def test_provider_amount_net_and_mode_are_independently_validated(self):
         normalized = normalize_balance_transaction(stripe_row(), live=False)
         self.assertEqual(normalized["net_minor"], 12535)
+        official_shape = stripe_row()
+        del official_shape["livemode"]
+        self.assertEqual(normalize_balance_transaction(official_shape,live=False)["net_minor"],12535)
         for wrong in ({"amount": True}, {"net": 1}, {"currency": "usd"},
-                      {"livemode": True}, {"source": "=HYPERLINK()"},
+                      {"livemode": True}, {"object":"charge"}, {"source": "=HYPERLINK()"},
                       {"created": "2026"}, {"reporting_category": "<script>"}):
             with self.subTest(wrong=wrong), self.assertRaises(StripeSandboxError):
                 normalize_balance_transaction({**stripe_row(), **wrong}, live=False)
