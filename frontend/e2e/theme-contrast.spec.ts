@@ -125,3 +125,38 @@ for(const theme of ["dark","light"] as const){
     });
   }
 }
+
+/* Finance uses the generic stat-card class. In dark mode it previously had a
+   white background while the numbers inherited the nearly-white page text. */
+for(const theme of ["dark","light"] as const){
+  for(const width of [320,390,1280]){
+    test(`finance summary cards remain readable: ${theme} ${width}px`,async({page})=>{
+      await page.setViewportSize({width,height:880});
+      await page.addInitScript(t=>localStorage.setItem("tt4-theme",t),theme);
+      await page.goto("/?lang=en&nostory",{waitUntil:"domcontentloaded"});
+      await expect(page.locator(".topbar-menu-toggle")).toBeEnabled();
+      await page.evaluate(()=>{
+        const root=document.querySelector(".app-shell");
+        if(!root)throw Error("Missing app-shell");
+        root.insertAdjacentHTML("beforeend",`
+          <main class="page tt-finance" data-finance-contrast-test>
+            <div class="tt-finance-grid">
+              <div class="stat-card"><span>Gross sales</span><strong>0.00 CZK</strong></div>
+              <div class="stat-card"><span>Verified VAT</span><strong>Not confirmed</strong></div>
+            </div>
+            <div class="stat-card tt-finance-expense-total"><span>Self-reported expenses</span><strong>0.00 CZK</strong></div>
+          </main>`);
+      });
+      const readings=await page.locator("[data-finance-contrast-test]").evaluate(root=>{
+        const rgb=(c:string)=>{const m=c.match(/rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/);if(!m)throw Error(c);return [Number(m[1]),Number(m[2]),Number(m[3])];};
+        const lum=(c:number[])=>c.map(x=>{const z=x/255;return z<=.04045?z/12.92:((z+.055)/1.055)**2.4}).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+        return [...root.querySelectorAll(".stat-card")].flatMap(card=>["span","strong"].map(selector=>{
+          const text=card.querySelector(selector)!;
+          const a=lum(rgb(getComputedStyle(text).color)),b=lum(rgb(getComputedStyle(card).backgroundColor));
+          return {selector,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+        }));
+      });
+      for(const {selector,ratio} of readings)expect(ratio,`${theme} ${selector}`).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+}
