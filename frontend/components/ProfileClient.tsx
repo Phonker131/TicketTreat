@@ -26,7 +26,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"Электронная почта",password:"Пароль (не менее 12 символов)",phone:"Телефон",
     instagram:"Instagram (необязательно)",contact:"Предпочтительный способ связи",
     save:"Сохранить изменения",saving:"Сохраняем…",loading:"Загрузка…",
-    logout:"Выйти",welcome:"С возвращением!",create:"Создать аккаунт",need:"Один аккаунт TicketTreat для всех билетов: вход через email или Google.",
+    logout:"Выйти",welcome:"С возвращением!",create:"Создать аккаунт",need:"Один аккаунт TicketTreat для всех билетов. Выберите доступный способ входа.",
     note:"Подтверждение email и восстановление пароля работают только при настроенном почтовом провайдере. Используй уникальный пароль.",
     visits:"Посещений",tickets:"Мои билеты",profile:"Данные профиля",
     accountCreated:"Аккаунт создан.",updated:"Профиль обновлён.",required:"Заполни обязательные поля.",
@@ -39,7 +39,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"Email",password:"Password (at least 12 characters)",phone:"Phone",
     instagram:"Instagram (optional)",contact:"Preferred contact method",save:"Save changes",
     saving:"Saving…",loading:"Loading…",logout:"Log out",welcome:"Welcome back!",
-    create:"Create account",need:"One TicketTreat account for every event and ticket. Sign in with email or Google.",
+    create:"Create account",need:"One TicketTreat account for every event and ticket. Choose an available sign-in method.",
     note:"Email verification and password recovery require a configured email provider. Use a unique password.",
     visits:"Check-ins",tickets:"My tickets",profile:"Profile details",
     accountCreated:"Account created.",updated:"Profile updated.",required:"Complete the required fields.",
@@ -52,7 +52,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     email:"E-mail",password:"Heslo (alespoň 12 znaků)",phone:"Telefon",
     instagram:"Instagram (nepovinné)",contact:"Preferovaný kontakt",save:"Uložit změny",
     saving:"Ukládání…",loading:"Načítání…",logout:"Odhlásit se",welcome:"Vítej zpět!",
-    create:"Vytvořit účet",need:"Jeden účet TicketTreat pro všechny akce a vstupenky. Přihlaste se e-mailem nebo přes Google.",
+    create:"Vytvořit účet",need:"Jeden účet TicketTreat pro všechny akce a vstupenky. Vyberte dostupný způsob přihlášení.",
     note:"Ověření e-mailu a obnovení hesla vyžadují aktivní e-mailovou službu.",
     visits:"Návštěvy",tickets:"Moje vstupenky",profile:"Údaje profilu",
     accountCreated:"Účet vytvořen.",updated:"Profil aktualizován.",required:"Vyplň povinná pole.",
@@ -66,7 +66,7 @@ const COPY: Record<LanguageCode, Record<string, string>> = {
     instagram:"Instagram (необов’язково)",contact:"Бажаний спосіб зв’язку",
     save:"Зберегти зміни",saving:"Зберігаємо…",loading:"Завантаження…",
     logout:"Вийти",welcome:"З поверненням!",create:"Створити акаунт",
-    need:"Один акаунт TicketTreat для всіх квитків: вхід через email або Google.",
+    need:"Один акаунт TicketTreat для всіх квитків. Виберіть доступний спосіб входу.",
     note:"Підтвердження email і відновлення пароля потребують налаштованої пошти. Використовуй унікальний пароль.",
     visits:"Відвідувань",tickets:"Мої квитки",profile:"Дані профілю",
     accountCreated:"Акаунт створено.",updated:"Профіль оновлено.",required:"Заповни обов’язкові поля.",
@@ -411,6 +411,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
     // This browser marker is NOT a credential: validate the cookie via /auth/me.
     const callbackUrl = new URL(window.location.href);
     const telegramResult = callbackUrl.searchParams.get("telegram");
+    const facebookResult = callbackUrl.searchParams.get("facebook");
     const existingWebMarker = Boolean(getWebToken());
     if (["google","telegram"].some(provider => callbackUrl.searchParams.get(provider) === "success")) {
       window.localStorage.setItem("tickettreat_web_auth", "browser-session");
@@ -432,7 +433,14 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         if (!mounted) return;
         if (p) {
           loadProfile(p);
-          if (screen==="login" || ["google","telegram"].some(provider=>callbackUrl.searchParams.get(provider)==="success")) {
+          if (facebookResult==="success" && p.facebook_linked===true) {
+            // Only a server-confirmed identity may show success, not the URL alone.
+            const currentUrl=new URL(window.location.href);
+            currentUrl.searchParams.delete("facebook");
+            window.history.replaceState(window.history.state,"",currentUrl.pathname+currentUrl.search+currentUrl.hash);
+            if(existingWebMarker)setActiveTab("connections");
+          }
+          if (screen==="login" || ["google","telegram","facebook"].some(provider=>callbackUrl.searchParams.get(provider)==="success")) {
             const next=takeBooking();
             if(next || screen==="login"){window.location.replace(next || "/profile");return;}
           }
@@ -914,7 +922,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
               {profile.email_verified&&<p className="form-note">✓ {ui.emailVerified}</p>}
               <div className="panel form-stack">
               <GoogleSignIn link />
-              <FacebookSignIn link />
+              <FacebookSignIn link linked={profile.facebook_linked} />
               {!profile.guest.telegram_id && (telegramProfile||incomingLink) && <TelegramSignIn link />}
               <p className="form-note">{ui.googlePasswordHint}</p>
               </div>

@@ -115,6 +115,7 @@ export type WebProfile = {
   account: WebAccount;
   guest: DemoGuest;
   email_verified: boolean;
+  facebook_linked?: boolean;
   admin_claim_available?: boolean;
 };
 
