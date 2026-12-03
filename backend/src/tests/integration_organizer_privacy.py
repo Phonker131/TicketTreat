@@ -90,17 +90,21 @@ class ApprovalAndPrivacyTests(unittest.TestCase):
                 self.assertEqual(state["status"],"needs_info")
                 self.assertEqual(state["requested_fields"],["description"])
                 premature=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
-                    headers=admin,json={"approve":True})
+                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":state["revision"],"language":"en"})
                 self.assertEqual(premature.status_code,404,premature.text)
                 submitted=client.post("/demo/auth/organizer-application",headers=applicant,
-                    json={**data,"description":"We plan to organize concerts and live workshops in Prague."})
+                    json={**data,"description":"We plan to organize small social workshops in Prague."})
                 self.assertEqual(submitted.status_code,202,submitted.text)
                 self.assertTrue(application.json()["profile"]["email_verified"])
                 pending=client.get("/demo/manage/organizer-applications",headers=admin)
                 self.assertEqual(pending.status_code,200,pending.text)
                 self.assertIn(app_id,[x["account_id"] for x in pending.json()])
+                current=next(x for x in pending.json() if x["account_id"]==app_id)
+                stale=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
+                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":"1","language":"en"})
+                self.assertEqual(stale.status_code,409,stale.text)
                 approved=client.post(f"/demo/manage/organizer-applications/{app_id}/decision",
-                    headers=admin,json={"approve":True})
+                    headers=admin,json={"approve":True,"format_category":"community","reason":"Community format reviewed","revision":current["revision"],"language":"en"})
                 self.assertEqual(approved.status_code,200,approved.text)
                 privileged=client.get("/demo/manage/me",headers=applicant)
                 self.assertEqual(privileged.status_code,403,privileged.text)
