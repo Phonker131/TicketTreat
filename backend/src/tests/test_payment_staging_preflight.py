@@ -67,13 +67,33 @@ class PaymentStagingPreflightTests(unittest.TestCase):
 
     def test_all_checks_demand_both_database_and_provider_read_only_audits(self):
         with patch.object(gate, "schema_checks", return_value=[gate.check("db", True, "")]) as db, \
-             patch.object(gate, "provider_checks", return_value=[gate.check("seller", True, "")]) as provider:
+             patch.object(gate, "provider_checks", return_value=[gate.check("seller", True, "")]) as provider, \
+             patch.object(gate, "webhook_checks", return_value=[gate.check("webhook", True, "")]) as webhook:
             self.assertFalse(gate.evaluate(staging())["automated_checks_passed"])
-            result = gate.evaluate(staging(), check_db=True, check_provider=True)
+            result = gate.evaluate(staging(), check_db=True, check_provider=True, check_webhook=True)
             self.assertTrue(result["automated_checks_passed"])
             self.assertFalse(result["test_payment_end_to_end_passed"])
             db.assert_called_once()
             provider.assert_called_once()
+            webhook.assert_called_once()
+
+    def test_webhook_check_requires_exact_enabled_test_connect_endpoint(self):
+        env = staging() | {"STRIPE_TEST_API_ORIGIN":"https://qa-api.example.invalid"}
+        row={"url":"https://qa-api.example.invalid/demo/stripe/connect/webhook",
+             "livemode":False,"status":"enabled","application":"ca_test",
+             "enabled_events":sorted(gate.REQUIRED_CONNECT_EVENTS)}
+        with patch("requests.get") as get:
+            get.return_value.json.return_value={"data":[row],"has_more":False}
+            self.assertEqual(gate.webhook_checks(env)[0]["status"],"pass")
+            for changes in ({"livemode":True},{"status":"disabled"},{"application":None},
+                            {"enabled_events":["checkout.session.completed"]},{"url":"https://tickettreat.eu/demo/stripe/connect/webhook"}):
+                get.return_value.json.return_value={"data":[row|changes],"has_more":False}
+                self.assertEqual(gate.webhook_checks(env)[0]["status"],"fail")
+            get.return_value.json.return_value={"data":[row,row],"has_more":False}
+            self.assertEqual(gate.webhook_checks(env)[0]["status"],"fail")
+        with patch("requests.get") as get:
+            self.assertEqual(gate.webhook_checks(env|{"STRIPE_TEST_API_ORIGIN":"https://tickettreat.eu"})[0]["status"],"fail")
+            get.assert_not_called()
 
     def test_failed_configuration_does_not_connect_to_stripe_or_database(self):
         env = staging() | {"STRIPE_CHECKOUT_MODE": "live"}
