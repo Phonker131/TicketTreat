@@ -1130,12 +1130,11 @@ def install_demo_roles(app, get_db, main):
             "not_required", "not_collected", "refunded"
         }
         ticket.ticket_status="cancelled"
-        if not external_payment:
-            if provider=="stripe_connect":
-                from demo_stripe_payments import flag_cancelled_paid_ticket
-                flag_cancelled_paid_ticket(db, ticket)
-            else:
-                ticket.payment_status=(
+        if provider=="stripe_connect":
+            from demo_stripe_payments import flag_cancelled_paid_ticket
+            flag_cancelled_paid_ticket(db, ticket)
+        elif not external_payment:
+            ticket.payment_status=(
                     "not_required" if provider in {"free","legacy_free"}
                     else "not_collected" if provider=="registration_only"
                     else "cancelled_demo"
@@ -1253,7 +1252,7 @@ def install_demo_roles(app, get_db, main):
         if event is None or event.is_cancelled:
             raise HTTPException(status_code=409,detail="event_cancelled")
         from demo_ticket_payment import entry_eligible
-        if not entry_eligible(ticket, event):
+        if not entry_eligible(ticket, event, db):
             raise HTTPException(status_code=409, detail="ticket_payment_not_verified")
         if ticket.checked_in_at is not None:
             return {"status":"already_checked_in",
