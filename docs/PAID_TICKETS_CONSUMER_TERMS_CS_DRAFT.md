@@ -14,11 +14,11 @@
 
 Před závazným odesláním objednávky zákazník uvidí název akce, termín, měnu, celkovou cenu, identitu prodávajícího a pravidla storna či vrácení. Cena se vypočte ze schválených údajů akce. Platba se provede přes Stripe Connect přímo v prostředí Stripe účtu pořadatele. TicketTreat v pilotním modelu neúčtuje zákazníkovi ani pořadateli vlastní transakční provizi; případné poplatky poskytovatele platebních služeb nese pořadatel podle příslušné smlouvy.
 
-Potvrzení platby, elektronická vstupenka či QR kód vznikají pouze po ověřeném potvrzení platby ze strany platební služby. Samotné otevření platební stránky nebo návrat z ní není potvrzením přijetí platby. Pořadatel je prodávající a nese odpovědnost za konání akce, obsah poskytované služby a případné nároky ze smlouvy.
+Potvrzení platby, elektronická vstupenka či QR kód vznikají pouze po ověřeném potvrzení platby ze strany platební služby. Samotné otevření platební stránky nebo návrat z ní není potvrzením přijetí platby. Před závaznou objednávkou lze zkontrolovat a opravit údaje; tlačítko ponese označení „Objednávka zavazující k platbě“ (nebo stejně jednoznačné znění, EN „Order with obligation to pay“). Schválené podmínky, jazyk, kroky uzavření a možnost uložení budou dostupné před nákupem; potvrzení uzavřené smlouvy se poskytne na trvalém nosiči. Okamžik uzavření smlouvy musí odpovídat skutečnému checkoutu a být schválen před zveřejněním. Pořadatel je prodávající a nese odpovědnost za konání akce, obsah poskytované služby a případné nároky ze smlouvy.
 
 ## 3. Doručení vstupenky a změny akce
 
-Po úspěšné platbě se vstupenka zobrazí zákazníkovi v jeho účtu. Pro technickou pomoc je možné kontaktovat [PODPORA TICKETTREAT]. Za obsah a realizaci akce odpovídá pořadatel. Změna data, místa, programu nebo zrušení akce může zakládat práva spotřebitele na nápravu nebo vrácení plnění podle platného práva; konkrétní postup a lhůty zveřejní pořadatel u dané akce.
+Po úspěšné platbě se vstupenka zobrazí zákazníkovi v jeho účtu. Pro technickou pomoc je možné kontaktovat [PODPORA TICKETTREAT]. Za obsah a realizaci akce odpovídá pořadatel. Změna data, místa, programu nebo zrušení akce může zakládat práva spotřebitele na nápravu nebo vrácení plnění podle platného práva; konkrétní postup a lhůty zveřejní pořadatel u dané akce. Pro první pilot se navrhuje vrácení celé ceny neposkytnuté služby při zrušení akce a možnost odmítnout podstatnou změnu termínu nebo místa a požadovat vrácení ceny. Dobrovolné storno se řídí předem zveřejněným pravidlem pořadatele, které neomezuje zákonná práva.
 
 ## 4. Odstoupení a vrácení plateb
 
@@ -34,7 +34,7 @@ TicketTreat může zpřístupnit potvrzení o ověřené transakci a potvrzení 
 
 ## 6. Reklamace a řešení sporů
 
-Zákazník může uplatnit nárok u pořadatele prostřednictvím kontaktu uvedeného u akce. Technické potíže s účtem či doručením řeší [PODPORA TICKETTREAT]. Vztahy se spotřebiteli se řídí kogentními předpisy; dostupnost mimosoudního řešení spotřebitelských sporů a informaci o příslušném subjektu je nutné doplnit podle skutečné role prodávajícího [PRÁVNÍ REVIZE].
+Zákazník může uplatnit nárok u pořadatele prostřednictvím kontaktu uvedeného u akce. Technické potíže s účtem či doručením řeší [PODPORA TICKETTREAT]. Vztahy se spotřebiteli se řídí kogentními předpisy; Pořadatel přijme reklamaci, vydá písemné potvrzení o jejím uplatnění a následně o způsobu vyřízení nebo odůvodnění zamítnutí. Reklamaci včetně nápravy vyřídí bez zbytečného odkladu, nejpozději do 30 dnů, pokud se spotřebitelem nedohodne na delší lhůtě podle § 19 zákona č. 634/1992 Sb. Spotřebitel může po neúspěšném přímém řešení podat návrh na mimosoudní řešení sporu u České obchodní inspekce (https://coi.gov.cz/ ; https://adr.coi.cz/), je-li příslušným subjektem; skutečnou příslušnost potvrdit před zveřejněním.
 
 ## 7. Ochrana osobních údajů
 
