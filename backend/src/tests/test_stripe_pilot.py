@@ -1,7 +1,10 @@
 """Offline regression cases for the first live pilot policy; no Stripe calls."""
 from datetime import datetime, timezone
 import unittest
-from demo_stripe_pilot import config, scope, budget, onboarding_allowed, merchant_access_allowed
+from unittest.mock import patch
+from types import SimpleNamespace
+from demo_ticket_payment import entry_eligible
+from demo_stripe_pilot import config, scope, budget, onboarding_allowed, merchant_access_allowed, requires_stripe
 
 ENV = {
     "STRIPE_PILOT_NEW_SALES": "YES",
@@ -58,6 +61,19 @@ class PilotTests(unittest.TestCase):
             ENV["STRIPE_PILOT_SELLER_NAME"], ENV["STRIPE_PILOT_CONNECTED_ACCOUNT"], pinned))
         self.assertFalse(merchant_access_allowed(7, ENV["STRIPE_PILOT_SELLER_ICO"],
             ENV["STRIPE_PILOT_SELLER_NAME"], "acct_other0123456789", pinned))
+
+    def test_pilot_pause_does_not_restore_legacy_checkout_or_admission(self):
+        with patch.dict("os.environ",{"STRIPE_PILOT_EVENT_ID":"41","STRIPE_PILOT_NEW_SALES":"NO"},clear=True):
+            self.assertTrue(requires_stripe(41))
+            self.assertFalse(requires_stripe(42))
+            old=SimpleNamespace(ticket_status="active",payment_provider="registration_only",payment_status="not_collected")
+            self.assertFalse(entry_eligible(old,SimpleNamespace(id=41,price=100,is_cancelled=False)))
+            self.assertTrue(entry_eligible(old,SimpleNamespace(id=42,price=100,is_cancelled=False)))
+            old.payment_provider="stripe_connect"
+            old.payment_status="paid"
+            self.assertTrue(entry_eligible(old,SimpleNamespace(id=41,price=100,is_cancelled=False)))
+            old.payment_status="refunded"
+            self.assertFalse(entry_eligible(old,SimpleNamespace(id=41,price=100,is_cancelled=False)))
 
     def test_lifetime_limits(self):
         p = config(ENV)
