@@ -668,7 +668,7 @@ export type PaidReservationStatus = {status:PaidReservation["status"]|"not_joine
 export function requestPaidReservation(eventId:number,language:"en"|"cs"|"ru"|"uk",source="direct",invite?:string|null):
   Promise<{reservation:PaidReservation;payment_instructions:string|null}>{
   return request(`/demo/me/events/${eventId}/paid-reservations`,{
-    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
+    method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source,...(termsQuote?{terms_quote_sha256:termsQuote,confirm_purchase_terms:true}:{})}),
   });
 }
 export function getOwnPaidReservation(eventId:number):Promise<PaidReservationStatus>{
@@ -681,11 +681,12 @@ export type StripeCheckoutStatus = {
   available:boolean;
   unavailable_reason?:string|null;
   seller?:{legal_name:string;ico:string;address:string;claims_email:string};
+  purchase_offer?:{quote_sha256:string;release:{version:string;terms:{cs:{body:string;sha256:string};en:{body:string;sha256:string}};test_only:boolean};event:{event_id:number;title:string;location:string;starts_at:string};seller:{legal_name:string;ico:string;address:string;claims_email:string};amount_minor:number;currency:string};
 };
 export function getStripeCheckoutStatus(eventId:number,invite?:string|null):Promise<StripeCheckoutStatus>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`,{headers:inviteHeader(invite)});
 }
-export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null):
+export function createStripeCheckout(eventId:number,language:"en"|"cs"|"ru"|"uk",source:string,invite?:string|null,termsQuote?:string):
   Promise<{status:string;client_secret:string;connected_account:string;publishable_key:string;expires_at:string}>{
   return request(`/demo/me/events/${eventId}/stripe-checkout`,{
     method:"POST",headers:inviteHeader(invite),body:JSON.stringify({language,source}),
@@ -1358,6 +1359,7 @@ export type BuyerPaymentRefund = {
   document:BuyerPaymentDocument|null;
 };
 export type BuyerPayment = {
+  purchase_terms_available?:boolean;
   id:string;
   event_id:number;
   event_title:string;
@@ -1431,3 +1433,5 @@ export function exportFinanceExpenses(month:string,currency:"CZK"|"EUR",mfaCode:
   return request("/demo/manage/finance/expenses/export",{
     method:"POST",body:JSON.stringify({month,currency,mfa_code:mfaCode})});
 }
+
+export function getBuyerPurchaseTerms(attemptId:string):Promise<{text:string}>{return request(`/demo/me/payments/${encodeURIComponent(attemptId)}/purchase-terms`);}

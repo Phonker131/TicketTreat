@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useCallback, useEffect, useState} from "react";
 import {AppHeader} from "@/components/AppHeader";
 import {useLanguage} from "@/components/LanguageProvider";
-import {downloadBuyerPaymentDocument, getBuyerPaymentHistory} from "@/lib/api";
+import {downloadBuyerPaymentDocument, getBuyerPaymentHistory, getBuyerPurchaseTerms} from "@/lib/api";
 import type {BuyerPayment, BuyerPaymentDocument} from "@/lib/api";
 import {localeForLanguage} from "@/lib/i18n";
 
@@ -143,6 +143,7 @@ export function BuyerPaymentsClient() {
                 {payment.refunded_minor>0 && <div><small>{copy.refundedAmount}</small>
                   <strong>{money(payment.refunded_minor,payment.currency,locale)}</strong></div>}
               </div>
+              {payment.purchase_terms_available && <button type="button" className="tt-payment-pdf" onClick={async()=>{try{const result=await getBuyerPurchaseTerms(payment.id);const url=URL.createObjectURL(new Blob([result.text],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tickettreat-purchase-"+payment.id+".txt";a.click();URL.revokeObjectURL(url);}catch{setError("download");}}}>{language==="cs"?"Stáhnout podmínky nákupu":"Download purchase terms"}</button>}
               {payment.payment_document && <button type="button" className="tt-payment-pdf"
                 disabled={Boolean(downloading)} onClick={()=>void download(payment,payment.payment_document!)}>
                 ↓ {copy.confirmation}

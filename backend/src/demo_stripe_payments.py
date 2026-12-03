@@ -34,6 +34,7 @@ class StripeCheckoutAttempt(Base):
     payment_intent_id = Column(String(200), nullable=True, unique=True)
     checkout_url = Column(Text, nullable=True)
     seller_snapshot_json = Column(Text, nullable=True)
+    buyer_terms_snapshot_json = Column(Text, nullable=True)
     source = Column(String(40), nullable=False, default="direct")
     language = Column(String(2), nullable=False, default="en")
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
