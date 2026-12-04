@@ -77,8 +77,11 @@ export function EventCard({event}:{event:TicketTreatEvent}){
         <p className="tp-ecard-when">{when}</p>
         <h2 className="tp-ecard-title"><Link href={href}><EventTitle event={event}/></Link></h2>
         <p className="tp-ecard-place">
-          {event.organizer_profile&&<Link href={`/organizers/${event.organizer_profile.slug}`} className="tt-event-organizer-link">{event.organizer_profile.display_name}</Link>}
-          {event.organizer_profile&&event.location&&<span aria-hidden="true">, </span>}
+          {(event.organizer_profiles?.length?event.organizer_profiles:(event.organizer_profile?[event.organizer_profile]:[])).map((profile,index)=><span key={profile.slug}>
+            {index>0&&<span className="tt-organizer-separator"> · </span>}
+            <Link href={`/organizers/${profile.slug}`} className="tt-event-organizer-link">{profile.display_name}</Link>
+          </span>)}
+          {(event.organizer_profiles?.length||!!event.organizer_profile)&&event.location&&<span aria-hidden="true">, </span>}
           {event.location&&<span>{event.location}</span>}
         </p>
         {(tags.length>0||langs)&&<ul className="tp-ecard-tags" aria-label={t(language,"languages")}>

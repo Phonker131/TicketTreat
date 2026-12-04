@@ -17,6 +17,8 @@ export type TicketTreatEvent = {
   title: string;
   organizer: string | null;
   organizer_profile?: OrganizerPublicSummary|null;
+  /** Accepted co-organizers only; first is the event owner if published. */
+  organizer_profiles?: OrganizerPublicSummary[];
   location: string | null;
   country_code: string | null;
   city: string | null;
