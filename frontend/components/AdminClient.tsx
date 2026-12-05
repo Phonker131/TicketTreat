@@ -13,6 +13,7 @@ import {PhotoViewer, PosterViewer} from "./PhotoViewer";
 import {prepareGalleryPhoto} from "@/lib/gallery-photo";
 import { getWebToken } from "@/lib/session";
 import {localeForLanguage} from "@/lib/i18n";
+import {venueStartEpoch} from "@/lib/venue-time";
 import {TagIcon} from "@/lib/event-tags";
 import {useEventCategories,categoryLabel} from "@/lib/event-categories";
 import type { LanguageCode, ManageEvent, ManageIdentity } from "@/lib/types";
@@ -28,6 +29,13 @@ const EXTRA_UI={
   en:{nav:"Dashboard sections",analytics:"Analytics",rewards:"Rewards",profile:"Organizer profile",accounts:"Accounts",content:"Site content",privacy:"Erasure requests",applications:"Organizer applications",published:"Published",drafts:"Drafts and scheduled",next:"Next event",none:"none yet",guestsTotal:"Guests at upcoming",basics:"Basics",basicsHint:"What, where and who hosts it.",when:"When and how many",themes:"Categories and languages",media:"Poster and media",access:"Access and reminders",title:"Title",organizer:"Organizer",location:"Address or venue",locationHint:"Venue and street with number, for example: Nerd Alert, Bulharská 924/26. Google uses the address to show the event on the map.",city:"City",venue:"Venue link",venueHint:"Website, Instagram or a map page. Guests see a “Venue website” button.",description:"Description",tags:"Categories",tagsHint:"Guests filter the home page by these.",languages:"Event languages",start:"Starts",capacity:"Capacity",price:"Price",currency:"Currency",poster:"Upload poster from device (up to 25 MB)",visibility:"Event visibility",publicOpt:"Public, listed in the catalog",privateOpt:"Private, invitation link only",privateHint:"A private invitation link will be generated. The event is not discoverable in the catalog.",search:"Search",status:"Status",all:"All",sort:"Sort",newest:"Newest first",soonest:"Soonest first",byTitle:"By title",guestsOf:"guests of",noDate:"No date yet",shown:"shown"},
   cs:{nav:"Části administrace",analytics:"Analytika",rewards:"Odměny",profile:"Profil pořadatele",accounts:"Účty",content:"Obsah webu",privacy:"Žádosti o výmaz",applications:"Žádosti pořadatelů",published:"Zveřejněno",drafts:"Koncepty a naplánované",next:"Nejbližší akce",none:"zatím žádná",guestsTotal:"Hostů na budoucích",basics:"Základ",basicsHint:"Co, kde a kdo pořádá.",when:"Kdy a kolik",themes:"Kategorie a jazyky",media:"Plakát a média",access:"Přístup a připomínky",title:"Název",organizer:"Pořadatel",location:"Adresa nebo místo konání",locationHint:"Místo a ulice s číslem, například: Nerd Alert, Bulharská 924/26. Podle adresy Google ukáže akci na mapě.",city:"Město",venue:"Odkaz na místo konání",venueHint:"Web, Instagram nebo mapa. Hosté uvidí tlačítko „Web místa konání“.",description:"Popis",tags:"Kategorie",tagsHint:"Podle nich hosté filtrují akce na úvodní stránce.",languages:"Jazyky akce",start:"Začátek",capacity:"Kapacita",price:"Cena",currency:"Měna",poster:"Nahrát plakát ze zařízení (do 25 MB)",visibility:"Přístup k události",publicOpt:"Veřejné, v katalogu",privateOpt:"Soukromé, pouze přes odkaz",privateHint:"Po vytvoření vznikne soukromý odkaz; událost se nezobrazí v katalogu.",search:"Hledat",status:"Stav",all:"Vše",sort:"Řazení",newest:"Nejnovější první",soonest:"Nejbližší první",byTitle:"Podle názvu",guestsOf:"hostů z",noDate:"Bez data",shown:"zobrazeno"},
   uk:{nav:"Розділи кабінету",analytics:"Аналітика",rewards:"Нагороди",profile:"Профіль організатора",accounts:"Акаунти",content:"Контент сайту",privacy:"Запити на видалення",applications:"Заявки організаторів",published:"Опубліковано",drafts:"Чернетки та заплановані",next:"Найближча подія",none:"поки немає",guestsTotal:"Гостей на майбутніх",basics:"Основне",basicsHint:"Що, де і хто проводить.",when:"Коли і скільки",themes:"Категорії та мови",media:"Афіша та медіа",access:"Доступ і нагадування",title:"Назва",organizer:"Організатор",location:"Адреса або місце проведення",locationHint:"Майданчик і вулиця з номером, наприклад: Nerd Alert, Bulharská 924/26. За адресою Google покаже подію на мапі.",city:"Місто",venue:"Посилання на майданчик",venueHint:"Сайт, Instagram або мапа. Гості побачать кнопку «Сайт майданчика».",description:"Опис",tags:"Категорії",tagsHint:"За ними гості фільтрують афішу на головній.",languages:"Мови події",start:"Початок",capacity:"Місць",price:"Ціна",currency:"Валюта",poster:"Завантажити афішу з пристрою (до 25 МБ)",visibility:"Доступ до події",publicOpt:"Публічна, у каталозі",privateOpt:"Закрита, лише за посиланням",privateHint:"Після створення з'явиться приватне посилання; подія не буде у каталозі.",search:"Пошук",status:"Статус",all:"Усі",sort:"Сортування",newest:"Нові першими",soonest:"Найближчі за датою",byTitle:"За назвою",guestsOf:"гостей із",noDate:"Дата не задана",shown:"показано"},
+} as const;
+
+const PAST_UI={
+  en:{show:"Show past events",hide:"Hide past events",past:"Past event",empty:"No events match the current filters.",emptyActive:"No upcoming events. Show past events to view the archive."},
+  cs:{show:"Zobrazit proběhlé akce",hide:"Skrýt proběhlé akce",past:"Proběhlo",empty:"Žádné akce neodpovídají filtrům.",emptyActive:"Žádné nadcházející akce. Zobrazte proběhlé akce pro přístup k archivu."},
+  ru:{show:"Показать прошедшие ивенты",hide:"Скрыть прошедшие ивенты",past:"Ивент прошёл",empty:"Нет мероприятий по выбранным фильтрам.",emptyActive:"Нет предстоящих мероприятий. Покажите прошедшие ивенты для просмотра архива."},
+  uk:{show:"Показати минулі події",hide:"Приховати минулі події",past:"Подія минула",empty:"Немає подій за вибраними фільтрами.",emptyActive:"Немає майбутніх подій. Покажіть минулі події для перегляду архіву."}
 } as const;
 
 function DateTile({value,locale,empty}:{value:string|null;locale:string;empty:string}){
@@ -121,6 +129,15 @@ export function AdminClient() {
   const [reminderMessage,setReminderMessage]=useState(() => tr("Your TicketTreat event starts soon."));
   const [eventSearch,setEventSearch]=useState("");
   const [eventStatus,setEventStatus]=useState("all");
+  const [showPast,setShowPast]=useState(false);
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{
+    const refresh=()=>setNow(Date.now());
+    const timer=window.setInterval(refresh,30_000);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+  },[]);
   const [sortMode,setSortMode]=useState("newest");
   const [supportUnread,setSupportUnread]=useState<number|null>(null);
   useEffect(()=>{
@@ -204,10 +221,20 @@ export function AdminClient() {
     finally{setSaving(false);}
   }
 
-  const statusOf=(ev:ManageEvent)=>ev.is_cancelled?"cancelled":ev.publication?.status||"published";
-  const statusLabel=(ev:ManageEvent)=>{const s=statusOf(ev);return s==="cancelled"?ui.cancelled:s==="draft"?ui.draft:s==="scheduled"?ui.scheduled:ui.published};
-  const startMs=(ev:ManageEvent)=>Date.parse(ev.starts_at||"")||NaN;
-  const upcoming=events.filter(ev=>!ev.is_cancelled&&startMs(ev)>Date.now());
+  const globalAdmin=identity?.role==="global_admin";
+  const pastUI=PAST_UI[language];
+  const startMs=(ev:ManageEvent)=>ev.starts_at?venueStartEpoch(ev.starts_at):NaN;
+  // API exposes a start, not an end time; match the existing booking cutoff.
+  // Unknown dates must remain visible for correction.
+  const isPast=(ev:ManageEvent)=>{const start=startMs(ev);return Number.isFinite(start)&&start<=now;};
+  const pastCount=globalAdmin?events.filter(isPast).length:0;
+  const statusOf=(ev:ManageEvent)=>{
+    if(ev.is_cancelled)return "cancelled";
+    const publication=ev.publication?.status||"published";
+    return globalAdmin&&publication==="published"&&isPast(ev)?"past":publication;
+  };
+  const statusLabel=(ev:ManageEvent)=>{const s=statusOf(ev);return s==="past"?pastUI.past:s==="cancelled"?ui.cancelled:s==="draft"?ui.draft:s==="scheduled"?ui.scheduled:ui.published};
+  const upcoming=events.filter(ev=>!ev.is_cancelled&&startMs(ev)>now);
   const summary={
     published:events.filter(ev=>statusOf(ev)==="published").length,
     drafts:events.filter(ev=>statusOf(ev)==="draft"||statusOf(ev)==="scheduled").length,
@@ -216,7 +243,7 @@ export function AdminClient() {
   };
   const visible=events.filter(ev=>{
     const term=eventSearch.trim().toLocaleLowerCase();
-    return (eventStatus==="all"||statusOf(ev)===eventStatus)&&(!term||
+    return (!globalAdmin||showPast||!isPast(ev))&&(eventStatus==="all"||statusOf(ev)===eventStatus)&&(!term||
       [ev.title,ev.city,ev.organizer,ev.location].some(v=>String(v||"").toLocaleLowerCase().includes(term)));
   }).sort((a,b)=>sortMode==="title"?a.title.localeCompare(b.title):sortMode==="soonest"?
     (startMs(a)||Infinity)-(startMs(b)||Infinity):b.id-a.id);
@@ -393,12 +420,17 @@ export function AdminClient() {
           <option value="all">{x.all}</option><option value="draft">{ui.draft}</option>
           <option value="scheduled">{ui.scheduled}</option><option value="published">{ui.published}</option>
           <option value="cancelled">{ui.cancelled}</option>
+          {globalAdmin&&showPast&&<option value="past">{pastUI.past}</option>}
         </select></label>
         <label>{x.sort}<select value={sortMode} onChange={e=>setSortMode(e.target.value)}>
           <option value="newest">{x.newest}</option><option value="soonest">{x.soonest}</option>
           <option value="title">{x.byTitle}</option>
         </select></label>
-        <span className="form-note">{visible.length} / {events.length} {x.shown}</span>
+        {globalAdmin&&<button type="button" className="button button-outline tp-admin-past-toggle" aria-pressed={showPast}
+          onClick={()=>{if(showPast&&eventStatus==="past")setEventStatus("all");setShowPast(!showPast);setNow(Date.now());}}>
+          {showPast?pastUI.hide:pastUI.show} ({pastCount})
+        </button>}
+        <span className="form-note" aria-live="polite">{visible.length} / {events.length} {x.shown}</span>
       </div>}
       <div className="admin-event-grid tp-admin-grid">
         {visible.map(ev=>{
@@ -422,7 +454,7 @@ export function AdminClient() {
           </Link>;
         })}
       </div>
-      {!events.length&&<div className="state-card">{ui.empty}</div>}
+      {!events.length?<div className="state-card">{ui.empty}</div>:!visible.length&&<div className="state-card">{globalAdmin&&!showPast&&pastCount===events.length?pastUI.emptyActive:pastUI.empty}</div>}
     </>}
     </div></div></main></div>;
 }
