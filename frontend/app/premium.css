@@ -2215,6 +2215,10 @@ html body .admin-event-card.tp-admin-card:hover{transform:translateY(-2px);box-s
 .tp-admin-card .tp-status.is-published{background:var(--tom);border-color:var(--tom);color:var(--ink)}
 .tp-admin-card .tp-status.is-scheduled{background:var(--yel);border-color:var(--yel);color:var(--ink)}
 .tp-admin-card .tp-status.is-cancelled{background:var(--fire);border-color:var(--fire);color:var(--paper)}
+html body .tp-admin-card .tp-status.is-past{background:#e2e8f0!important;border-color:#94a3b8!important;color:#334155!important}
+html body .tp-admin-card .tp-status.is-past :is(.tp-status-name,.tp-status-number){color:#334155!important;opacity:1}
+.tp-admin-toolbar .tp-admin-past-toggle{min-height:42px;white-space:normal;max-width:100%;align-self:center}
+.tp-admin-toolbar .tp-admin-past-toggle[aria-pressed="true"]{border-color:var(--tom);box-shadow:inset 0 0 0 1px var(--tom)}
 @media(max-width:380px){
  .tp-admin-card .tp-status{height:28px;min-height:28px;max-height:28px;padding:0 9px;gap:6px;font-size:10px}
 }
