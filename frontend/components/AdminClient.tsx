@@ -416,13 +416,13 @@ export function AdminClient() {
       {events.length>0&&<div className="tp-admin-toolbar" role="search" aria-label={tr("Фильтрация мероприятий")}>
         <label className="is-search">{x.search}<input type="search" placeholder={ui.searchHint}
           value={eventSearch} onChange={e=>setEventSearch(e.target.value)}/></label>
-        <label>{x.status}<select value={eventStatus} onChange={e=>setEventStatus(e.target.value)}>
+        <label>{x.status}<select aria-label={x.status} value={eventStatus} onChange={e=>setEventStatus(e.target.value)}>
           <option value="all">{x.all}</option><option value="draft">{ui.draft}</option>
           <option value="scheduled">{ui.scheduled}</option><option value="published">{ui.published}</option>
           <option value="cancelled">{ui.cancelled}</option>
           {globalAdmin&&showPast&&<option value="past">{pastUI.past}</option>}
         </select></label>
-        <label>{x.sort}<select value={sortMode} onChange={e=>setSortMode(e.target.value)}>
+        <label>{x.sort}<select aria-label={x.sort} value={sortMode} onChange={e=>setSortMode(e.target.value)}>
           <option value="newest">{x.newest}</option><option value="soonest">{x.soonest}</option>
           <option value="title">{x.byTitle}</option>
         </select></label>

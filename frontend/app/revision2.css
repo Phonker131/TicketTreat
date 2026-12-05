@@ -295,7 +295,7 @@ html[data-theme="dark"] .app-shell:has(.admin-heading) .tt-printed-code-form inp
 html[data-theme="dark"] .app-shell:has(.admin-heading) .tt-printed-code-form .button-primary:disabled{
  background:var(--surface)!important;color:var(--fg-mute)!important;
  border:2px solid var(--theme-line)!important;
- opacity:1!important;box-shadow:none!important;
+ opacity:1!important;box-shadow:none!important;transition:none!important;
 }
 html[data-theme="light"] .app-shell:has(.admin-heading) .tt-printed-code-form{
  background:var(--surface-2)!important;color:var(--fg)!important;
@@ -314,7 +314,7 @@ html[data-theme="light"] .app-shell:has(.admin-heading) .tt-printed-code-form in
 html[data-theme="light"] .app-shell:has(.admin-heading) .tt-printed-code-form .button-primary:disabled{
  background:var(--surface)!important;color:var(--fg-mute)!important;
  border:2px solid var(--edge)!important;
- opacity:1!important;box-shadow:none!important;
+ opacity:1!important;box-shadow:none!important;transition:none!important;
 }
 html[data-theme="dark"] .app-shell:has(.admin-event-actions) .stats-grid .stat-card,
 html[data-theme="dark"] .app-shell:has(.admin-event-actions) .panel .stat-card{
