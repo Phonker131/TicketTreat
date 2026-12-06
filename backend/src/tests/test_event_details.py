@@ -54,6 +54,7 @@ class OrganizerUrlTest(unittest.TestCase):
 
     def test_save_and_clear_independent_fields(self):
         from sqlalchemy.orm import Session
+        from db.models import Event  # register the FK target on the ORM metadata
         schema=MetaData()
         Table("events",schema,Column("id",Integer,primary_key=True))
         EventDetails.__table__.to_metadata(schema)
