@@ -47,7 +47,7 @@ def retirement_message(language: str) -> tuple[str, dict]:
                 "zachovány. Na webu používejte svůj stávající účet. Pokud máte přístup "
                 "jen přes Telegram, přesuňte si účet ještě před ukončením; nevytvářejte "
                 "duplicitní účet. Pokud potřebujete pomoc, kontaktujte podporu.")
-        label, support = "Otevřít TicketTreat", "Podpora"
+        label, support, migrate = "Otevřít TicketTreat", "Podpora", "Přenést účet / přidat e-mail"
     else:
         text = ("<b>TicketTreat is moving to the website</b>\n\n"
                 "The public Telegram bot will be discontinued. Your tickets and "
@@ -55,8 +55,9 @@ def retirement_message(language: str) -> tuple[str, dict]:
                 "If you only have Telegram access, migrate your account before the "
                 "shutdown; do not create a duplicate account. Contact support if you "
                 "need help.")
-        label, support = "Open TicketTreat", "Support"
+        label, support, migrate = "Open TicketTreat", "Support", "Migrate account / add email"
     return text, {"inline_keyboard": [[{"text": label, "url": "https://tickettreat.eu"}],
+                                      [{"text": migrate, "web_app": {"url": "https://tickettreat.eu/profile"}}],
                                       [{"text": support, "url": "https://tickettreat.eu/support"}]]}
 
 
@@ -85,4 +86,5 @@ def migration_report(db, main) -> dict:
              .filter(WebAccount.email.isnot(None)).all()}
     return {"registered": len(registered), "verified_website_email": len(registered & ready),
             "needs_migration_review": len(registered - ready),
-            "internal_admin_allowlist_valid": len(internal_ids()) == 2}
+            "internal_admin_allowlist_valid": len(internal_ids()) == 2,
+            "verified_internal_recipients": sum(internal_recipient(db, i) for i in internal_ids())}
