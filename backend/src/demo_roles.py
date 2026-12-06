@@ -884,7 +884,9 @@ def install_demo_roles(app, get_db, main):
         # Transactional service messages for material changes only.
         changes=[]
         if event.starts_at != original_start:
-            changes.append("Date/time: "+str(event.starts_at))
+            from demo_email import event_date
+            changes.append("Previous date/time: "+event_date(original_start)
+                           +"; New date/time: "+event_date(event.starts_at))
             # Suppress obsolete reminders for the old start time and
             # enqueue fresh reminders only for verified active holders.
             from demo_email import EmailOutbox, queue_event_reminder, ticket_language
@@ -906,7 +908,8 @@ def install_demo_roles(app, get_db, main):
                     queue_event_reminder(db,event=event,guest=guest,ticket=ticket,
                                          language=ticket_language(db,ticket.id))
         if event.location != original_location:
-            changes.append("Location: "+str(event.location or "Not specified"))
+            changes.append("Previous location: "+str(original_location or "Not specified")
+                           +"; New location: "+str(event.location or "Not specified"))
         if changes:
             from demo_email import queue_event_notice
             queue_event_notice(db,event=event,kind="change",message="; ".join(changes))
