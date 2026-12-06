@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("DATABASE_URL", "postgresql://unused:unused@127.0.0.1:5432/unused")
 from demo_roles import (
     EVENT_TAGS, CreateManageEvent, EventDetails, UpdateManageEvent,
-    normalize_tags, validate_venue_url,
+    normalize_tags, validate_venue_url, validate_organizer_url, save_details, details_dict,
 )
 
 
@@ -40,6 +40,37 @@ class VenueUrlValidationTest(unittest.TestCase):
                         model(venue_url=url, **fields)
                     self.assertEqual(raised.exception.status_code, 422)
                     self.assertEqual(raised.exception.detail, "invalid_venue_url")
+
+
+class OrganizerUrlTest(unittest.TestCase):
+    def test_explicit_url_validated_and_not_confused_with_venue(self):
+        for value in ("http://example.org", "javascript:alert(1)", "https://user@evil.example.org/", "https://[bad", "https://example.org:bad", "https://example.org/\n"):
+            with self.subTest(value=value), self.assertRaises(HTTPException) as ctx:
+                UpdateManageEvent(organizer_url=value)
+            self.assertEqual(ctx.exception.detail,"invalid_organizer_url")
+        self.assertEqual(UpdateManageEvent(organizer_url="https://example.org/about").organizer_url,"https://example.org/about")
+        self.assertEqual(UpdateManageEvent(organizer_url="").organizer_url,"")
+        self.assertIsNone(UpdateManageEvent().organizer_url)
+
+    def test_save_and_clear_independent_fields(self):
+        from sqlalchemy.orm import Session
+        from db.models import Event  # register the FK target on the ORM metadata
+        schema=MetaData()
+        Table("events",schema,Column("id",Integer,primary_key=True))
+        EventDetails.__table__.to_metadata(schema)
+        engine=create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        schema.create_all(engine)
+        with Session(engine) as db:
+            db.execute(schema.tables["events"].insert().values(id=1))
+            save_details(db,1,"https://venue.example.org",["meet"],"https://host.example.org")
+            db.flush()
+            self.assertEqual(details_dict(db,1)["organizer_url"],"https://host.example.org")
+            save_details(db,1,organizer_url="")
+            db.flush()
+            self.assertIsNone(details_dict(db,1)["organizer_url"])
+            self.assertEqual(details_dict(db,1)["venue_url"],"https://venue.example.org")
+            self.assertEqual(details_dict(db,1)["tags"],["meet"])
 
 
 class EventDetailsSchemaTest(unittest.TestCase):
