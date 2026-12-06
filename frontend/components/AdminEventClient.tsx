@@ -124,6 +124,7 @@ export function AdminEventClient(){
   const [price,setPrice]=useState("0"),[currency,setCurrency]=useState("CZK");
   const [languages,setLanguages]=useState<LanguageCode[]>(["en","ru"]);
   const [venueUrl,setVenueUrl]=useState("");
+  const [organizerUrl,setOrganizerUrl]=useState("");
   const [tags,setTags]=useState<EventTag[]>([]);
   async function reload(){
     const token=getWebToken();if(!token)throw new LocalValidationError(tr("Сначала войди в профиль."));
@@ -140,7 +141,7 @@ export function AdminEventClient(){
     setDescription(ev.description||"");setVideo(ev.video_url||"");setStartsAt(asLocal(ev.starts_at));
     setCapacity(String(ev.max_participants??30));setPrice(String(ev.price??0));
     setCurrency(ev.currency||"CZK");setLanguages(ev.languages||[]);
-    setVenueUrl(ev.venue_url||"");setTags((ev.tags||[]).filter(isEventTag));
+    setVenueUrl(ev.venue_url||"");setOrganizerUrl(ev.organizer_url||"");setTags((ev.tags||[]).filter(isEventTag));
     setOwner(ev.owner_account_id==null?"":String(ev.owner_account_id));
     if(me.role==="global_admin"){
       const [list,history]=await Promise.all([
@@ -187,7 +188,7 @@ export function AdminEventClient(){
         max_participants:Number(capacity),
         price:String(price),currency,
         starts_at:startsAt+":00",languages,
-        venue_url:venueUrl.trim(),tags,
+        venue_url:venueUrl.trim(),organizer_url:organizerUrl.trim(),tags,
       };
       if(image)payload.poster_data_url=image;
       await editManageEvent(token,eventId,payload);
@@ -654,7 +655,11 @@ export function AdminEventClient(){
       {!event.is_cancelled&&<form className="panel form-stack" onSubmit={saveChanges}>
         <h2>{tr("Редактировать информацию")}</h2>
         <label>{tr("Название")}<input value={title} required onChange={e=>setTitle(e.target.value)}/></label>
-        <label>{tr("Организатор")}<input value={organizer} onChange={e=>setOrganizer(e.target.value)}/></label>
+        <label>{tr("Организатор")}<input value={organizer} onChange={e=>{setOrganizer(e.target.value);setOrganizerUrl("");}}/></label>
+        <label>{language==="cs"?"Oficiální web pořadatele (nepovinné)":"Official organizer website (optional)"}<input type="url" inputMode="url" value={organizerUrl} onChange={e=>setOrganizerUrl(e.target.value)} placeholder="https://…" maxLength={2048}/>
+          <small className="tp-field-hint">{language==="cs"?"Zveřejněný profil pořadatele má přednost. Jinak zadejte skutečný veřejný web pořadatele, nikoli web místa konání.":"A published organizer profile takes precedence. Otherwise enter the organizer’s real public website, not the venue website."}</small>
+        </label>
+        {!event.organizer_profile&&!organizerUrl.trim()&&<p className="form-note">{language==="cs"?"SEO: Google doporučuje odkaz na pořadatele. Doplňte veřejný web nebo zveřejněte profil pořadatele.":"SEO: Google recommends an organizer link. Add a public website or publish the organizer profile."}</p>}
         <label>{tr("Адрес или место проведения")}<input value={location} onChange={e=>setLocation(e.target.value)}/>
           <small className="tp-field-hint">{tr("Площадка и улица с номером дома, например: Nerd Alert, Bulharská 924/26. По адресу Google покажет ивент на карте.")}</small></label>
         <label>{tr("Город")}<input value={city} maxLength={100} onChange={e=>setCity(e.target.value)}/></label>

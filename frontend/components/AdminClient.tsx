@@ -195,6 +195,7 @@ export function AdminClient() {
         gallery_urls:[],
         video_url:String(data.get("video_url")||"").trim(),
         venue_url:String(data.get("venue_url")||"").trim(),
+        organizer_url:String(data.get("organizer_url")||"").trim(),
         tags:data.getAll("tags").map(String).filter(tag=>categories.some(category=>category.key===tag&&category.active)),
         location:String(data.get("location")||"").trim(),
         country_code:"CZ",city:String(data.get("city")||"").trim(),
@@ -315,6 +316,9 @@ export function AdminClient() {
               </select></label>}
             <label>{x.title}<input required name="title" maxLength={255}/></label>
             <label>{x.organizer}<input name="organizer" defaultValue="TicketTreat" /></label>
+            <label>{language==="cs"?"Oficiální web pořadatele (nepovinné)":"Official organizer website (optional)"}<input name="organizer_url" type="url" inputMode="url" placeholder="https://…" maxLength={2048}/>
+              <small className="tp-field-hint">{language==="cs"?"Pro Google použijte skutečný veřejný web pořadatele, nikoli web místa konání. Zveřejněný profil TicketTreat se propojí automaticky.":"For Google, use the organizer’s real public website, not the venue website. A published TicketTreat organizer profile is linked automatically."}</small>
+            </label>
             <label>{x.location}<input name="location" required />
               <small className="tp-field-hint">{x.locationHint}</small></label>
             <label>{x.city}<input name="city" defaultValue="Praha" maxLength={100}/></label>
