@@ -176,6 +176,19 @@ def _authorized_scope(db: Session, account, scope: str, event_id: int | None, ma
     return event
 
 
+def _dedupe_email_accounts(rows):
+    """One delivery per normalized mailbox; never infer provider-specific aliases."""
+    seen = set()
+    result = []
+    for account_id, guest_id, email in rows:
+        address = (email or "").strip().lower()
+        if not address or "@" not in address or address in seen:
+            continue
+        seen.add(address)
+        result.append((account_id, guest_id, address))
+    return result
+
+
 def _audience(db: Session, scope: str, event_id: int | None, main):
     from demo_accounts import WebAccount
     from demo_account_recovery import VerifiedEmail
@@ -193,7 +206,7 @@ def _audience(db: Session, scope: str, event_id: int | None, main):
         or_(BroadcastPreference.account_id.is_(None), BroadcastPreference.email_enabled.is_(True))
     )
     # Email is sent only to the verified canonical website account address.
-    email_accounts = [(row.id, row.guest_id, row.email) for row in query.order_by(WebAccount.id).all()]
+    email_accounts = _dedupe_email_accounts((row.id, row.guest_id, row.email) for row in query.order_by(WebAccount.id).all())
 
     if scope == "global":
         bot_user_ids = db.query(main.User.telegram_id).filter(main.User.telegram_id > 0).all()
@@ -396,6 +409,10 @@ def install_broadcast_api(app, get_db, main):
             raise HTTPException(422, "broadcast_content_required")
         if image and _telegram_token() and len(payload.subject.strip()) + len(payload.message.strip()) + 2 > 1024:
             raise HTTPException(422, "telegram_photo_caption_too_long")
+        # Serialize the rate-limit decision across different administrators,
+        # not just concurrent requests from the same account. PostgreSQL releases
+        # this transaction-scoped lock on commit or rollback.
+        db.execute(select(func.pg_advisory_xact_lock(1874139021, int(payload.event_id or 0))))
         # Serializes confirmation by this actor to avoid duplicate broadcasts
         # from simultaneous taps in different browsers.
         db.execute(select(WebAccount).where(WebAccount.id == account.id).with_for_update()).scalar_one()
@@ -441,7 +458,7 @@ def install_broadcast_api(app, get_db, main):
 
         if configured():
             rows = [{
-                "event_key": "broadcast:%s:account:%s" % (campaign.id, account_id),
+                "event_key": "broadcast:%s:mailbox:%s" % (campaign.id, hashlib.sha256(email.encode()).hexdigest()),
                 "kind": "broadcast_notice", "recipient": email, "guest_id": guest_id,
                 "notice_id": campaign.id, "state": "pending", "attempts": 0,
                 "next_attempt_at": now, "created_at": now, "language": "en",
@@ -473,7 +490,7 @@ def render_broadcast_email(row, db: Session) -> dict | None:
     # Re-check email ownership before actual send (user may delete the account).
     account = db.query(WebAccount).join(VerifiedEmail, VerifiedEmail.account_id == WebAccount.id).filter(
         WebAccount.guest_id == row.guest_id,
-        WebAccount.email == row.recipient,
+        func.lower(func.trim(WebAccount.email)) == row.recipient.strip().lower(),
     ).first()
     if not account or not email_broadcast_enabled(db, account.id):
         return None
