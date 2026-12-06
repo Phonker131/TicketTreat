@@ -75,6 +75,8 @@ class FinishTelegramLogin(BaseModel):
 
 
 def credentials() -> tuple[str, str, str]:
+    from demo_telegram_retirement import require_public_telegram
+    require_public_telegram()
     client = os.getenv("TELEGRAM_LOGIN_CLIENT_ID", "").strip()
     secret = os.getenv("TELEGRAM_LOGIN_CLIENT_SECRET", "").strip()
     redirect = os.getenv("TELEGRAM_LOGIN_REDIRECT_URI", "").strip()

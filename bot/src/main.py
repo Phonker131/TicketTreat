@@ -22,6 +22,7 @@ import requests
 import telebot
 from dotenv import load_dotenv
 from bot_profile_copy import get_copy, normalize_language, welcome_text, configure_botfather_profile
+from bot_retirement import public_disabled, internal_ids, private_sender
 from telebot.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -5143,6 +5144,17 @@ def configure_telegram_mini_app_menu() -> None:
     Main Mini App and short_name are configured separately in BotFather;
     they are not configurable through the Telegram Bot API.
     """
+    if public_disabled():
+        try:
+            response = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/setChatMenuButton",
+                                     json={"menu_button": {"type": "default"}}, timeout=12)
+            if not response.ok or response.json().get("ok") is not True:
+                raise RuntimeError("menu_reset_failed")
+            for lang in ("", "cs", "en", "ru", "uk"):
+                bot.delete_my_commands(language_code=lang or None)
+        except Exception as exc:
+            print(f"TicketTreat retirement menu setup failed: {type(exc).__name__}", flush=True)
+        return
     if not WEB_APP_URL.startswith("https://"):
         print("TicketTreat menu button skipped: WEB_APP_URL must be HTTPS", flush=True)
         return
@@ -5186,10 +5198,42 @@ def configure_telegram_mini_app_menu() -> None:
 from brand_avatar import apply_avatar_on_startup
 apply_avatar_on_startup()
 configure_telegram_mini_app_menu()
-threading.Thread(
-    target=configure_botfather_profile, args=(BOT_TOKEN, requests),
-    daemon=True, name="tickettreat-botfather-copy",
-).start()
+if not public_disabled():
+    threading.Thread(
+        target=configure_botfather_profile, args=(BOT_TOKEN, requests),
+        daemon=True, name="tickettreat-botfather-copy",
+    ).start()
+else:
+    # Gate updates before *any* old command, next-step or callback handler,
+    # for both webhook and polling delivery. No group interactions.
+    _process_public_updates = bot.process_new_updates
+    _internal_ids = internal_ids(ADMIN_IDS)
+
+    def _process_retired_updates(updates):
+        permitted = []
+        for update in updates:
+            sender = private_sender(update)
+            if sender is None:
+                continue
+            if int(sender.id) in _internal_ids:
+                permitted.append(update)
+                continue
+            try:
+                callback = getattr(update, "callback_query", None)
+                if callback is not None:
+                    bot.answer_callback_query(callback.id, "TicketTreat: https://tickettreat.eu")
+                locale = getattr(sender, "language_code", "") or ""
+                notice = ("Veřejný Telegram bot byl ukončen. Použijte svůj účet na https://tickettreat.eu. "
+                          "Podpora: https://tickettreat.eu/support" if locale.startswith("cs") else
+                          "The public Telegram bot is closed. Use your existing account at https://tickettreat.eu. "
+                          "Support: https://tickettreat.eu/support")
+                _raw_send_message(sender.id, notice, reply_markup=telebot.types.ReplyKeyboardRemove())
+            except Exception as exc:
+                print(f"TicketTreat retirement reply failed: {type(exc).__name__}", flush=True)
+        if permitted:
+            _process_public_updates(permitted)
+
+    bot.process_new_updates = _process_retired_updates
 
 print("BOT STARTED")
 

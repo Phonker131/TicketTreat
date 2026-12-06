@@ -54,6 +54,8 @@ class TelegramAuthRequest(BaseModel):
 
 def verified_telegram_user(init_data: str, bot_token: str, now: int | None = None) -> dict[str, Any]:
     """Validate WebApp.initData according to Telegram HMAC-SHA256 rules."""
+    from demo_telegram_retirement import require_public_telegram
+    require_public_telegram()
     if not bot_token:
         raise HTTPException(status_code=503, detail="telegram_auth_not_configured")
 
@@ -354,6 +356,8 @@ def install_telegram_auth(app, get_db, main) -> None:
         from demo_roles import account_lookup
         from demo_account_recovery import email_is_verified
         from demo_auth_security import guard_rate, record_rate
+        from demo_telegram_retirement import require_public_telegram
+        require_public_telegram()
         if not main.DEMO_ISOLATED_API:
             raise HTTPException(503, "telegram_miniapp_requires_isolated_api")
         account = account_lookup(db, authorization)
@@ -532,6 +536,9 @@ def send_miniapp_ticket_notice(
     A Telegram bot cannot initiate a DM to a user who never started it.
     Do not send raw bearer/QR tokens in messages or logs.
     """
+    from demo_telegram_retirement import public_disabled
+    if public_disabled():
+        return
     bot_token = os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN", "").strip()
     web_url = os.getenv("WEB_APP_URL", "").strip().rstrip("/")
     if not bot_token or not web_url.startswith("https://"):

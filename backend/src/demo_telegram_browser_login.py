@@ -63,6 +63,9 @@ def _aware(value: datetime) -> datetime:
 
 
 def bot_ready() -> bool:
+    from demo_telegram_retirement import public_disabled
+    if public_disabled():
+        return False
     token = os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN", "").strip()
     return len(token) >= 20
 
@@ -128,6 +131,8 @@ def install_browser_telegram_login(app, get_db, DemoGuest, issue_session, profil
     def complete(payload:BotBrowserComplete,
                  x_telegram_browser_token:str|None=Header(default=None),
                  db:Session=Depends(get_db)):
+        if not bot_ready():
+            raise HTTPException(503,"telegram_login_not_configured")
         # The gateway forwards this secret exclusively from its HttpOnly
         # SameSite browser cookie. A public Telegram link has no such proof.
         if not x_telegram_browser_token or not 30 <= len(x_telegram_browser_token) <= 128:
