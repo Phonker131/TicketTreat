@@ -1,4 +1,5 @@
 "use client";
+import {safeOrganizerUrl} from "@/lib/organizer-link";
 
 import {PhotoViewer, PosterViewer} from "./PhotoViewer";
 import {EventBookingBar} from "./EventBookingBar";
@@ -238,7 +239,7 @@ export function EventDetailClient({preview=false,initialEvent=null}:{preview?:bo
         <section className="detail-grid">
           <div className="detail-item"><span>{t(language, "startsAt")}</span><strong>{formatDate(event.starts_at, language)}</strong></div>
           <div className="detail-item"><span>{t(language, "location")}</span><strong>{event.location || "-"}</strong></div>
-          <div className="detail-item"><span>{t(language, "organizer")}</span><strong>{event.organizer_profile ? <Link href={`/organizers/${event.organizer_profile.slug}`} className="tt-organizer-link">{event.organizer_profile.display_name}</Link> : (event.organizer === "Crowdly" ? "TicketTreat" : (event.organizer || "TicketTreat"))}</strong></div>
+          <div className="detail-item"><span>{t(language, "organizer")}</span><strong>{event.organizer_profile ? <Link href={`/organizers/${event.organizer_profile.slug}`} className="tt-organizer-link">{event.organizer_profile.display_name}</Link> : (safeOrganizerUrl(event.organizer_url)&&event.organizer?<a href={safeOrganizerUrl(event.organizer_url)} className="tt-organizer-link" target="_blank" rel="noopener noreferrer">{event.organizer==="Crowdly"?"TicketTreat":event.organizer}</a>:(event.organizer === "Crowdly" ? "TicketTreat" : (event.organizer || "TicketTreat")))}</strong></div>
           <div className="detail-item"><span>{t(language, "languages")}</span><strong>{langs}</strong></div>
         </section>
         {!event.is_cancelled&&!preview&&event.organizer&&event.organizer!=="Crowdly"&&<RewardsPlate organizer={event.organizer} slug={event.organizer_profile?.slug} title={event.organizer_profile?.display_name} language={language}/>}

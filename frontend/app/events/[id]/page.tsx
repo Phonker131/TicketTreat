@@ -5,6 +5,7 @@ import {notFound} from "next/navigation";
 import type {TicketTreatEvent} from "@/lib/types";
 import {seoImageUrl} from "@/lib/seo-image";
 import {eventPlace,pragueDateTime} from "@/lib/site-schema";
+import {organizerIdentity} from "@/lib/organizer-link";
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<{invite?:string}>};
 const validInvite=(s?:string)=>s&&/^[A-Za-z0-9_-]{43}$/.test(s)?s:undefined;
@@ -42,6 +43,7 @@ function structuredEvent(event:TicketTreatEvent):Record<string,unknown>|null {
   const startDate=pragueDateTime(event.starts_at);
   if(!isUpcomingEvent(event)||!event.location?.trim()||!startDate)return null;
   const url=`${origin}/events/${event.id}`;
+  const host=organizerIdentity(event);
   const result:Record<string,unknown>={
     "@context":"https://schema.org",
     "@type":"Event",
@@ -52,9 +54,8 @@ function structuredEvent(event:TicketTreatEvent):Record<string,unknown>|null {
     url,
     location:eventPlace(event),
     ...(event.description?{description:event.description}:{}),
-    ...(event.organizer_profile?{organizer:{"@type":"Organization",name:event.organizer_profile.display_name,
-      url:`${origin}/organizers/${event.organizer_profile.slug}`}}
-      :event.organizer?{organizer:{"@type":"Organization",name:event.organizer}}:{}),
+    ...(host?{organizer:{"@type":"Organization",name:host.name,
+      ...(host.url?{url:host.url}:{}),...(host.profile?{"@id":host.url+"#org"}:{})}}:{}),
   };
   const image=seoImageUrl(event.image_url);
   if(image)result.image=image;

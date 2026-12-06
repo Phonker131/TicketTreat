@@ -38,6 +38,7 @@ export type TicketTreatEvent = {
   gallery_cover_url?:string|null;
   video_url?: string | null;
   venue_url?: string | null;
+  organizer_url?: string | null;
   tags?: string[];
   starts_at: string | null;
   reminder_text?: string | null;

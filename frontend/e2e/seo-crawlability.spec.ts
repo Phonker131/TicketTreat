@@ -397,3 +397,19 @@ test("event structured data uses the venue time and published address fields", a
     dom.window.close();
   }
 });
+
+
+test("Event JSON-LD uses genuine public organizer links, never venue or guessed URLs",async({request})=>{
+  test.skip(process.env.TICKETTREAT_SEO_FIXTURE!=="1","Requires isolated SEO fixture");
+  for(const [id,url] of [[910010,"https://host.example.org/about"],[910011,origin+"/organizers/seo-fixture"],[910012,undefined],[910001,undefined]] as const){
+    const response=await request.get("/events/"+id);
+    expect(response.status()).toBe(200);
+    const dom=new JSDOM(await response.text());
+    const event=Array.from(dom.window.document.querySelectorAll('script[type="application/ld+json"]'))
+      .map(node=>JSON.parse(node.textContent||"null")).find(value=>value?.["@type"]==="Event");
+    expect(event.organizer.name).toBe("SEO fixture organizer");
+    expect(event.organizer.url).toBe(url);
+    if(id===910011)expect(event.organizer["@id"]).toBe(url+"#org");
+    dom.window.close();
+  }
+});
