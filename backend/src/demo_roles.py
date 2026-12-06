@@ -128,6 +128,7 @@ class EventDetails(Base):
     __tablename__ = "demo_event_details"
     event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
     venue_url = Column(String(2048), nullable=True)
+    organizer_url = Column(String(2048), nullable=True)
     tags_json = Column(Text, nullable=False, default="[]", server_default="[]")
 
 
@@ -157,6 +158,14 @@ def validate_venue_url(venue_url):
 
 VenueUrl = Annotated[str, AfterValidator(validate_venue_url)]
 
+def validate_organizer_url(value):
+    try:
+        return validate_venue_url(value)
+    except HTTPException as exc:
+        raise HTTPException(422, "invalid_organizer_url") from exc
+
+OrganizerUrl = Annotated[str, AfterValidator(validate_organizer_url)]
+
 
 def normalize_tags(tags, allowed=EVENT_TAGS):
     if tags is None:
@@ -171,16 +180,19 @@ def normalize_tags(tags, allowed=EVENT_TAGS):
     return normalized
 
 
-def save_details(db, event_id, venue_url=None, tags=None):
-    if venue_url is None and tags is None:
+def save_details(db, event_id, venue_url=None, tags=None, organizer_url=None):
+    if venue_url is None and tags is None and organizer_url is None:
         return
     validate_venue_url(venue_url)
+    validate_organizer_url(organizer_url)
     details = db.query(EventDetails).filter(EventDetails.event_id == event_id).first()
     if details is None:
         details = EventDetails(event_id=event_id)
         db.add(details)
     if venue_url is not None:
         details.venue_url = venue_url.strip() or None
+    if organizer_url is not None:
+        details.organizer_url = organizer_url.strip() or None
     if tags is not None:
         details.tags_json = json.dumps(tags)
 
@@ -193,7 +205,7 @@ def details_dict(db, event_id) -> dict:
             tags = [tag for tag in json.loads(details.tags_json) if isinstance(tag, str)]
         except ValueError:
             tags = []
-    return {"venue_url": details.venue_url if details else None, "tags": tags}
+    return {"venue_url": details.venue_url if details else None, "organizer_url": details.organizer_url if details else None, "tags": tags}
 
 
 class EventGalleryImage(Base):
@@ -272,6 +284,7 @@ class CreateManageEvent(BaseModel):
     gallery_urls: list[str] = Field(default_factory=list)
     video_url: str | None = None
     venue_url: VenueUrl | None = None
+    organizer_url: OrganizerUrl | None = None
     tags: list[str] = Field(default_factory=list)
     reminder_minutes: list[int] = Field(default_factory=lambda: [10080, 1440, 180], min_length=1, max_length=4)
     reminder_text: str = Field(default="Your TicketTreat event starts soon.", max_length=1000)
@@ -293,6 +306,7 @@ class UpdateManageEvent(BaseModel):
     gallery_urls: list[str] | None = None
     video_url: str | None = None
     venue_url: VenueUrl | None = None
+    organizer_url: OrganizerUrl | None = None
     tags: list[str] | None = None
     reminder_text: str | None = Field(default=None, max_length=1000)
 
@@ -536,7 +550,7 @@ def install_demo_roles(app, get_db, main):
         from demo_organizer_teams import resolve_event_owner
         owning_account_id = resolve_event_owner(db, account, payload.organization_account_id)
         # Existing bot event-creation logic remains the source of truth.
-        values=payload.model_dump(exclude={"poster_data_url","country_code","city","gallery_urls","video_url","venue_url","tags","reminder_minutes","visibility","organization_account_id"})
+        values=payload.model_dump(exclude={"poster_data_url","country_code","city","gallery_urls","video_url","venue_url","organizer_url","tags","reminder_minutes","visibility","organization_account_id"})
         validate_media_urls(payload.gallery_urls,payload.video_url)
         normalized_tags = normalize_tags(payload.tags, {k for k, c in catalog(db).items() if c["active"]})
         from main import EventCreate
@@ -561,7 +575,7 @@ def install_demo_roles(app, get_db, main):
         if payload.poster_data_url:
             poster_setup(db,main,request,event,payload.poster_data_url)
         save_media(db,eid,payload.gallery_urls,payload.video_url)
-        save_details(db,eid,payload.venue_url or "",normalized_tags)
+        save_details(db,eid,payload.venue_url or "",normalized_tags,payload.organizer_url or "")
         audit(db,eid,account.id,"create")
         db.commit()
         db.refresh(event)
@@ -780,7 +794,7 @@ def install_demo_roles(app, get_db, main):
             visibility="link_only" if __import__("demo_event_access").is_unlisted(db,event_id) else "public",
             languages=languages,country_code=place.country_code,city=place.city,
             gallery_urls=external,video_url=video,poster_data_url=poster,
-            venue_url=source_details["venue_url"],tags=[key for key, cat in catalog(db).items() if cat["active"] and key in source_details["tags"]],
+            venue_url=source_details["venue_url"],organizer_url=source_details["organizer_url"],tags=[key for key, cat in catalog(db).items() if cat["active"] and key in source_details["tags"]],
             reminder_minutes=__import__("demo_pilot_ops").effective_settings(db, source.id)["reminder_minutes"],
             reminder_text=(source.reminder_text or "Your TicketTreat event starts soon."),
             payment_instructions="",
@@ -820,10 +834,14 @@ def install_demo_roles(app, get_db, main):
         gallery=values.pop("gallery_urls",None)
         video=values.pop("video_url",None)
         venue=values.pop("venue_url",None)
+        organizer_url=values.pop("organizer_url",None)
+        # Never retain a link to a previous named host unless explicitly supplied again.
+        if organizer_url is None and "organizer" in values and values["organizer"] != event.organizer:
+            organizer_url=""
         tags=values.pop("tags",None)
         geo_country=values.pop("country_code",None)
         geo_city=values.pop("city",None)
-        if not values and poster is None and gallery is None and video is None and venue is None and tags is None and geo_country is None and geo_city is None:
+        if not values and poster is None and gallery is None and video is None and venue is None and organizer_url is None and tags is None and geo_country is None and geo_city is None:
             raise HTTPException(status_code=422,detail="no_changes")
         validate_payload(values.get("languages"),values.get("currency"))
         if "reminder_text" in values:
@@ -862,7 +880,7 @@ def install_demo_roles(app, get_db, main):
         if poster:
             poster_setup(db,main,request,event,poster)
         save_media(db,event_id,gallery,video)
-        save_details(db,event_id,venue,tags)
+        save_details(db,event_id,venue,tags,organizer_url)
         # Transactional service messages for material changes only.
         changes=[]
         if event.starts_at != original_start:
@@ -892,7 +910,7 @@ def install_demo_roles(app, get_db, main):
         if changes:
             from demo_email import queue_event_notice
             queue_event_notice(db,event=event,kind="change",message="; ".join(changes))
-        audit(db,event_id,account.id,"edit",",".join(values.keys())+(",poster" if poster else "")+(",geography" if geo_country is not None or geo_city is not None else "")+(",details" if venue is not None or tags is not None else ""))
+        audit(db,event_id,account.id,"edit",",".join(values.keys())+(",poster" if poster else "")+(",geography" if geo_country is not None or geo_city is not None else "")+(",details" if venue is not None or organizer_url is not None or tags is not None else ""))
         db.commit()
         db.refresh(event)
         return event_data(event,db,main)

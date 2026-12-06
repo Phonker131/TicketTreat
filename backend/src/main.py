@@ -1047,7 +1047,7 @@ def event_to_dict(
         data["organizer_profile"] = profile_for_event(db, event.id)
         data["organizer_profiles"] = profiles_for_event(db, event.id)
     else:
-        data.update({"country_code": None, "city": None, "venue_url": None, "tags": []})
+        data.update({"country_code": None, "city": None, "venue_url": None, "organizer_url": None, "tags": []})
 
     if registered_count is not None:
         data["registered_count"] = registered_count
