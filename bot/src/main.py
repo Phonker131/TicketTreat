@@ -22,7 +22,7 @@ import requests
 import telebot
 from dotenv import load_dotenv
 from bot_profile_copy import get_copy, normalize_language, welcome_text, configure_botfather_profile
-from bot_retirement import public_disabled, internal_ids, private_sender
+from bot_retirement import public_disabled, migration_only, retired_mode, internal_ids, private_sender
 from telebot.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -4945,6 +4945,8 @@ def send_broadcast(
     text: str | None = None,
     photo_file_id: str | None = None,
 ):
+    if retired_mode():
+        return 0, 0
     recipients = get_broadcast_recipients(telegram_id)
 
     sent = 0
@@ -5144,7 +5146,7 @@ def configure_telegram_mini_app_menu() -> None:
     Main Mini App and short_name are configured separately in BotFather;
     they are not configurable through the Telegram Bot API.
     """
-    if public_disabled():
+    if retired_mode():
         try:
             response = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/setChatMenuButton",
                                      json={"menu_button": {"type": "default"}}, timeout=12)
@@ -5198,7 +5200,7 @@ def configure_telegram_mini_app_menu() -> None:
 from brand_avatar import apply_avatar_on_startup
 apply_avatar_on_startup()
 configure_telegram_mini_app_menu()
-if not public_disabled():
+if not retired_mode():
     threading.Thread(
         target=configure_botfather_profile, args=(BOT_TOKEN, requests),
         daemon=True, name="tickettreat-botfather-copy",
@@ -5206,32 +5208,41 @@ if not public_disabled():
 else:
     # Gate updates before *any* old command, next-step or callback handler,
     # for both webhook and polling delivery. No group interactions.
-    _process_public_updates = bot.process_new_updates
     _internal_ids = internal_ids(ADMIN_IDS)
 
     def _process_retired_updates(updates):
-        permitted = []
         for update in updates:
             sender = private_sender(update)
             if sender is None:
-                continue
-            if int(sender.id) in _internal_ids:
-                permitted.append(update)
                 continue
             try:
                 callback = getattr(update, "callback_query", None)
                 if callback is not None:
                     bot.answer_callback_query(callback.id, "TicketTreat: https://tickettreat.eu")
                 locale = getattr(sender, "language_code", "") or ""
-                notice = ("Veřejný Telegram bot byl ukončen. Použijte svůj účet na https://tickettreat.eu. "
-                          "Podpora: https://tickettreat.eu/support" if locale.startswith("cs") else
-                          "The public Telegram bot is closed. Use your existing account at https://tickettreat.eu. "
-                          "Support: https://tickettreat.eu/support")
-                _raw_send_message(sender.id, notice, reply_markup=telebot.types.ReplyKeyboardRemove())
+                cs = locale.startswith("cs")
+                keyboard = InlineKeyboardMarkup()
+                if int(sender.id) in _internal_ids:
+                    notice = ("Interní upozornění zůstávají aktivní. Správu provádějte na webu."
+                              if cs else "Internal notifications remain active. Manage TicketTreat on the website.")
+                    keyboard.add(InlineKeyboardButton("Admin", url="https://tickettreat.eu/admin"))
+                else:
+                    notice = ("Veřejné funkce bota byly ukončeny. Použijte svůj účet na webu."
+                              if cs else "Public bot features are closed. Use your existing account on the website.")
+                    if migration_only() and not public_disabled():
+                        notice += (" Pokud máte účet pouze v Telegramu, přidejte si ověřený e-mail."
+                                   if cs else " If your account is Telegram-only, add a verified email.")
+                        keyboard.add(InlineKeyboardButton(
+                            "Přenést účet / přidat e-mail" if cs else "Migrate account / add email",
+                            web_app=WebAppInfo(url="https://tickettreat.eu/profile")))
+                    keyboard.add(InlineKeyboardButton("TicketTreat", url="https://tickettreat.eu"))
+                    keyboard.add(InlineKeyboardButton("Podpora" if cs else "Support",
+                                                      url="https://tickettreat.eu/support"))
+                # Never dispatch old handlers, even for admins. This prevents
+                # legacy broadcast callbacks and other pre-retirement actions.
+                _raw_send_message(sender.id, notice, reply_markup=keyboard)
             except Exception as exc:
                 print(f"TicketTreat retirement reply failed: {type(exc).__name__}", flush=True)
-        if permitted:
-            _process_public_updates(permitted)
 
     bot.process_new_updates = _process_retired_updates
 

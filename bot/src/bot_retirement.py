@@ -6,6 +6,14 @@ def public_disabled():
     return os.getenv("TELEGRAM_PUBLIC_DISABLED", "").strip().lower() == "true"
 
 
+def migration_only():
+    return os.getenv("TELEGRAM_MIGRATION_ONLY", "").strip().lower() == "true"
+
+
+def retired_mode():
+    return public_disabled() or migration_only()
+
+
 def internal_ids(admin_ids):
     try:
         ids = {int(v.strip()) for v in os.getenv("TELEGRAM_INTERNAL_IDS", "").split(",")

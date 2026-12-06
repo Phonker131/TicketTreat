@@ -9,7 +9,10 @@ revoke its token, delete Telegram identities, or merge accounts by guessed email
    IDs. Bot IDs must also be in its existing ADMIN_IDS. Never commit actual IDs.
 3. On API set `TELEGRAM_RETIREMENT_NOTICE=true`. The operational outbox queues a
    bilingual notice once per registered Telegram ID (legacy and Mini App),
-   excluding the two owners. The public bot remains accessible during migration.
+   excluding the two owners. Set TELEGRAM_MIGRATION_ONLY=true on Bot to close
+   legacy chat commands while preserving the explicit account-migration button.
+   Keep API public authentication enabled until migration is verified; operational
+   notifications remain available for users who still need to migrate.
    Check outbox counts grouped by state for kind='bot_retirement'; blocked chats
    may be skipped and network failures retried. Telegram sendMessage has no
    provider idempotency guarantee across a crash after send but before commit.
