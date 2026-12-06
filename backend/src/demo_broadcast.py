@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session, deferred
 
 from db.base import Base
 from demo_event_alerts import EventAlertOptOut
+from demo_telegram_retirement import public_disabled
 
 LOG = logging.getLogger("tickettreat.broadcast")
 MAX_AUDIENCE_PER_CHANNEL = 50000
@@ -232,7 +233,7 @@ def _audience(db: Session, scope: str, event_id: int | None, main):
         ).all()
     ids = sorted({int(row[0]) for row in (bot_user_ids + miniapp_ids) if row[0] and int(row[0]) > 0})
     blocked = blocked_telegram_ids(db)
-    ids = [telegram_id for telegram_id in ids if telegram_id not in blocked]
+    ids = [] if public_disabled() else [telegram_id for telegram_id in ids if telegram_id not in blocked]
     if len(email_accounts) > MAX_AUDIENCE_PER_CHANNEL or len(ids) > MAX_AUDIENCE_PER_CHANNEL:
         raise HTTPException(413, "audience_exceeds_50000_per_channel")
     return email_accounts, ids
@@ -372,7 +373,7 @@ def install_broadcast_api(app, get_db, main):
             "email_recipients": len(emails),
             "telegram_recipients": len(ids),
             "email_available": configured(),
-            "telegram_available": bool(_telegram_token()),
+            "telegram_available": bool(_telegram_token()) and not public_disabled(),
             "service_only": True,
             "role": role_for(db, account),
         }
@@ -571,7 +572,7 @@ def _deliver_telegram(db: Session) -> bool:
     item.attempts += 1
     try:
         campaign = db.get(BroadcastCampaign, item.campaign_id)
-        if campaign is None or int(item.telegram_id) in blocked_telegram_ids(db):
+        if public_disabled() or campaign is None or int(item.telegram_id) in blocked_telegram_ids(db):
             item.state = "skipped"
         else:
             _send_telegram(campaign, int(item.telegram_id))
