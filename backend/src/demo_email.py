@@ -167,16 +167,19 @@ def queue_event_notice(db:Session, *, event, kind:str, message:str) -> int:
     from importlib import import_module
     main = import_module("main")
     recipients = []
+    seen_addresses = set()
     if email_ready:
         from demo_accounts import WebAccount
         from demo_account_recovery import email_is_verified
         tickets = db.query(main.DemoTicket).filter(
             main.DemoTicket.event_id == event.id,
             main.DemoTicket.ticket_status == "active",
-        ).all()
+        ).order_by(main.DemoTicket.id).all()
         for ticket in tickets:
             account = db.query(WebAccount).filter(WebAccount.guest_id == ticket.guest_id).first()
-            if account and email_is_verified(db, account.id):
+            address = (account.email or "").strip().lower() if account else ""
+            if address and address not in seen_addresses and email_is_verified(db, account.id):
+                seen_addresses.add(address)
                 recipients.append((ticket, account))
 
     # A notice record is shared by both channel outboxes, even when the event
