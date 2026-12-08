@@ -63,8 +63,8 @@ def _aware(value: datetime) -> datetime:
 
 
 def bot_ready() -> bool:
-    from demo_telegram_retirement import public_disabled
-    if public_disabled():
+    from demo_telegram_retirement import public_channels_disabled
+    if public_channels_disabled():
         return False
     token = os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN", "").strip()
     return len(token) >= 20

@@ -28,6 +28,8 @@ def install_principal_api(app,get_db,main):
         db: Session=Depends(get_db),
     ):
         if x_telegram_init_data:
+            from demo_telegram_retirement import require_public_booking
+            require_public_booking()
             from demo_telegram import verified_telegram_user,DemoTelegramIdentity
             tg=verified_telegram_user(
                 x_telegram_init_data,os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN","").strip())
@@ -52,6 +54,8 @@ def install_principal_api(app,get_db,main):
                         and db.query(DemoTelegramIdentity.telegram_id).filter(
                             DemoTelegramIdentity.guest_id == account.guest_id).first()):
                     raise HTTPException(403,"email_verification_required")
+                from demo_telegram_retirement import require_public_booking
+                require_public_booking()
             guest=db.query(main.DemoGuest).filter(
                 main.DemoGuest.id==account.guest_id).first()
         if guest is None:

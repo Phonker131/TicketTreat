@@ -2963,6 +2963,8 @@ def authorize_guest_request(
 
     from demo_account_bans import require_verified_guest_active
     if telegram_init_data:
+        from demo_telegram_retirement import require_public_booking
+        require_public_booking()
         user = verified_telegram_user(
             telegram_init_data,
             os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN", "").strip(),
@@ -2994,6 +2996,8 @@ def authorize_guest_request(
                     if email_is_verified(db, account.id):
                         require_verified_guest_active(db, guest.id)
                         return
+                    from demo_telegram_retirement import require_public_booking
+                    require_public_booking()
                     # Telegram-only web sessions are first-party sessions for
                     # the already HMAC/OIDC-verified Telegram identity. Never
                     # grant these sessions organizer/admin powers.

@@ -4,6 +4,10 @@ The public bot token remains available for explicitly allowlisted, verified
 global administrators. Rollout flags default to false.
 """
 import os
+import json
+import urllib.request
+
+MIGRATION_READY_URL = "https://tickettreat.eu/api/telegram-retirement-ready"
 
 from fastapi import HTTPException
 
@@ -14,6 +18,47 @@ def notice_enabled() -> bool:
 
 def public_disabled() -> bool:
     return os.getenv("TELEGRAM_PUBLIC_DISABLED", "").strip().lower() == "true"
+
+
+def migration_only() -> bool:
+    return os.getenv("TELEGRAM_MIGRATION_ONLY", "").strip().lower() == "true"
+
+
+def public_channels_disabled() -> bool:
+    return public_disabled() or migration_only()
+
+
+def migration_frontend_ready() -> bool:
+    """Fail closed until the existing-account recovery page is deployed."""
+    if not migration_only() or public_disabled():
+        return False
+    try:
+        from demo_telegram_oidc import credentials
+        credentials()
+        request = urllib.request.Request(MIGRATION_READY_URL, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            if response.geturl() != MIGRATION_READY_URL or response.status != 200:
+                return False
+            return json.loads(response.read(4096)) == {"telegram_migration_ready": True, "version": 1}
+    except Exception:
+        return False
+
+
+def require_migration_identity(db, main, telegram_id: int) -> None:
+    """During retirement accept signed proof only for a pre-existing Telegram user."""
+    if not migration_only():
+        return
+    from demo_telegram import DemoTelegramIdentity
+    if (db.query(DemoTelegramIdentity.telegram_id).filter(
+            DemoTelegramIdentity.telegram_id == telegram_id).first() is None
+            and db.query(main.User.telegram_id).filter(
+                main.User.telegram_id == telegram_id).first() is None):
+        raise HTTPException(410, "telegram_public_service_retired")
+
+
+def require_public_booking() -> None:
+    if public_channels_disabled():
+        raise HTTPException(410, "telegram_public_service_retired")
 
 
 def internal_ids() -> set[int]:
@@ -43,21 +88,21 @@ def internal_recipient(db, telegram_id: int) -> bool:
 def retirement_message(language: str) -> tuple[str, dict]:
     if language == "cs":
         text = ("<b>TicketTreat se přesouvá na web</b>\n\n"
-                "Veřejný Telegram bot bude ukončen. Vstupenky a rezervace zůstávají "
+                "Veřejný Telegram bot byl ukončen. Vstupenky a rezervace zůstávají "
                 "zachovány. Na webu používejte svůj stávající účet. Pokud máte přístup "
-                "jen přes Telegram, přesuňte si účet ještě před ukončením; nevytvářejte "
+                "jen přes Telegram, přesuňte si stávající účet; nevytvářejte "
                 "duplicitní účet. Pokud potřebujete pomoc, kontaktujte podporu.")
         label, support, migrate = "Otevřít TicketTreat", "Podpora", "Přenést účet / přidat e-mail"
     else:
         text = ("<b>TicketTreat is moving to the website</b>\n\n"
-                "The public Telegram bot will be discontinued. Your tickets and "
+                "The public Telegram bot has closed. Your tickets and "
                 "registrations will be preserved. Use your existing account on the website. "
-                "If you only have Telegram access, migrate your account before the "
-                "shutdown; do not create a duplicate account. Contact support if you "
+                "If you only have Telegram access, migrate your existing account; "
+                "do not create a duplicate account. Contact support if you "
                 "need help.")
         label, support, migrate = "Open TicketTreat", "Support", "Migrate account / add email"
     return text, {"inline_keyboard": [[{"text": label, "url": "https://tickettreat.eu"}],
-                                      [{"text": migrate, "web_app": {"url": "https://tickettreat.eu/profile"}}],
+                                      [{"text": migrate, "url": "https://tickettreat.eu/login?telegram_migration=1"}],
                                       [{"text": support, "url": "https://tickettreat.eu/support"}]]}
 
 

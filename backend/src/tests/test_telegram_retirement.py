@@ -40,3 +40,45 @@ class TelegramRetirementTests(unittest.TestCase):
             text, keyboard = retirement_message(locale)
             self.assertTrue(text)
             self.assertEqual(keyboard["inline_keyboard"][0][0]["url"], "https://tickettreat.eu")
+            self.assertEqual(keyboard["inline_keyboard"][1][0]["url"], "https://tickettreat.eu/login?telegram_migration=1")
+
+
+    def test_migration_only_closes_public_channels_without_disabling_identity_proof(self):
+        from demo_telegram_retirement import public_channels_disabled, require_public_booking
+        with patch.dict(os.environ, {"TELEGRAM_MIGRATION_ONLY": "true"}, clear=True):
+            self.assertTrue(public_channels_disabled())
+            self.assertFalse(public_disabled())
+            require_public_telegram()
+            with self.assertRaises(HTTPException) as ctx:
+                require_public_booking()
+            self.assertEqual(ctx.exception.status_code, 410)
+
+
+    def test_migration_only_rejects_unknown_telegram_identity(self):
+        from demo_telegram_retirement import require_migration_identity
+        from types import SimpleNamespace
+        with patch.dict(os.environ, {"TELEGRAM_MIGRATION_ONLY": "true"}, clear=True):
+            db = MagicMock()
+            db.query.return_value.filter.return_value.first.return_value = None
+            main = SimpleNamespace(User=MagicMock())
+            with self.assertRaises(HTTPException) as ctx:
+                require_migration_identity(db, main, 123)
+            self.assertEqual(ctx.exception.status_code, 410)
+            db.query.return_value.filter.return_value.first.return_value = (123,)
+            require_migration_identity(db, main, 123)
+
+
+    def test_notice_readiness_requires_migration_page_and_oidc(self):
+        from demo_telegram_retirement import migration_frontend_ready, MIGRATION_READY_URL
+        with patch.dict(os.environ, {"TELEGRAM_MIGRATION_ONLY": "true"}, clear=True):
+            with patch("demo_telegram_oidc.credentials", return_value=("1","secret","https://tickettreat.eu/api/auth/telegram/callback")):
+                with patch("demo_telegram_retirement.urllib.request.urlopen") as call:
+                    response = call.return_value.__enter__.return_value
+                    response.geturl.return_value = MIGRATION_READY_URL
+                    response.status = 200
+                    response.read.return_value = b'{"telegram_migration_ready":true,"version":1}'
+                    self.assertTrue(migration_frontend_ready())
+                    response.read.return_value = b'{"telegram_migration_ready":false,"version":1}'
+                    self.assertFalse(migration_frontend_ready())
+                    response.geturl.return_value = "https://example.invalid"
+                    self.assertFalse(migration_frontend_ready())
