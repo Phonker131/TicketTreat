@@ -4,6 +4,10 @@ The public bot token remains available for explicitly allowlisted, verified
 global administrators. Rollout flags default to false.
 """
 import os
+import json
+import urllib.request
+
+MIGRATION_READY_URL = "https://tickettreat.eu/api/telegram-retirement-ready"
 
 from fastapi import HTTPException
 
@@ -22,6 +26,22 @@ def migration_only() -> bool:
 
 def public_channels_disabled() -> bool:
     return public_disabled() or migration_only()
+
+
+def migration_frontend_ready() -> bool:
+    """Fail closed until the existing-account recovery page is deployed."""
+    if not migration_only() or public_disabled():
+        return False
+    try:
+        from demo_telegram_oidc import credentials
+        credentials()
+        request = urllib.request.Request(MIGRATION_READY_URL, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            if response.geturl() != MIGRATION_READY_URL or response.status != 200:
+                return False
+            return json.loads(response.read(4096)) == {"telegram_migration_ready": True, "version": 1}
+    except Exception:
+        return False
 
 
 def require_migration_identity(db, main, telegram_id: int) -> None:

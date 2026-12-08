@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from db.base import Base
 from demo_telegram_retirement import (notice_enabled, public_channels_disabled, internal_ids,
-    internal_recipient, retirement_message, registered_telegram_ids, migration_report)
+    internal_recipient, retirement_message, registered_telegram_ids, migration_report, migration_frontend_ready)
 
 LOG = logging.getLogger("tickettreat.telegram_notifications")
 PRAGUE = ZoneInfo("Europe/Prague")
@@ -124,6 +124,8 @@ def queue_retirement_notices(db: Session, main) -> int:
     ids = sorted(registered_telegram_ids(db, main) - protected - existing)
     if len(ids) > MAX_RECIPIENTS:
         raise ValueError("telegram_retirement_audience_too_large")
+    if not ids or not migration_frontend_ready():
+        return 0
     languages = _recipient_languages(db, ids, main)
     now = datetime.now(timezone.utc)
     if ids:
