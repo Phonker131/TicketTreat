@@ -180,6 +180,9 @@ class QRWaitlistE2E(unittest.TestCase):
                 db.flush()
                 if db.get(VerifiedEmail,account.id) is None:
                     db.add(VerifiedEmail(account_id=account.id,verified_at=now()))
+                # Operational cancellation messages are not newsletters.
+                from demo_broadcast import BroadcastPreference
+                db.add(BroadcastPreference(account_id=account.id,email_enabled=False,telegram_enabled=False))
                 db.commit()
 
             with patch("demo_email.configured",return_value=True):
@@ -189,11 +192,17 @@ class QRWaitlistE2E(unittest.TestCase):
                 stopped=client.post(f"/demo/manage/events/{event_id}/cancel",headers=headers,
                     json={"reason":"Organizer has cancelled this event for technical reasons."})
                 self.assertEqual(stopped.status_code,200,stopped.text)
+                repeated=client.post(f"/demo/manage/events/{event_id}/cancel",headers=headers,
+                    json={"reason":"Repeated cancellation must not notify a second time."})
+                self.assertEqual(repeated.status_code,409,repeated.text)
             from demo_email import EmailOutbox,EventNotice,render_email
             with SessionLocal() as db:
                 notices=db.query(EventNotice).filter(EventNotice.event_id==event_id).all()
                 self.assertEqual({notice.kind for notice in notices},{"change","cancel"})
+                self.assertEqual(len(notices),2)
+                cancellation=next(n for n in notices if n.kind=="cancel")
                 messages=db.query(EmailOutbox).filter(EmailOutbox.notice_id.in_([n.id for n in notices])).all()
+                self.assertEqual(sum(m.notice_id==cancellation.id for m in messages),1)
                 self.assertEqual(len(messages),2)
                 reminders=db.query(EmailOutbox).filter(EmailOutbox.kind=="reminder",EmailOutbox.ticket_id==promoted.json()[0]["id"]).all()
                 # At five days to go, 7d is correctly skipped: only 24h and 3h.
@@ -205,6 +214,10 @@ class QRWaitlistE2E(unittest.TestCase):
                         payload=render_email(mail,db)
                         self.assertEqual(payload["to"],[email])
                         self.assertIn("TicketTreat",payload["html"])
+                        if mail.notice_id==cancellation.id:
+                            self.assertIn("Event cancellation",payload["subject"])
+                            self.assertIn("Organizer has cancelled this event for technical reasons.",payload["text"])
+                            self.assertNotIn("attachments",payload)
                 active=db.get(main.DemoTicket,promoted.json()[0]["id"])
                 self.assertEqual(active.payment_status,"not_required")
             self.assertIsNotNone(scan.json()["ticket"]["checked_in_at"])

@@ -924,7 +924,9 @@ def install_demo_roles(app, get_db, main):
         account:WebAccount=Depends(managing),db:Session=Depends(get_db),
     ):
         ensure_owner(db,event_id,account)
-        event=db.query(main.Event).filter(main.Event.id==event_id).first()
+        # Serialize against checkout, event edits, and concurrent cancellation.
+        # Snapshot active recipients before invalidating tickets, in one transaction.
+        event=db.query(main.Event).filter(main.Event.id==event_id).with_for_update().first()
         if event is None:
             raise HTTPException(status_code=404,detail="event_not_found")
         if event.is_cancelled:

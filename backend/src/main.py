@@ -1867,6 +1867,10 @@ def cancel_event(
     payload: EventCancellationCreate,
     db: Session = Depends(get_db),
 ):
+    # The canonical website handler owns the transactional notice outbox and
+    # ticket invalidation. Do not silently cancel through the legacy bot service.
+    if security_enabled() and _canonical_bot_registration_enabled():
+        raise HTTPException(409, "use_website_event_cancellation")
     event = (
         db.query(Event)
         .filter(Event.id == event_id)
