@@ -383,35 +383,61 @@ body { background-image: none; }
 }
 
 
-/* Event cancellation always appears in the viewport (not below the gallery).
-   Native <dialog> provides Escape handling, focus containment and background inertness. */
-.tt-event-cancel-dialog {
+/* Event cancellation uses the same theme tokens as the surrounding dashboard.
+   Native <dialog> provides Escape handling, focus containment and background inertness.
+   The scoped overrides also win against the legacy global button/form palette. */
+html body .app-shell .tt-event-cancel-dialog {
   box-sizing:border-box;
   width:min(600px,calc(100vw - 32px));
   max-width:calc(100vw - 32px);
   max-height:calc(100dvh - 48px);
   margin:auto;
   padding:clamp(18px,4vw,30px);
-  background:var(--tt-white);
-  color:var(--tt-keyline);
-  border:3px solid var(--tt-keyline);
+  background:var(--tp-surf)!important;
+  color:var(--tp-fg)!important;
+  border:1.5px solid color-mix(in srgb,var(--tp-fg) 30%,var(--tp-surf));
   border-radius:22px;
-  box-shadow:7px 7px 0 var(--tt-keyline);
+  box-shadow:0 20px 70px rgba(0,0,0,.38);
   overflow-x:hidden;
   overflow-y:auto;
+  overscroll-behavior:contain;
 }
 .tt-event-cancel-dialog:not([open]) {display:none;}
 .tt-event-cancel-dialog::backdrop {background:rgba(2,7,10,.72);}
 .tt-event-cancel-dialog h2 {font-family:var(--tt-font-display);font-size:clamp(24px,5vw,34px);margin:0;}
 .tt-event-cancel-dialog p {margin:0;line-height:1.55;overflow-wrap:anywhere;}
-.tt-event-cancel-dialog textarea {min-width:0;max-width:100%;box-sizing:border-box;resize:vertical;}
+html body .app-shell .tt-event-cancel-dialog :is(h2,p,label,strong) {
+  color:var(--tp-fg)!important;
+}
+html body .app-shell .tt-event-cancel-dialog textarea {
+  width:100%;min-width:0;max-width:100%;box-sizing:border-box;resize:vertical;
+  background:var(--tp-surf2)!important;color:var(--tp-fg)!important;
+  border:1.5px solid color-mix(in srgb,var(--tp-fg) 45%,var(--tp-surf2))!important;
+  font-size:16px;
+}
+html body .app-shell .tt-event-cancel-dialog textarea::placeholder {
+  color:var(--tp-mute)!important;opacity:1;
+}
 .tt-event-cancel-dialog .status {justify-self:start;}
-.tt-cancel-required {font-weight:500;color:var(--muted);}
-.tt-cancel-counter {margin-top:-10px;text-align:right;color:var(--muted);font-size:12px;}
+html body .app-shell .tt-event-cancel-dialog :is(.tt-cancel-required,.tt-cancel-counter) {
+  color:var(--tp-mute)!important;
+}
+.tt-cancel-required {font-weight:500;}
+.tt-cancel-counter {margin-top:-10px;text-align:right;font-size:12px;}
 .tt-event-cancel-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:7px;}
 .tt-event-cancel-actions .button {flex:1 1 190px;max-width:100%;white-space:normal;}
+html body .app-shell .tt-event-cancel-dialog .button-outline {
+  background:transparent!important;color:var(--tp-fg)!important;
+  border:1.5px solid color-mix(in srgb,var(--tp-fg) 65%,var(--tp-surf))!important;
+}
+html body .app-shell .tt-event-cancel-dialog .button-outline:hover:not(:disabled) {
+  background:var(--tp-surf2)!important;border-color:var(--tp-fg)!important;
+}
+html body .app-shell .tt-event-cancel-dialog :is(textarea,button):focus-visible {
+  outline:2px solid var(--tp-fg)!important;outline-offset:3px;
+}
 @media(max-width:480px) {
-  .tt-event-cancel-dialog {max-height:calc(100dvh - 32px);padding:18px;border-radius:18px;box-shadow:4px 4px 0 var(--tt-keyline);}
+  html body .app-shell .tt-event-cancel-dialog {max-height:calc(100dvh - 32px);padding:16px;border-radius:18px;}
   .tt-event-cancel-actions {display:grid;grid-template-columns:minmax(0,1fr);}
   .tt-event-cancel-actions .button {width:100%;min-height:48px;}
 }
