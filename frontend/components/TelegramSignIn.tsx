@@ -149,7 +149,7 @@ export function TelegramSignIn({link=false,compact=false,migration=false}:{link?
     }catch{setMessage("unavailable");setBusy(false);}
   }
 
-  const buttonLabel=migration?(language==="cs"?"Ověřit stávající účet":"Verify existing account"):link?tr.link:tr.signIn;
+  const buttonLabel=link?tr.link:migration?(language==="cs"?"Ověřit stávající účet":"Verify existing account"):tr.signIn;
   return <div className={compact?`tt-auth-provider${browserFlow||message?" tt-auth-provider--expanded":""}`:"form-stack"}>
     {message && <p className={message==="success"?"form-note":"state-card state-error"} role={message==="success"?"status":"alert"}>
       {tr[message as keyof typeof tr] || tr.failed}

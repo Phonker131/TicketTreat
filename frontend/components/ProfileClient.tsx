@@ -435,6 +435,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         if (!mounted) return;
         if (p) {
           loadProfile(p);
+          if(callbackUrl.searchParams.get("telegram_migration")==="1" && p.account.role==="global_admin")setActiveTab("connections");
           if (telegramResult==="success" && !p.email_verified) {
             clearTelegramCallback();
             setActiveTab("connections");
@@ -869,6 +870,12 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
             </form>
             </div>
             <div id="profile-panel-connections" role="tabpanel" aria-labelledby="profile-tab-connections" hidden={activeTab !== "connections"}>
+              {telegramMigration&&profile.account.role==="global_admin"&&<section className="panel form-stack" aria-label="Private administrator Telegram alerts">
+                <h3>{language==="cs"?"Interní upozornění správce":"Private administrator alerts"}</h3>
+                <p className="form-note">{language==="cs"?"Pro interní upozornění ověřte svůj vlastní účet Telegram. Je nutný ověřený e-mail a vícefaktorové ověření. Veřejný bot zůstává uzavřen.":"Verify your own Telegram account for private administrative alerts. A verified email and multifactor authentication are required. The public bot remains closed."}</p>
+                {profile.email_verified?<TelegramSignIn link migration />:<p className="form-note">{ui.verifyEmailHelp}</p>}
+                <Link href="/security/mfa" className="button button-outline">{ui.mfaManage}</Link>
+              </section>}
               {profile.email_verified && !profile.guest.telegram_id && telegramProfile && <section className="panel form-stack">
                 <h3>{ui.telegramTitle}</h3>
                 {profile.guest.telegram_id ? <p className="form-note">✓ {ui.telegramLinked}</p> : <>
