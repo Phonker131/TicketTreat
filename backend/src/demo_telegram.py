@@ -150,6 +150,8 @@ def _telegram_link(db: Session, main, account, user: dict, background_tasks: Bac
 
     require_account_active(db, account)
     telegram_id = user["id"]
+    from demo_telegram_retirement import require_migration_identity
+    require_migration_identity(db, main, telegram_id)
     from demo_identity_registry import serialize_telegram_principal
     serialize_telegram_principal(db, telegram_id)
     link = db.query(DemoTelegramIdentity).filter(
@@ -439,6 +441,8 @@ def install_telegram_auth(app, get_db, main) -> None:
             raise HTTPException(status_code=503, detail="telegram_miniapp_requires_isolated_api")
         user = verified_telegram_user(payload.init_data, token)
         telegram_id = user["id"]
+        from demo_telegram_retirement import require_migration_identity
+        require_migration_identity(db, main, telegram_id)
         # Check an existing canonical account before profile refresh, legacy
         # reconciliation or any other Mini App side effects.
         existing_link=db.query(DemoTelegramIdentity).filter(
@@ -536,8 +540,8 @@ def send_miniapp_ticket_notice(
     A Telegram bot cannot initiate a DM to a user who never started it.
     Do not send raw bearer/QR tokens in messages or logs.
     """
-    from demo_telegram_retirement import public_disabled
-    if public_disabled():
+    from demo_telegram_retirement import public_channels_disabled
+    if public_channels_disabled():
         return
     bot_token = os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN", "").strip()
     web_url = os.getenv("WEB_APP_URL", "").strip().rstrip("/")

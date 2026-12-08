@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from db.base import Base
-from demo_telegram_retirement import (notice_enabled, public_disabled, internal_ids,
+from demo_telegram_retirement import (notice_enabled, public_channels_disabled, internal_ids,
     internal_recipient, retirement_message, registered_telegram_ids, migration_report)
 
 LOG = logging.getLogger("tickettreat.telegram_notifications")
@@ -98,7 +98,7 @@ def _recipient_languages(db: Session, ids: list[int], main) -> dict[int, str]:
 
 
 def _insert_rows(db: Session, rows: list[dict]) -> None:
-    if public_disabled():
+    if public_channels_disabled():
         from demo_admin_telegram_alerts import KINDS as ADMIN_KINDS
         allowed = ADMIN_KINDS | {"organizer_activity"}
         ids = internal_ids()
@@ -115,12 +115,13 @@ def queue_retirement_notices(db: Session, main) -> int:
     """Durably queue one service migration notice per registered Telegram ID."""
     if not notice_enabled() or not configured() or not internal_ids():
         return 0
-    if not all(internal_recipient(db, i) for i in internal_ids()):
-        LOG.warning("Telegram retirement notice blocked: internal owner verification incomplete")
-        return 0
+    # The migration message contains no private data and is independent of
+    # the signed owner verification used for privileged internal alerts.
+    from demo_admin_telegram_alerts import linked_global_admins
+    protected = internal_ids() | {tg_id for _, tg_id in linked_global_admins(db)}
     existing = {int(row[0]) for row in db.query(TelegramNotificationOutbox.telegram_id)
                 .filter(TelegramNotificationOutbox.kind == "bot_retirement").all()}
-    ids = sorted(registered_telegram_ids(db, main) - internal_ids() - existing)
+    ids = sorted(registered_telegram_ids(db, main) - protected - existing)
     if len(ids) > MAX_RECIPIENTS:
         raise ValueError("telegram_retirement_audience_too_large")
     languages = _recipient_languages(db, ids, main)
@@ -431,13 +432,14 @@ def _deliver_one(db: Session, main) -> bool:
         from demo_admin_telegram_alerts import KINDS as ADMIN_KINDS
         event = db.get(main.Event, row.event_id) if row.kind not in ADMIN_KINDS | {"bot_retirement"} else None
         if row.kind == "bot_retirement":
-            if not internal_ids() or int(row.telegram_id) in internal_ids():
+            from demo_admin_telegram_alerts import linked_global_admins
+            if not internal_ids() or int(row.telegram_id) in internal_ids() or linked_global_admins(db, int(row.telegram_id)):
                 row.state = "skipped"
             else:
                 message, keyboard = retirement_message(row.language)
                 _send_message(int(row.telegram_id), message, keyboard)
                 row.state = "sent"
-        elif public_disabled() and (row.kind not in ADMIN_KINDS | {"organizer_activity"}
+        elif public_channels_disabled() and (row.kind not in ADMIN_KINDS | {"organizer_activity"}
                                    or not internal_recipient(db, int(row.telegram_id))):
             row.state = "skipped"
         elif row.kind in ADMIN_KINDS:
@@ -603,6 +605,7 @@ def install_notification_worker(app, session_factory, main) -> None:
         def run():
             LOG.info("TicketTreat Telegram operational notification worker started.")
             last_sync = 0.0
+            last_report = None
             while True:
                 try:
                     if time.monotonic() - last_sync >= 60:
@@ -614,10 +617,13 @@ def install_notification_worker(app, session_factory, main) -> None:
                                     TelegramNotificationOutbox.state, func.count(TelegramNotificationOutbox.id)
                                 ).filter(TelegramNotificationOutbox.kind == "bot_retirement")
                                 .group_by(TelegramNotificationOutbox.state).all())
-                                LOG.info("Telegram retirement readiness: %s", json.dumps(report, sort_keys=True))
+                                snapshot = json.dumps(report, sort_keys=True)
+                                if snapshot != last_report:
+                                    LOG.warning("Telegram retirement readiness: %s", snapshot)
+                                    last_report = snapshot
                                 queue_retirement_notices(db, main)
                                 db.commit()
-                        if not public_disabled():
+                        if not public_channels_disabled():
                             from demo_event_alerts import queue_public_events
                             with session_factory() as db:
                                 queue_public_events(db, main, datetime.now(timezone.utc))

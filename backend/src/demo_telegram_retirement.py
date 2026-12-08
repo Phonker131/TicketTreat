@@ -16,6 +16,31 @@ def public_disabled() -> bool:
     return os.getenv("TELEGRAM_PUBLIC_DISABLED", "").strip().lower() == "true"
 
 
+def migration_only() -> bool:
+    return os.getenv("TELEGRAM_MIGRATION_ONLY", "").strip().lower() == "true"
+
+
+def public_channels_disabled() -> bool:
+    return public_disabled() or migration_only()
+
+
+def require_migration_identity(db, main, telegram_id: int) -> None:
+    """During retirement accept signed proof only for a pre-existing Telegram user."""
+    if not migration_only():
+        return
+    from demo_telegram import DemoTelegramIdentity
+    if (db.query(DemoTelegramIdentity.telegram_id).filter(
+            DemoTelegramIdentity.telegram_id == telegram_id).first() is None
+            and db.query(main.User.telegram_id).filter(
+                main.User.telegram_id == telegram_id).first() is None):
+        raise HTTPException(410, "telegram_public_service_retired")
+
+
+def require_public_booking() -> None:
+    if public_channels_disabled():
+        raise HTTPException(410, "telegram_public_service_retired")
+
+
 def internal_ids() -> set[int]:
     """Fail closed: exactly two distinct positive Telegram IDs must be configured."""
     try:

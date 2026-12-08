@@ -241,6 +241,9 @@ def ensure_telegram_web_account(db: Session, DemoGuest, claims: dict, *,
     from demo_roles import WebAccountRole
 
     telegram_id = int(claims["id"])
+    from demo_telegram_retirement import require_migration_identity
+    from importlib import import_module
+    require_migration_identity(db, import_module("main"), telegram_id)
     from demo_identity_registry import (
         serialize_telegram_principal, authenticated_provider_account,
         enforce_registry_mode,

@@ -40,3 +40,14 @@ class TelegramRetirementTests(unittest.TestCase):
             text, keyboard = retirement_message(locale)
             self.assertTrue(text)
             self.assertEqual(keyboard["inline_keyboard"][0][0]["url"], "https://tickettreat.eu")
+
+
+    def test_migration_only_closes_public_channels_without_disabling_identity_proof(self):
+        from demo_telegram_retirement import public_channels_disabled, require_public_booking
+        with patch.dict(os.environ, {"TELEGRAM_MIGRATION_ONLY": "true"}, clear=True):
+            self.assertTrue(public_channels_disabled())
+            self.assertFalse(public_disabled())
+            require_public_telegram()
+            with self.assertRaises(HTTPException) as ctx:
+                require_public_booking()
+            self.assertEqual(ctx.exception.status_code, 410)

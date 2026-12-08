@@ -28,6 +28,8 @@ def install_principal_api(app,get_db,main):
         db: Session=Depends(get_db),
     ):
         if x_telegram_init_data:
+            from demo_telegram_retirement import require_public_booking
+            require_public_booking()
             from demo_telegram import verified_telegram_user,DemoTelegramIdentity
             tg=verified_telegram_user(
                 x_telegram_init_data,os.getenv("TELEGRAM_MINIAPP_BOT_TOKEN","").strip())
@@ -42,6 +44,8 @@ def install_principal_api(app,get_db,main):
             from demo_account_recovery import email_is_verified
             account,_=session_for(db,authorization)
             if not email_is_verified(db,account.id):
+                from demo_telegram_retirement import require_public_booking
+                require_public_booking()
                 # A Telegram-only account uses the same verified Telegram
                 # identity in the browser via OIDC; no email is required for
                 # participant tickets. Never bypass MFA/role guards.
