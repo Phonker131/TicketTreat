@@ -61,6 +61,13 @@ for(const width of [320,375,390,430,768,850,1024,1199]){
     // Messages now has its own public navigation item; administrator links
     // remain conditional on the signed-in account.
     await expect(nav.getByRole("link")).toHaveCount(7);
+    // Tablet opening animates scale(.98) to scale(1). Bounding boxes are
+    // transformed while scrollWidth is not; measure stable open geometry.
+    await expect.poll(()=>nav.evaluate(el=>{
+      const style=getComputedStyle(el);
+      const matrix=style.transform==="none"?new DOMMatrixReadOnly():new DOMMatrixReadOnly(style.transform);
+      return Number(style.opacity)===1&&Math.abs(matrix.a-1)<0.0001&&Math.abs(matrix.d-1)<0.0001;
+    })).toBe(true);
     const rects=await nav.getByRole("link").evaluateAll(links=>links.map(link=>{
       const rect=link.getBoundingClientRect();
       return {left:rect.left,right:rect.right,width:rect.width,scrollWidth:link.scrollWidth};

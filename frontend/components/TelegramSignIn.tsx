@@ -48,7 +48,7 @@ const words={
   }
 };
 
-export function TelegramSignIn({link=false,compact=false}:{link?:boolean;compact?:boolean}) {
+export function TelegramSignIn({link=false,compact=false,migration=false}:{link?:boolean;compact?:boolean;migration?:boolean}) {
   const {language}=useLanguage();const tr=words[language];
   const [enabled,setEnabled]=useState(false);
   const [botFallback,setBotFallback]=useState(false);
@@ -65,7 +65,7 @@ export function TelegramSignIn({link=false,compact=false}:{link?:boolean;compact
       fetch("/api/gateway/demo/auth/telegram/browser/status",{cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
     ]).then(([oidc,bot])=>{
       setEnabled(oidc.enabled===true);
-      setBotFallback(bot.enabled===true);
+      setBotFallback(!migration&&bot.enabled===true);
     }).finally(()=>setReady(true));
     const url=new URL(window.location.href);
     const result=url.searchParams.get("telegram");
@@ -149,7 +149,7 @@ export function TelegramSignIn({link=false,compact=false}:{link?:boolean;compact
     }catch{setMessage("unavailable");setBusy(false);}
   }
 
-  const buttonLabel=link?tr.link:tr.signIn;
+  const buttonLabel=migration?(language==="cs"?"Ověřit stávající účet":"Verify existing account"):link?tr.link:tr.signIn;
   return <div className={compact?`tt-auth-provider${browserFlow||message?" tt-auth-provider--expanded":""}`:"form-stack"}>
     {message && <p className={message==="success"?"form-note":"state-card state-error"} role={message==="success"?"status":"alert"}>
       {tr[message as keyof typeof tr] || tr.failed}

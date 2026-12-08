@@ -8,6 +8,7 @@ import Link from "next/link";
 import {takeBooking} from "@/lib/booking-return";
 import {GoogleSignIn} from "@/components/GoogleSignIn";
 import {FacebookSignIn} from "@/components/FacebookSignIn";
+import {TelegramSignIn} from "@/components/TelegramSignIn";
 import {getTelegramWebApp} from "@/lib/telegram";
 import { FormEvent, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
@@ -352,6 +353,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
   const displayMessage = (value:string) => value.startsWith('ui:') ? (ui[value.slice(3)] || tr[value.slice(3)] || value) : value;
   const [mode, setMode] = useState<"login"|"signup">("login");
   const [telegramProfile, setTelegramProfile] = useState<TelegramAuthResult|null>(null);
+  const [telegramMigration,setTelegramMigration]=useState(false);
   const [profile, setProfile] = useState<WebProfile|null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -409,6 +411,7 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
     // OIDC callbacks have already set the HttpOnly cookie on the server.
     // This browser marker is NOT a credential: validate the cookie via /auth/me.
     const callbackUrl = new URL(window.location.href);
+    setTelegramMigration(callbackUrl.searchParams.get("telegram_migration")==="1");
     const telegramResult = callbackUrl.searchParams.get("telegram");
     const facebookResult = callbackUrl.searchParams.get("facebook");
     const existingWebMarker = Boolean(getWebToken());
@@ -432,6 +435,12 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
         if (!mounted) return;
         if (p) {
           loadProfile(p);
+          if (telegramResult==="success" && !p.email_verified) {
+            clearTelegramCallback();
+            setActiveTab("connections");
+            setNotice(language==="cs"?"Dokončete převod účtu ověřením e-mailu.":"Complete your account migration by verifying your email.");
+            return;
+          }
           if (facebookResult==="success" && p.facebook_linked===true) {
             // Only a server-confirmed identity may show success, not the URL alone.
             const currentUrl=new URL(window.location.href);
@@ -974,6 +983,12 @@ export function ProfileClient({screen="profile"}:{screen?:"profile"|"login"|"rec
                 <Link href="/tickets" className="button button-outline">{tr.tickets}</Link>
               </div>
               <small className="tt-telegram-separate-note">{ui.telegramSeparate}</small>
+            </section>}
+            {telegramMigration&&<section className="panel form-stack" aria-label="Existing Telegram account recovery">
+              <h2>{language==="cs"?"Převod stávajícího účtu":"Recover an existing account"}</h2>
+              <p>{language==="cs"?"Veřejný bot skončil. Ověřte svůj původní účet a přidejte e-mail, abyste nepřišli o vstupenky. Nevytvářejte nový účet.":"The public bot has closed. Verify your existing account and add an email to keep your tickets. Do not create a new account."}</p>
+              <TelegramSignIn migration />
+              <Link href="/support" className="button button-outline">{language==="cs"?"Kontaktovat podporu":"Contact support"}</Link>
             </section>}
             <p className="form-note">{telegramProfile
               ? language==="cs"?"Účet TicketTreat už máš. Níže se přihlas jen pro propojení jiného stávajícího účtu."
