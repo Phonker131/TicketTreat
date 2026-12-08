@@ -565,6 +565,12 @@ export function AdminEventClient(){
           </div>)}
         </div>}</PhotoViewer>;
   const galleryIsFull=(event?.gallery_urls?.length||0)>=8;
+  // Cancellation invalidates tickets, but the complete registration history
+  // remains available. Do not equate history with currently valid tickets.
+  const guestHistoryCount=data?.tickets.length??0;
+  const guestCount=event?.is_cancelled?guestHistoryCount:(data?.tickets.filter(t=>t.ticket_status==="active").length??0);
+  const historyLabel=language==="cs"?"Historie registrací":language==="en"?"Registration history":language==="uk"?"Історія реєстрацій":"История регистраций";
+  const historyHint=language==="cs"?"Seznam obsahuje všechny zachované registrace včetně dříve zrušených. Vstupenky na zrušenou akci nejsou platné.":language==="en"?"All retained registrations are shown, including earlier cancellations. Tickets for this cancelled event are invalid.":language==="uk"?"Показано всі збережені реєстрації, зокрема скасовані раніше. Квитки на скасовану подію недійсні.":"Показаны все сохранённые регистрации, включая отменённые ранее. Билеты на отменённое мероприятие недействительны.";
   return <div className="app-shell"><AppHeader/><main className="page">
     <Link href="/admin" className="back-link">{tr("Organizer dashboard")}</Link>
     {loading&&<div className="state-card">{tr("Загрузка…")}</div>}
@@ -579,12 +585,12 @@ export function AdminEventClient(){
       <div className="tp-tabs" role="tablist" aria-label={TAB_WORDS[language].overview}>
         {TABS.filter(t=>t!=="moderation"||identity.role==="global_admin").map(t=><button key={t} type="button" role="tab" aria-selected={tab===t} onClick={()=>pickTab(t)}>
           {TAB_WORDS[language][t]}
-          {t==="guests"&&data&&<b className="tp-badge">{data.tickets.filter(x=>x.ticket_status==="active").length}</b>}
+          {t==="guests"&&data&&<b className="tp-badge">{guestCount}</b>}
         </button>)}
       </div>
       {tab==="overview"&&<div className="tp-tabpanel">
       <div className="tp-quick">
-        <div><strong>{event.registered_count??0}{event.max_participants?` / ${event.max_participants}`:""}</strong><span>{tr("Регистрации всего")}</span></div>
+        <div><strong>{event.is_cancelled?(data?guestHistoryCount:"-"):event.registered_count??0}{!event.is_cancelled&&event.max_participants?` / ${event.max_participants}`:""}</strong><span>{event.is_cancelled?historyLabel:tr("Регистрации всего")}</span></div>
         <div><strong>{data?data.tickets.filter(t=>t.checked_in_at).length:"-"}</strong><span>{tr("Пришли по QR")}</span></div>
         <div><strong>{data?data.waitlist.filter(w=>w.status==="waiting").length:"-"}</strong><span>{tr("Ожидают места")}</span></div>
         <div><strong>{event.starts_at?formatDate(event.starts_at,language):"-"}</strong><span>{tr("Дата и время")}</span></div>
@@ -953,13 +959,14 @@ export function AdminEventClient(){
       </dialog>
       {data&&<>
         <div className="stats-grid">
-          <div className="stat-card"><strong>{data.tickets.filter(t=>t.ticket_status==="active").length}</strong><span>{tr("Билеты")}</span></div>
+          <div className="stat-card"><strong>{guestCount}</strong><span>{event.is_cancelled?historyLabel:tr("Билеты")}</span></div>
           <div className="stat-card"><strong>{data.tickets.filter(t=>t.checked_in_at).length}</strong><span>{tr("Checked in")}</span></div>
           <div className="stat-card"><strong>{data.waitlist.filter(w=>w.status==="waiting").length}</strong><span>{tr("Waitlist")}</span></div>
         </div>
         <section className="panel">
-          <h2>{tr("Участники")}</h2>
-          <form onSubmit={admitByPrintedCode} className="tt-printed-code-form">
+          <h2>{event.is_cancelled?historyLabel:tr("Участники")}</h2>
+          {event.is_cancelled&&<p className="form-note">{historyHint}</p>}
+          {!event.is_cancelled&&<form onSubmit={admitByPrintedCode} className="tt-printed-code-form">
             <label htmlFor="tt-printed-code">{language==="cs"?"Přijmout podle kódu":language==="uk"?"Прийняти за кодом":language==="en"?"Admit by ticket code":"Принять по коду"}</label>
             <div className="tt-printed-code-inputs">
               <input id="tt-printed-code" type="text" autoCapitalize="characters" autoComplete="off" spellCheck={false}
@@ -970,7 +977,7 @@ export function AdminEventClient(){
             </div>
             <small>{language==="cs"?"Mezery, velikost písmen a záměny O/0, I/1 nevadí.":language==="uk"?"Пробіли, регістр і плутанина O/0, I/1 не заважають.":language==="en"?"Spaces, letter case and O/0 or I/1 do not matter.":"Пробелы, регистр и путаница O/0 или I/1 не мешают."}</small>
             {codeError&&<p className="tt-code-error" role="alert">{codeError}</p>}
-          </form>
+          </form>}
           <div className="participant-list">
           {!data.tickets.length&&<p>{tr("Пока нет билетов.")}</p>}
           {data.tickets.map(ticket=><div className="participant-row" key={ticket.id}>
@@ -979,9 +986,9 @@ export function AdminEventClient(){
               {ticket.ticket_status==="cancelled"&&!["free","legacy_free","registration_only","demo"].includes(ticket.payment_provider)&&
                 <small>{language==="cs"?"Externí platba: případné vrácení peněz řešte ručně":language==="en"?"External payment: verify any refund manually":language==="uk"?"Зовнішня оплата: перевірте можливе повернення коштів вручну":"Внешняя оплата: проверь возможный возврат вручную"}</small>}</div>
             <div className="participant-actions">
-              <span className={ticket.checked_in_at?"status status-success":"status status-demo"}>
-                {ticket.ticket_status==="cancelled"?tr("Cancelled"):ticket.checked_in_at?tr("Checked in"):(language==="cs"?"Registrován":language==="en"?"Registered":language==="uk"?"Записано":"Записан")}</span>
-              {ticket.ticket_status==="active"&&!ticket.checked_in_at&&<>
+              <span className={event.is_cancelled||ticket.ticket_status==="cancelled"?"status status-danger":ticket.checked_in_at?"status status-success":"status status-demo"}>
+                {event.is_cancelled||ticket.ticket_status==="cancelled"?tr("Cancelled"):ticket.checked_in_at?tr("Checked in"):(language==="cs"?"Registrován":language==="en"?"Registered":language==="uk"?"Записано":"Записан")}</span>
+              {!event.is_cancelled&&ticket.ticket_status==="active"&&!ticket.checked_in_at&&<>
                 <span className="status status-muted">{tr("Awaiting QR scan")}</span>
                 <button className="button button-outline" type="button" disabled={busy}
                   onClick={()=>manualCheckIn(ticket.id,[ticket.guest?.first_name,ticket.guest?.last_name].filter(Boolean).join(" ")||`#${ticket.id}`)}>{tr("Отметить вручную")}</button>
@@ -997,16 +1004,16 @@ export function AdminEventClient(){
         </div></section>
         <section className="panel"><h2>{tr("Лист ожидания")}</h2>
           {!data.waitlist.length&&<p>{tr("Пока пусто.")}</p>}
-          {data.waitlist.filter(w=>w.status==="waiting"||w.status==="offered").map(w=><div key={w.id} className="participant-row">
+          {data.waitlist.filter(w=>event.is_cancelled||w.status==="waiting"||w.status==="offered").map(w=><div key={w.id} className="participant-row">
             <strong>{w.guest.first_name} {w.guest.last_name}</strong>
             <div className="participant-actions">
-              <span className="status status-muted">{w.status==="offered"
+              <span className="status status-muted">{event.is_cancelled?(language==="cs"?"Historický záznam":language==="en"?"Historical entry":language==="uk"?"Історичний запис":"Историческая запись"):w.status==="offered"
                 ?language==="cs"?"Nabídnuto":language==="en"?"Place offered":language==="uk"?"Місце запропоновано":"Место предложено"
                 :tr("Waiting")}</span>
-              <button className="button button-outline tt-remove-attendee-button" type="button" disabled={busy}
+              {!event.is_cancelled&&<button className="button button-outline tt-remove-attendee-button" type="button" disabled={busy}
                 onClick={()=>askRemoveParticipant("waitlist",w.id,[w.guest.first_name,w.guest.last_name].filter(Boolean).join(" ")||`#${w.id}`)}>
                 {language==="cs"?"Odebrat z čekací listiny":language==="en"?"Remove from waitlist":language==="uk"?"Видалити з черги":"Убрать из ожидания"}
-              </button>
+              </button>}
             </div>
           </div>)}
         </section>
