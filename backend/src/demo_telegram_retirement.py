@@ -68,21 +68,21 @@ def internal_recipient(db, telegram_id: int) -> bool:
 def retirement_message(language: str) -> tuple[str, dict]:
     if language == "cs":
         text = ("<b>TicketTreat se přesouvá na web</b>\n\n"
-                "Veřejný Telegram bot bude ukončen. Vstupenky a rezervace zůstávají "
+                "Veřejný Telegram bot byl ukončen. Vstupenky a rezervace zůstávají "
                 "zachovány. Na webu používejte svůj stávající účet. Pokud máte přístup "
-                "jen přes Telegram, přesuňte si účet ještě před ukončením; nevytvářejte "
+                "jen přes Telegram, přesuňte si stávající účet; nevytvářejte "
                 "duplicitní účet. Pokud potřebujete pomoc, kontaktujte podporu.")
         label, support, migrate = "Otevřít TicketTreat", "Podpora", "Přenést účet / přidat e-mail"
     else:
         text = ("<b>TicketTreat is moving to the website</b>\n\n"
-                "The public Telegram bot will be discontinued. Your tickets and "
+                "The public Telegram bot has closed. Your tickets and "
                 "registrations will be preserved. Use your existing account on the website. "
-                "If you only have Telegram access, migrate your account before the "
-                "shutdown; do not create a duplicate account. Contact support if you "
+                "If you only have Telegram access, migrate your existing account; "
+                "do not create a duplicate account. Contact support if you "
                 "need help.")
         label, support, migrate = "Open TicketTreat", "Support", "Migrate account / add email"
     return text, {"inline_keyboard": [[{"text": label, "url": "https://tickettreat.eu"}],
-                                      [{"text": migrate, "web_app": {"url": "https://tickettreat.eu/profile"}}],
+                                      [{"text": migrate, "url": "https://tickettreat.eu/login?telegram_migration=1"}],
                                       [{"text": support, "url": "https://tickettreat.eu/support"}]]}
 
 

@@ -610,7 +610,7 @@ def install_notification_worker(app, session_factory, main) -> None:
                 try:
                     if time.monotonic() - last_sync >= 60:
                         with session_factory() as db:
-                            if notice_enabled():
+                            if notice_enabled() or public_channels_disabled():
                                 from sqlalchemy import func
                                 report = migration_report(db, main)
                                 report["notice_states"] = dict(db.query(

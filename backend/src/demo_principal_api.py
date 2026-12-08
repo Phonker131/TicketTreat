@@ -44,8 +44,6 @@ def install_principal_api(app,get_db,main):
             from demo_account_recovery import email_is_verified
             account,_=session_for(db,authorization)
             if not email_is_verified(db,account.id):
-                from demo_telegram_retirement import require_public_booking
-                require_public_booking()
                 # A Telegram-only account uses the same verified Telegram
                 # identity in the browser via OIDC; no email is required for
                 # participant tickets. Never bypass MFA/role guards.
@@ -56,6 +54,8 @@ def install_principal_api(app,get_db,main):
                         and db.query(DemoTelegramIdentity.telegram_id).filter(
                             DemoTelegramIdentity.guest_id == account.guest_id).first()):
                     raise HTTPException(403,"email_verification_required")
+                from demo_telegram_retirement import require_public_booking
+                require_public_booking()
             guest=db.query(main.DemoGuest).filter(
                 main.DemoGuest.id==account.guest_id).first()
         if guest is None:
