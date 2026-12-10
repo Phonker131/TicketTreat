@@ -175,6 +175,18 @@ test("missing event returns HTTP 404, not a soft-404 HTML page",async({request})
   expect((await request.get("/events/910999",{maxRedirects:0})).status()).toBe(404);
 });
 
+test("event language query URLs canonicalize to the clean event URL",async({request})=>{
+  test.skip(process.env.TICKETTREAT_SEO_FIXTURE!=="1","Requires the isolated SEO event fixture");
+  for(const language of ["en","cs","uk"]){
+    const response=await request.get("/events/910001?lang="+language,{maxRedirects:0,headers:{"user-agent":googlebot}});
+    expect(response.status()).toBe(200);
+    const dom=new JSDOM(await response.text());
+    expect(dom.window.document.head.querySelector('link[rel="canonical"]')?.getAttribute("href"))
+      .toBe(origin+"/events/910001");
+    dom.window.close();
+  }
+});
+
 test("stable primary sitemap remains complete during upstream outages",async({request})=>{
   const expected=["https://tickettreat.eu/","https://tickettreat.eu/cs","https://tickettreat.eu/en","https://tickettreat.eu/uk","https://tickettreat.eu/faq","https://tickettreat.eu/cs/faq","https://tickettreat.eu/en/faq","https://tickettreat.eu/uk/faq","https://tickettreat.eu/privacy-policy","https://tickettreat.eu/terms","https://tickettreat.eu/cookie-policy","https://tickettreat.eu/legal-notice","https://tickettreat.eu/organizers"];
   const first=await request.get("/sitemap.xml",{maxRedirects:0});

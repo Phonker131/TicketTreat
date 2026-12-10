@@ -83,7 +83,20 @@ export function LanguageProvider({
     useState<LanguageCode>("ru");
 
   useEffect(() => {
-    setLanguageState(getInitialLanguage());
+    const initial = getInitialLanguage();
+    setLanguageState(initial);
+    // Event links use their canonical URL without ?lang=. Remember a language
+    // explicitly selected by a localized URL so navigation stays translated.
+    const fromPath = /^\/(cs|en|uk)(?:\/faq)?\/?$/.test(window.location.pathname);
+    const fromQuery = Boolean(normalizeLanguage(new URLSearchParams(window.location.search).get("lang")));
+    if (fromPath || fromQuery) {
+      try {
+        window.localStorage.setItem(LANGUAGE_KEY, initial);
+        window.localStorage.removeItem(LEGACY_LANGUAGE_KEY);
+      } catch {
+        // Browsing and in-page language selection still work without storage.
+      }
+    }
   }, []);
 
   const setLanguage = (
