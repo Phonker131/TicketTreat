@@ -26,4 +26,4 @@ cryptography>=50,<51
 
 google-auth>=2.40,<3
 requests>=2.32,<3
-boto3>=1.35,<2
+boto3>=1.44.12,<2
