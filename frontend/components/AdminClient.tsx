@@ -265,6 +265,7 @@ export function AdminClient() {
       <li><Link href="/admin/notifications"><DashIcon name="messages"/>{language==="cs"?"Upozornění":"Notifications"}</Link></li>
       <li><Link href="/admin/team"><DashIcon name="accounts"/>{language==="cs"?"Tým pořadatele":language==="ru"?"Команда организатора":language==="uk"?"Команда організатора":"Organizer team"}</Link></li>
       <li><Link href="/admin/promotions"><DashIcon name="campaigns"/>{language==="cs"?"Kampaně":"Campaigns"}</Link></li>
+      {identity.base_role!=="participant"&&<li><Link href="/admin/finance"><DashIcon name="analytics"/>{language==="cs"?"Finance":language==="en"?"Finances":language==="ru"?"Финансы":"Фінанси"}</Link></li>}
       {identity.base_role!=="participant"&&<li><Link href="/admin/organizer-profile"><DashIcon name="profile"/>{x.profile}</Link></li>}
       {identity.role==="global_admin"&&<>
         <li><Link href="/admin/accounts"><DashIcon name="accounts"/>{x.accounts}</Link></li>

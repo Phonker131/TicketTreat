@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { AppHeader } from "@/components/AppHeader";
 import { useLanguage } from "@/components/LanguageProvider";
-import { cancelDemoTicket, getDemoTicket, getWalletStatus } from "@/lib/api";
+import { cancelDemoTicket, downloadBuyerPaymentConfirmation, getDemoTicket, getWalletStatus } from "@/lib/api";
 import { formatDate, formatPrice } from "@/lib/format";
 import {venueStartEpoch} from "@/lib/venue-time";
 import { t } from "@/lib/i18n";
@@ -27,7 +27,7 @@ const words = {
 };
 
 function admissionReady(ticket:DemoTicket) {
-  return ticket.ticket_status==="active" && !ticket.event?.is_cancelled && ticket.payment_status!=="pending";
+  return ticket.ticket_status==="active" && !ticket.event?.is_cancelled && ticket.payment_status!=="pending" && (ticket.payment_provider!=="stripe_connect" || ticket.entry_eligible===true);
 }
 
 export function TicketClient() {
@@ -135,11 +135,24 @@ export function TicketClient() {
     finally{setWalletBusy(false);}
   }
 
+  async function downloadPaymentDocument(){
+    if(!ticket||ticket.payment_provider!=="stripe_connect")return;
+    try{
+      const file=await downloadBuyerPaymentConfirmation(ticket.event_id);
+      const url=URL.createObjectURL(file);
+      const anchor=document.createElement("a");anchor.href=url;
+      anchor.download=`tickettreat-payment-${ticket.id}.pdf`;
+      document.body.appendChild(anchor);anchor.click();anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setMessage("paymentDocumentUnavailable");}
+  }
+
   return <div className="app-shell">
     <AppHeader/>
     <main className="page narrow-page">
       <Link href="/tickets" className="back-link">{t(language,"tickets")}</Link>
-      {message && (message!=="registered" || ticket) && <div className="success-banner" role="status">{message==="registered" && ticket && !admissionReady(ticket) ? unavailableText : translateMessage(message)}</div>}
+      {message==="paymentDocumentUnavailable"&&<p role="alert">{language==="cs"?"PDF zatím není dostupné. Kontaktujte pořadatele.":"PDF is not available yet. Contact the organizer."}</p>}
+      {message && message!=="paymentDocumentUnavailable" && (message!=="registered" || ticket) && <div className="success-banner" role="status">{message==="registered" && ticket && !admissionReady(ticket) ? unavailableText : translateMessage(message)}</div>}
       {loading?<div className="state-card">{t(language,"loading")}</div>:
        !ticket?<div className="state-card state-error">{t(language,"loadError")}</div>:
        <article className={`ticket-card tt-pass tt-interactive-ticket ${flipped?"is-flipped":""} ${ticket.ticket_status==="cancelled"?"ticket-card-cancelled":""}`}>
@@ -178,6 +191,7 @@ export function TicketClient() {
                {ticket.checked_in_at?t(language,"checkedIn"):t(language,"notCheckedIn")}
              </span>
            </div>
+           {ticket.payment_provider==="stripe_connect"&&<button type="button" className="button button-outline" onClick={()=>void downloadPaymentDocument()}>{language==="cs"?"Stáhnout potvrzení o platbě (PDF)":language==="ru"?"Скачать подтверждение оплаты (PDF)":language==="uk"?"Завантажити підтвердження оплати (PDF)":"Download payment confirmation (PDF)"}</button>}
            {walletEnabled&&admissionReady(ticket)&&
              <button type="button" className="button button-primary button-wide tt-pass-wallet"
                disabled={walletBusy} onClick={()=>void addToWallet()}>

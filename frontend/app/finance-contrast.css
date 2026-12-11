@@ -1,0 +1,32 @@
+/* Finance summary tiles always use paired surface/text colors.
+   Legacy .stat-card rules render white cards with pale text in dark mode.
+   Keep this override last in layout so both QA and future production releases
+   retain accessible contrast regardless of unrelated dashboard themes. */
+html[data-theme="light"] .app-shell .tt-finance .stat-card {
+  background: #fbf9f4 !important;
+  color: #15141f !important;
+  border-color: #6c6973 !important;
+}
+html[data-theme="light"] .app-shell .tt-finance .stat-card strong {
+  color: #15141f !important;
+  opacity: 1 !important;
+}
+html[data-theme="light"] .app-shell .tt-finance .stat-card span {
+  color: #55525c !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="dark"] .app-shell .tt-finance .stat-card {
+  background: #252432 !important;
+  color: #f0ebe1 !important;
+  border-color: #777383 !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .app-shell .tt-finance .stat-card strong {
+  color: #f0ebe1 !important;
+  opacity: 1 !important;
+}
+html[data-theme="dark"] .app-shell .tt-finance .stat-card span {
+  color: #c7c1d0 !important;
+  opacity: 1 !important;
+}
